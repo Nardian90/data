@@ -1,0 +1,96 @@
+# ============================================================
+# DataExtractor - exclusiones de Git
+# Regla general: en el repositorio solo vive el código fuente,
+# la documentación y las consultas SQL. Nada compilado, nada
+# generado, ningún secreto y ningún dato real.
+# ============================================================
+
+# ---------- Visual Studio ----------
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.pidb
+*.booproj
+
+# ---------- Carpetas de compilación (temporales) ----------
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+bld/
+build/
+[Ll]og/
+[Ll]ogs/
+
+# ---------- NuGet ----------
+**/packages/*
+!**/packages/build/
+*.nupkg
+**/packages/repositories.config
+project.assets.json
+project.lock.json
+*.nuget.props
+*.nuget.targets
+
+# ---------- Publicación y despliegue ----------
+publish/
+PublishOutput/
+*.publish.xml
+*.pubxml
+*.pubxml.user
+
+# ---------- Pruebas y cobertura ----------
+TestResults/
+[Tt]est[Rr]esult*/
+*.coverage
+*.coveragexml
+coverage/
+
+# ---------- Herramientas de terceros ----------
+_ReSharper*/
+*.[Rr]e[Ss]harper
+.dotCover/
+
+# ---------- SECRETOS: nunca versionar ----------
+# Contraseñas, claves y cadenas de conexión
+secrets*.json
+*.env
+.env*
+credentials*.json
+*.pfx
+*.p12
+*.key
+*.pem
+appsettings.*.Local.json
+
+# ---------- DATOS REALES: nunca versionar ----------
+# Respaldos, volcados y resultados de extracciones (PacoCabrera)
+backups/
+dumps/
+exports/
+*.bak
+*.backup
+*.dmp
+*.sql.gz
+*.csv
+*.xlsx
+*.mdb
+*.accdb
+
+# ---------- Sistema operativo ----------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# ---------- Otros IDE ----------
+.idea/
+.vscode/
+*.swp
+*~
