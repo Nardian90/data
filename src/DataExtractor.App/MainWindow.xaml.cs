@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         DataContext = vm;
 
         // Enlaza eventos de las vistas con el estado global
-        _conexiones.ConexionCambiada += (_, _) => _vm.RefrescarEstadoAsync();
+        _conexiones.ConexionCambiada += (_, _) => { _ = _vm.RefrescarEstadoAsync(); };
         Contenido.Content = _inicio;
 
         _ = _vm.RefrescarEstadoAsync();
