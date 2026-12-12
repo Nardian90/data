@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="DataExtractor.App/DataExtractor.App.csproj" />
+  <Project Path="DataExtractor.Core/DataExtractor.Core.csproj" />
+  <Project Path="../tests/DataExtractor.Tests/DataExtractor.Tests.csproj" />
+</Solution>

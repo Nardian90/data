@@ -1,0 +1,139 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using DataExtractor.Core.Data;
+using DataExtractor.Core.Models;
+using DataExtractor.Core.Services;
+using Microsoft.Data.SqlClient;
+
+namespace DataExtractor.App;
+
+/// <summary>Estado global de la aplicación (conexión activa).</summary>
+public sealed class AppState
+{
+    public static AppState Instance { get; } = new();
+    public ConnectionProfileStore Store { get; } = new();
+    public List<ConnectionProfile> Perfiles { get; private set; } = new();
+    public ConnectionProfile? PerfilActivo { get; private set; }
+    public string? PasswordActiva { get; set; }
+    public ValesRepository? Repo { get; private set; }
+    public EngineInfo? Motor { get; private set; }
+
+    public void SetMotor(EngineInfo m) => Motor = m;
+
+    public event Action? EstadoCambio;
+
+    private AppState() { }
+
+    public void CargarPerfiles()
+    {
+        Perfiles = Store.Load();
+        PerfilActivo ??= Perfiles.FirstOrDefault();
+    }
+
+    public void Activar(ConnectionProfile p, string? plainPassword)
+    {
+        PerfilActivo = p;
+        PasswordActiva = plainPassword;
+        var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
+        Repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
+        EstadoCambio?.Invoke();
+    }
+
+    public void Desactivar()
+    {
+        Repo = null;
+        Motor = null;
+        EstadoCambio?.Invoke();
+    }
+
+    public async Task<(bool ok, string msg)> ProbarYActivarAsync(ConnectionProfile p, string? plainPassword)
+    {
+        try
+        {
+            var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
+            var repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
+            var motor = await repo.GetEngineInfoAsync(CancellationToken.None);
+            PerfilActivo = p;
+            PasswordActiva = plainPassword;
+            Repo = repo;
+            Motor = motor;
+            EstadoCambio?.Invoke();
+            return (true, motor.Version);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Prueba de conexión", ex);
+            return (false, TraducirError(ex));
+        }
+    }
+
+    public static string TraducirError(Exception ex) => ex switch
+    {
+        SqlException s => s.Number switch
+        {
+            2 => "No se encontró el servidor SQL o no está accesible. Verifique el nombre de la instancia (p. ej. .\\SQLEXPRESS) y que el servicio SQL Server esté iniciado.",
+            53 => "Ruta de red no encontrada. El servidor no responde (nombre o firewall).",
+            18456 => "Error de autenticación: usuario o contraseña incorrectos.",
+            4060 => "No se puede abrir la base de datos indicada. Compruebe el nombre y los permisos.",
+            10060 => "Tiempo de espera agotado al conectar. El servidor no responde o hay un firewall bloqueando el puerto 1433.",
+            10061 => "Conexión rechazada. El servicio SQL Server probablemente está detenido.",
+            -2146232060 => "No se pudo conectar (ver log).",
+            _ => $"Error SQL {s.Number}: {s.Message}",
+        },
+        _ => ex.Message,
+    };
+}
+
+public sealed class MainWindowViewModel : INotifyPropertyChanged
+{
+    private string _estado = "Sin conexión";
+    private string _detalle = "Configure una conexión en el módulo Conexiones";
+
+    public string EstadoConexion
+    {
+        get => _estado;
+        private set { _estado = value; OnPropertyChanged(); }
+    }
+
+    public string ConexionDetalle
+    {
+        get => _detalle;
+        private set { _detalle = value; OnPropertyChanged(); }
+    }
+
+    public MainWindowViewModel()
+    {
+        AppState.Instance.CargarPerfiles();
+        AppState.Instance.EstadoCambio += () => _ = RefrescarEstadoAsync();
+    }
+
+    public async Task RefrescarEstadoAsync()
+    {
+        var st = AppState.Instance;
+        if (st.Repo is null)
+        {
+            EstadoConexion = "Sin conexión";
+            ConexionDetalle = "Configure una conexión en el módulo Conexiones";
+            return;
+        }
+        EstadoConexion = "Probando…";
+        try
+        {
+            var motor = await st.Repo.GetEngineInfoAsync(CancellationToken.None);
+            st.SetMotor(motor);
+            EstadoConexion = "Conectado";
+            ConexionDetalle = $"{motor.Database} · {motor.ConnectedUser}";
+        }
+        catch (Exception)
+        {
+            EstadoConexion = "Error de conexión";
+            ConexionDetalle = $"{st.PerfilActivo?.Server} · {st.PerfilActivo?.Database}";
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name ?? ""));
+}
