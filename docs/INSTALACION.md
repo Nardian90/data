@@ -1,16 +1,16 @@
 # Instalación
 
-Guía para dejar el entorno listo y reconstruir la aplicación desde este repositorio.
+Guía para dejar el entorno listo y reconstruir DataExtractor desde este repositorio.
 
 ## 1. Requisitos previos
 
 | Requisito | Detalle |
 | --- | --- |
-| Sistema operativo | Windows 10 o 11 |
-| IDE | Visual Studio 2022 (carga de trabajo "Desarrollo de escritorio de .NET") o VS Code |
-| SDK de .NET | La versión concreta está definida en el `.csproj` del proyecto; comprobar con `dotnet --list-sdks` |
+| Sistema operativo | Windows 10 o 11 de 64 bits (para ejecutar la aplicación WPF) |
+| SDK de .NET | **10.0** o superior (comprobar con `dotnet --list-sdks`) |
+| IDE | Visual Studio 2022 17.14+ (carga de trabajo *Desarrollo de escritorio de .NET*) o VS Code / CLI |
 | Git | Para clonar y versionar |
-| Base de datos | Acceso al servidor con credenciales gestionadas localmente |
+| Motor de base de datos | Microsoft SQL Server 2019 o 2022 (Express es suficiente) |
 
 ## 2. Clonar el repositorio
 
@@ -19,43 +19,66 @@ git clone https://github.com/Nardian90/data.git
 cd data
 ```
 
-El repositorio es privado: Git pedirá autenticación (usuario + token de acceso personal, o clave SSH). Recomendación: crear un token con el mínimo alcance necesario y no guardarlo en texto plano en ningún archivo.
+El repositorio es privado: Git pedirá autenticación (token de acceso personal o clave SSH). Recomendación: token con el mínimo alcance necesario, nunca guardado en texto plano en ningún archivo del repo.
 
-## 3. Incorporar la solución en `src/`
-
-El código fuente C#/WPF vive en `src/`. Si el equipo actual aún no la tiene:
-
-1. Copiar la solución (`DataExtractor.sln`) y su proyecto dentro de `src/` (ver [`src/README.md`](../src/README.md)).
-2. Comprobar con `git status` que no aparecen carpetas `bin/`, `obj/` ni `.vs/`; si aparecen, revisar el `.gitignore` antes de continuar.
-
-## 4. Restaurar dependencias (NuGet)
+## 3. Restaurar dependencias (NuGet)
 
 ```bash
-dotnet restore src/DataExtractor.sln
+dotnet restore src/DataExtractor.slnx
 ```
 
-O bien, en Visual Studio: clic derecho sobre la solución → **Restaurar paquetes NuGet**.
+Se descargan automáticamente: `Microsoft.Data.SqlClient 6.1.1`, `DocumentFormat.OpenXml 3.3.0` y paquetes de criptografía. En Visual Studio: clic derecho sobre la solución → **Restaurar paquetes NuGet**.
 
-## 5. Configuración local de la conexión
+## 4. Preparar la base de datos
 
-IMPORTANTE: las credenciales y la cadena de conexión se configuran SOLO en el equipo local. Nunca dentro del repositorio.
+DataExtractor consulta una base de análisis restaurada a partir del respaldo de la empresa:
 
-- Guardar la cadena de conexión en un archivo ignorado por Git (por ejemplo `secrets.json` o una variable de entorno), según lo descrito en [`SEGURIDAD.md`](SEGURIDAD.md).
-- Verificar antes de cada commit que la configuración con credenciales no aparece en `git status`.
+1. Instale SQL Server 2022 Express si no hay motor (descarga gratuita desde microsoft.com; basta la instancia `SQLEXPRESS` por defecto).
+2. Restaure el respaldo como `PacoCabrera_ANALISIS` siguiendo [RESTAURACION_BASE.md](RESTAURACION_BASE.md). Resultado esperado: base **ONLINE**, 1429 tablas, 187 vistas.
+3. Verifique que el servicio SQL Server está iniciado (`services.msc` → `SQL Server (SQLEXPRESS)`).
 
-## 6. Verificación final
+## 5. Compilar y ejecutar
 
 ```bash
-dotnet build src/DataExtractor.sln
+dotnet build src/DataExtractor.slnx -c Release
+dotnet run --project src/DataExtractor.App -c Release
 ```
 
-Si la compilación termina sin errores, el entorno está listo. Para ejecutar la aplicación, abrir la solución en Visual Studio y pulsar F5 (ver [`COMPILACION.md`](COMPILACION.md) y [`FUNCIONAMIENTO.md`](FUNCIONAMIENTO.md)).
+O en Visual Studio: abrir `src/DataExtractor.slnx` y pulsar `F5`. Detalles y publicación del ejecutable autónomo en [COMPILACION.md](COMPILACION.md).
+
+## 6. Configurar la conexión
+
+En la aplicación, módulo **Conexiones**: servidor `.\SQLEXPRESS`, base `PacoCabrera_ANALISIS`, autenticación de Windows → **Probar conexión** (debe mostrar la versión del motor). Las credenciales nunca se guardan en el repositorio — ver [CONFIGURACION_CONEXION.md](CONFIGURACION_CONEXION.md).
+
+## 7. Verificación final de la instalación
+
+Checklist tras el primer arranque:
+
+1. ☐ La aplicación abre la ventana principal con el panel lateral y el indicador «Sin conexión».
+2. ☐ Módulo **Conexiones** → *Probar conexión* → «Conexión correcta · Microsoft SQL Server…».
+3. ☐ Módulo **Diagnóstico** → *Verificar esquema* → «✔ Esquema compatible: 19/19 tablas».
+4. ☐ Módulo **Vales de salida** → *Consultar* con el rango predeterminado → los indicadores muestran líneas, vales y recursos > 0.
+5. ☐ Módulo **Diagnóstico** → *Consultar rango* → muestra el rango histórico de la base restaurada.
+
+## 8. Datos locales de la aplicación
+
+| Ruta | Contenido |
+| --- | --- |
+| `%LOCALAPPDATA%\DataExtractor\connections.json` | Perfiles de conexión (contraseñas cifradas con DPAPI, ámbito usuario actual) |
+| `%LOCALAPPDATA%\DataExtractor\settings.json` | Preferencias (timeout, filas por página) |
+| `%LOCALAPPDATA%\DataExtractor\logs\dataextractor_YYYYMMDD.log` | Log técnico (sin contraseñas ni datos de negocio), rotación 2 MB |
+
+## 9. Desinstalar
+
+Borre el ejecutable (o la carpeta de compilación) y, si desea eliminar preferencias y perfiles, la carpeta `%LOCALAPPDATA%\DataExtractor`.
 
 ## Problemas comunes de instalación
 
 | Síntoma | Solución |
 | --- | --- |
 | `git clone` pide credenciales y falla | Usar un token de acceso personal con permiso de lectura sobre repos privados, o configurar SSH |
-| `dotnet` no se reconoce | Instalar el SDK de .NET y reabrir la terminal |
-| Error de SDK no encontrado al compilar | Instalar la versión indicada en el `.csproj` y comprobar con `dotnet --list-sdks` |
-| La solución no se abre en Visual Studio | Confirmar que está instalada la carga de trabajo "Desarrollo de escritorio de .NET" |
+| `dotnet` no se reconoce | Instalar el SDK de .NET 10 y reabrir la terminal |
+| «No se encontró el servidor SQL» | Comprobar el nombre de la instancia (`.`, `.\SQLEXPRESS`…) y que el servicio esté iniciado |
+| «No se puede abrir la base indicada» | La base no se restauró o tiene otro nombre — ver [RESTAURACION_BASE.md](RESTAURACION_BASE.md) |
+| La solución no se abre en Visual Studio | Actualizar a VS 2022 17.14+ (soporte de `.slnx`) o usar la CLI `dotnet` |
+| Error de SDK al compilar | El proyecto destina `net10.0` / `net10.0-windows`: instalar el SDK 10 y comprobar `dotnet --list-sdks` |
