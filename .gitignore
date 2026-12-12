@@ -27,6 +27,7 @@ bld/
 build/
 [Ll]og/
 [Ll]ogs/
+*.log
 
 # ---------- NuGet ----------
 **/packages/*
@@ -82,6 +83,12 @@ exports/
 *.xlsx
 *.mdb
 *.accdb
+*.mdf
+*.ldf
+*.ndf
+# Valores de referencia de la base real para la suite de pruebas (copiar de
+# tests/DataExtractor.Tests/oracle.example.json; contiene cifras reales)
+oracle.local.json
 
 # ---------- Sistema operativo ----------
 Thumbs.db
