@@ -1,30 +1,41 @@
-# Pruebas: consultas SQL y validaciones
+# Consultas SQL
 
-Este directorio almacena las consultas SQL utilizadas para probar, validar y reproducir la extracción de datos de la aplicación.
+Este directorio contiene las **consultas reales que ejecuta DataExtractor** (las mismas definidas en `src/DataExtractor.Core/Data/SqlQueries.cs`), incorporadas como referencia auditable y reproducible.
 
-## Convenciones
+## Archivos
 
-- **Un archivo por consulta**, nombrado `NN-descripcion-corta.sql` (ejemplo: `01-clientes-activos.sql`). El número mantiene el orden lógico de las pruebas.
-- **Cabecera obligatoria** en cada archivo: propósito, tablas implicadas, autor, fecha y resultado esperado. Usar la plantilla [`plantilla_consulta.sql`](plantilla_consulta.sql).
-- **Reproducibilidad**: cada consulta debe poder ejecutarse de nuevo y dar el mismo resultado estructural (mismas columnas; el número de filas esperado se anota en la cabecera como valor de control).
-- **Validaciones**: incluir consultas de control (conteos, sumas, detección de duplicados) que permitan confirmar que la extracción fue correcta.
+| Archivo | Qué es |
+| --- | --- |
+| `consulta_vales_salida.sql` | **MODO A**: vales de salida por recursos con todos los parámetros (`@FechaIni`…`@PorPagina`) y la regla de signo Versat. Incluye un bloque `DECLARE` con valores de ejemplo para probarla en SSMS. |
+| `consulta_almacenes.sql` | Catálogos: almacenes, estados de documento, áreas (centros de costo) y responsables. |
+| `consulta_conceptos.sql` | Catálogo de conceptos de salida (`inv_regdocum.tipo = −1`) y de todos los conceptos. |
+| `consultas_diagnostico.sql` | Diagnóstico: verificación de esquema (19 tablas), información del motor, rango histórico, vista original MODO B y comparación clave a clave A↔B. |
+| `plantilla_consulta.sql` | **Plantilla de cabecera para escribir consultas nuevas. NO es una consulta de extracción funcional**: `dbo.TablaEjemplo` es ficticia. |
 
-## Reglas de seguridad
+## Reglas de las consultas del proyecto
 
-- Solo se versionan las **consultas**: nunca los resultados de ejecución ni datos reales del entorno PacoCabrera.
+- Solo **SELECT de lectura**: sin INSERT/UPDATE/DELETE/DDL, sin instalar vistas ni procedimientos en las bases conectadas.
+- **Parametrizadas** (`@FechaIni`, `@AlmacenCod`, …): nunca se concatenan valores del usuario.
+- Límite superior de fecha **exclusivo** (`fecha < DATEADD(day, 1, @FechaFin)`): el último día queda incluido completo.
+- Ordenación por **whitelist** definida en el código; los scripts de referencia muestran una ordenación concreta.
+- Identificadores de concepto **dinámicos**: se consultan del catálogo en tiempo de ejecución; nunca se fijan ids de una instalación concreta.
+
+## Reglas de seguridad del directorio
+
+- Solo se versionan las **consultas**: nunca resultados de ejecución, conteos, sumas ni datos reales del entorno PacoCabrera.
 - No incluir credenciales ni cadenas de conexión en los scripts.
 - Si una consulta necesita datos de ejemplo, usar registros ficticios.
 
 ## Ejecución
 
-Las consultas pueden ejecutarse:
+- Desde **SSMS** o `sqlcmd`, conectado a la base de análisis con un usuario de solo lectura (ver [../docs/CONFIGURACION_CONEXION.md](../docs/CONFIGURACION_CONEXION.md)).
+- El parámetro `@ConSep` de `consulta_vales_salida.sql` admite ids de concepto separados por coma (u omitirse para «todos»).
+- Desde la propia aplicación: el módulo Vales de salida ejecuta exactamente la consulta del MODO A.
 
-- Desde SQL Server Management Studio (SSMS) o `sqlcmd`.
-- Desde la propia aplicación, en su flujo de extracción.
+## Checklist antes de subir una consulta nueva
 
-## Checklist antes de subir una consulta
-
-- [ ] La consulta ejecuta sin errores.
-- [ ] Tiene cabecera completa (propósito, tablas, autor, fecha, resultado esperado).
-- [ ] No contiene datos reales ni credenciales.
-- [ ] El nombre sigue el patrón `NN-descripcion-corta.sql`.
+- [ ] La consulta ejecuta sin errores contra la base de análisis.
+- [ ] Tiene cabecera completa (propósito, tablas, fecha) como la plantilla.
+- [ ] No contiene datos reales, resultados ni credenciales.
+- [ ] Es SELECT de lectura, parametrizada y con límite de fecha exclusivo.
+- [ ] El nombre sigue el patrón `consulta_<modulo>.sql` (o `consultas_<conjunto>.sql`).

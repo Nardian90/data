@@ -1,8 +1,8 @@
 # DataExtractor
 
-Aplicación de escritorio en **C# / WPF (.NET)** para la extracción, consulta y salvaguardado de información de bases de datos (entorno PacoCabrera). Este repositorio (`Nardian90/data`) conserva el código fuente, la documentación, las pruebas SQL y el historial de versiones, de forma que el proyecto pueda reconstruirse y continuarse desde cualquier equipo.
+Aplicación de escritorio en **C# / WPF (.NET 10)** para consultar y exportar el histórico de **vales de salida por recursos** de bases de datos del ERP **Versat** (entorno PacoCabrera), de forma externa y de **solo lectura**: no instala vistas ni procedimientos en la base conectada y no ejecuta sentencias de modificación.
 
-**Repositorio privado.** Código propietario: no hacerlo público, no distribuir ni compartir sin autorización (ver [LICENSE](LICENSE)).
+Este repositorio (`Nardian90/data`, privado) conserva el código fuente, la documentación, las consultas SQL, la suite de pruebas y el historial de versiones, de forma que el proyecto pueda reconstruirse y continuarse desde cualquier equipo.
 
 ## Índice
 
@@ -11,7 +11,8 @@ Aplicación de escritorio en **C# / WPF (.NET)** para la extracción, consulta y
 - [Requisitos](#requisitos)
 - [Inicio rápido](#inicio-rápido)
 - [Documentación](#documentación)
-- [Pruebas (SQL)](#pruebas-sql)
+- [Consultas SQL](#consultas-sql)
+- [Pruebas](#pruebas)
 - [Versiones](#versiones)
 - [Seguridad y respaldo](#seguridad-y-respaldo)
 - [Convenciones de trabajo](#convenciones-de-trabajo)
@@ -19,101 +20,126 @@ Aplicación de escritorio en **C# / WPF (.NET)** para la extracción, consulta y
 
 ## Características
 
-- Extracción de datos mediante consultas SQL parametrizadas.
-- Interfaz gráfica de escritorio basada en WPF.
-- Guardado de resultados en el equipo local para su revisión y respaldo.
-- Configuración centralizada, con credenciales gestionadas fuera del repositorio.
+- **MODO A — vales de salida por recursos**: histórico general contra las tablas estándar de Versat con la regla de signo original (`cantidad × tipo × −1`) y límite superior de fecha **exclusivo** (el último día del rango queda incluido completo).
+- Filtros por fechas, recurso (código o descripción), almacén, estado, área de destino, responsable y conceptos de salida; ordenación por **whitelist** y paginación real en SQL Server (`OFFSET/FETCH`).
+- **MODO B — comparación con la vista original** `AInvGastoCCostoAlmacen` de la empresa, clave a clave (fecha + nº de vale + recurso + cantidad), con detalle de diferencias.
+- **Exportación XLSX y CSV en flujo** (OpenXML SAX): exporta todos los resultados filtrados con memoria constante, sin cargar la consulta en RAM.
+- Conexión directa a SQL Server con **Microsoft.Data.SqlClient** (sin ODBC ni controladores), perfiles múltiples, contraseñas cifradas con **DPAPI de Windows** y `Encrypt=true` por defecto.
+- Diagnóstico: verificación de esquema (19 tablas Versat), rango histórico, información del motor y comparación A↔B.
+- Consultas **SELECT fijas y parametrizadas**, cancelables; la suite de pruebas verifica que la base nunca se modifica.
 
 ## Estructura del repositorio
 
 ```text
 data/
-├── README.md              Este archivo: visión general y guía rápida
-├── CHANGELOG.md           Historial de cambios y versiones estables
-├── LICENSE                Aviso de licencia propietaria
-├── .gitignore             Exclusiones: bin/, obj/, secretos y datos reales
-├── .editorconfig          Estándar de código C#
-├── docs/                  Documentación del proyecto
-│   ├── INSTALACION.md         Instalación paso a paso
-│   ├── COMPILACION.md         Cómo compilar y publicar
-│   ├── FUNCIONAMIENTO.md      Uso y flujo de trabajo de la aplicación
-│   └── SEGURIDAD.md           Precauciones, secretos y política de respaldo
-├── src/                   Código fuente (C#, WPF y configuración del proyecto)
-│   └── README.md              Cómo incorporar la solución
-└── sql/                   Pruebas: consultas SQL y validaciones
-    ├── README.md              Convenciones de pruebas
-    └── plantilla_consulta.sql Plantilla de cabecera para nuevas consultas
+├── README.md                  Este archivo: visión general y guía rápida
+├── CHANGELOG.md               Historial de cambios (Keep a Changelog + SemVer)
+├── LICENSE                    Aviso de licencia propietaria
+├── .gitignore                 Exclusiones: bin/, obj/, secretos y datos reales
+├── .editorconfig              Estándar de código C#
+├── Directory.Build.props      EnableWindowsTargeting (compilación cruzada Linux→Windows)
+├── docs/                      Documentación del proyecto
+│   ├── INSTALACION.md             Puesta a punto del entorno paso a paso
+│   ├── COMPILACION.md             Compilación y publicación autónoma (win-x64)
+│   ├── FUNCIONAMIENTO.md          Módulos y uso real de la aplicación
+│   ├── SEGURIDAD.md               Precauciones, secretos y política de respaldo
+│   ├── CONFIGURACION_CONEXION.md  Perfiles de conexión y usuario de solo lectura
+│   ├── RESTAURACION_BASE.md       Restauración de la base de análisis
+│   └── VALIDACION_SQL.md          Suite de pruebas y metodología de validación
+├── src/                       Código fuente (solución .slnx)
+│   ├── DataExtractor.slnx         Solución (App + Core)
+│   ├── DataExtractor.App/         Aplicación WPF (net10.0-windows)
+│   ├── DataExtractor.Core/        Núcleo: modelos, consultas, repositorio, exportadores
+│   └── README.md                  Arquitectura de la solución
+├── sql/                       Consultas SQL reales de la app (solo lectura)
+└── tests/                     Suite de pruebas automatizada de C#
+    ├── DataExtractor.Tests/       52 comprobaciones en 13 bloques (T1–T13)
+    └── README.md                  Cómo configurar y ejecutar la suite
 ```
 
 ## Requisitos
 
-- Windows 10 o 11.
-- Visual Studio 2022 con la carga de trabajo **Desarrollo de escritorio de .NET** (o bien VS Code + SDK de .NET).
-- SDK de .NET: la versión concreta queda definida en el archivo `.csproj` del proyecto; comprobar con `dotnet --list-sdks`.
-- Git, para clonar y versionar.
-- Acceso a la base de datos con credenciales configuradas **localmente** (nunca en el repositorio).
+| Requisito | Detalle |
+| --- | --- |
+| Sistema operativo | Windows 10/11 x64 (para ejecutar la aplicación WPF) |
+| SDK de .NET | **.NET 10** (`dotnet --list-sdks`); la app destina `net10.0-windows`, el núcleo y las pruebas `net10.0` |
+| IDE (opcional) | Visual Studio 2022 17.14+ (carga de trabajo *Desarrollo de escritorio de .NET*; admite `.slnx`) o VS Code + CLI |
+| Base de datos | Microsoft SQL Server 2019 o 2022 (Express es suficiente) con la base de análisis restaurada — ver [docs/RESTAURACION_BASE.md](docs/RESTAURACION_BASE.md) |
+| Git | Para clonar y versionar |
+| Paquetes NuGet | `Microsoft.Data.SqlClient 6.1.1`, `DocumentFormat.OpenXml 3.3.0` (se restauran solos) |
 
 ## Inicio rápido
 
 ```bash
-# 1. Clonar el repositorio
+# 1. Clonar
 git clone https://github.com/Nardian90/data.git
 cd data
 
-# 2. Incorporar la solución si aún no está en src/ (ver src/README.md)
+# 2. Restaurar dependencias
+dotnet restore src/DataExtractor.slnx
 
-# 3. Restaurar dependencias y compilar
-dotnet restore src/DataExtractor.sln
-dotnet build src/DataExtractor.sln -c Release
+# 3. Compilar (Release)
+dotnet build src/DataExtractor.slnx -c Release
+
+# 4. Ejecutar la aplicación (solo Windows)
+dotnet run --project src/DataExtractor.App -c Release
+
+# 5. Ejecutar la suite de pruebas (requiere la base restaurada; ver tests/README.md)
+dotnet run --project tests/DataExtractor.Tests -c Release
 ```
 
-Pasos detallados: [docs/INSTALACION.md](docs/INSTALACION.md) y [docs/COMPILACION.md](docs/COMPILACION.md).
+La primera vez, configure la conexión en el módulo **Conexiones** (servidor `.\SQLEXPRESS`, base `PacoCabrera_ANALISIS`, autenticación de Windows) — ver [docs/CONFIGURACION_CONEXION.md](docs/CONFIGURACION_CONEXION.md).
 
 ## Documentación
 
 | Documento | Contenido |
 | --- | --- |
 | [docs/INSTALACION.md](docs/INSTALACION.md) | Requisitos, clonado, restauración de paquetes y configuración local. |
-| [docs/COMPILACION.md](docs/COMPILACION.md) | Compilación desde Visual Studio y CLI, publicación y problemas comunes. |
-| [docs/FUNCIONAMIENTO.md](docs/FUNCIONAMIENTO.md) | Funcionamiento de la aplicación, flujo de trabajo y mantenimiento. |
-| [docs/SEGURIDAD.md](docs/SEGURIDAD.md) | Las cinco precauciones del proyecto y cómo aplicarlas. |
+| [docs/COMPILACION.md](docs/COMPILACION.md) | Compilación desde Visual Studio y CLI; publicación autónoma `win-x64`. |
+| [docs/FUNCIONAMIENTO.md](docs/FUNCIONAMIENTO.md) | Módulos de la aplicación (Inicio, Conexiones, Consultas, Vales, Diagnóstico, Configuración) y flujo de trabajo. |
+| [docs/SEGURIDAD.md](docs/SEGURIDAD.md) | Las cinco precauciones del proyecto y cómo se aplican en el código real. |
+| [docs/CONFIGURACION_CONEXION.md](docs/CONFIGURACION_CONEXION.md) | Perfiles, DPAPI, cifrado en tránsito y usuario SQL de solo lectura. |
+| [docs/RESTAURACION_BASE.md](docs/RESTAURACION_BASE.md) | Restauración del respaldo como `PacoCabrera_ANALISIS` (manual y verificada). |
+| [docs/VALIDACION_SQL.md](docs/VALIDACION_SQL.md) | Metodología de validación, suite de 52 comprobaciones y resultados pendientes. |
 
-## Pruebas (SQL)
+## Consultas SQL
 
-Las consultas SQL de prueba y validación se guardan en [`sql/`](sql/):
+El directorio [`sql/`](sql/) contiene las **consultas reales** que ejecuta la aplicación (las mismas que `src/DataExtractor.Core/Data/SqlQueries.cs`), auditadas como solo lectura, parametrizadas y sin datos ni credenciales:
 
-- Convenciones de nomenclatura y cabecera: [`sql/README.md`](sql/README.md).
-- Plantilla lista para copiar: [`sql/plantilla_consulta.sql`](sql/plantilla_consulta.sql).
+- `consulta_vales_salida.sql` — MODO A completo con parámetros de ejemplo.
+- `consulta_almacenes.sql` — catálogos de almacenes, estados, áreas y responsables.
+- `consulta_conceptos.sql` — catálogos de conceptos de salida.
+- `consultas_diagnostico.sql` — esquema, motor, rango histórico y comparación A↔B.
+- `plantilla_consulta.sql` — **plantilla de cabecera para nuevas consultas** (no es una consulta funcional de extracción).
 
-Regla: **nunca** se guardan en este directorio resultados de ejecución ni datos reales.
+Regla del proyecto: en `sql/` nunca se guardan resultados de ejecución ni datos reales.
+
+## Pruebas
+
+- **Suite automatizada de C#** (`tests/DataExtractor.Tests`): 52 comprobaciones en 13 bloques contra la base restaurada, usando la misma capa `Core` que la aplicación. La cadena de conexión se toma de la variable de entorno `DATAEXTRACTOR_TEST_CS` y los valores de referencia exactos de un archivo local `oracle.local.json` **no versionado** — ver [tests/README.md](tests/README.md).
+- **Validación SQL**: metodología y limitaciones en [docs/VALIDACION_SQL.md](docs/VALIDACION_SQL.md).
 
 ## Versiones
 
-- [`CHANGELOG.md`](CHANGELOG.md): historial de cambios por versión, en formato *Keep a Changelog*.
-- Etiquetas de versiones estables: `vMAJOR.MINOR.PATCH` (SemVer).
-
-```bash
-git tag -a v0.1.0 -m "Primera versión estable"
-git push origin --tags
-```
-
-Las etiquetas pueden publicarse como *Releases* en GitHub para conservar los binarios de cada versión estable.
+- [`CHANGELOG.md`](CHANGELOG.md): historial de cambios por versión, formato *Keep a Changelog*.
+- Etiquetas de versiones estables: `vMAJOR.MINOR.PATCH` (SemVer). Todavía no se ha etiquetado ninguna versión: la etiqueta se creará cuando las verificaciones en Windows (arranque del ejecutable y suite completa contra la base) estén cerradas.
+- Los binarios publicados se entregarán como *Releases* de GitHub una vez verificados, nunca como parte del código fuente.
 
 ## Seguridad y respaldo
 
-Resumen de las cinco precauciones del proyecto (detalle y procedimientos en [docs/SEGURIDAD.md](docs/SEGURIDAD.md)):
+Resumen de las cinco precauciones del proyecto (detalle en [docs/SEGURIDAD.md](docs/SEGURIDAD.md)):
 
 1. **Repositorio privado**: mantener siempre *Private*; nunca hacerlo público.
 2. **Solo lo necesario**: código fuente y archivos imprescindibles para reconstruir la aplicación; nada de binarios ni artefactos generados.
-3. **Cero secretos y cero datos reales**: sin contraseñas, claves, cadenas de conexión privadas ni datos reales de PacoCabrera. Si un secreto llegara al historial, se rota la credencial y se purga el historial.
-4. **Sin carpetas temporales**: `bin/`, `obj/`, `.vs/` y similares están excluidos por `.gitignore`.
+3. **Cero secretos y cero datos reales**: sin contraseñas, claves, cadenas de conexión privadas ni datos reales de PacoCabrera. Las contraseñas de la app se cifran con DPAPI (ámbito usuario) y la suite de pruebas lee la conexión de una variable de entorno. Si un secreto llegara al historial, se rota la credencial y se purga el historial.
+4. **Sin carpetas temporales**: `bin/`, `obj/`, `.vs/`, `publish/` y similares están excluidos por `.gitignore`.
 5. **Copia externa**: GitHub no sustituye el respaldo de la base de datos; mantener copia local y externa (política 3-2-1).
 
 ## Convenciones de trabajo
 
-- Commits con prefijo de tipo: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:` (ejemplo: `docs: actualizar guía de instalación`).
+- Commits con prefijo de tipo: `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:` (ejemplo: `feat: integrar solución DataExtractor`).
+- Ramas de trabajo `feature/nombre` o `fix/nombre`, fusionadas a `main` mediante Pull Request.
 - Estilo de código C# definido en [`.editorconfig`](.editorconfig).
-- Ramas de trabajo `feature/nombre` o `fix/nombre`, fusionadas a `main`.
 
 ## Licencia
 

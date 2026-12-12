@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\DataExtractor.Core\DataExtractor.Core.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DataExtractor</AssemblyName>
+    <RootNamespace>DataExtractor.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Publicación autónoma: ejecutable único para Windows x64 con el runtime
+         de .NET incluido (el PC destino no necesita instalar nada). Las
+         bibliotecas nativas (WPF, SqlClient/SNI) se empaquetan y se extraen
+         en tiempo de ejecución. Genera DataExtractor.exe con: dotnet publish
+         -c Release (ver docs/COMPILACION.md). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+</Project>

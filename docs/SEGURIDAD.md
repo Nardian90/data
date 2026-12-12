@@ -1,39 +1,43 @@
 # Seguridad y respaldo
 
-Este documento recoge las cinco precauciones acordadas para el repositorio y cómo se aplican en la práctica.
+Este documento recoge las cinco precauciones acordadas para el repositorio y cómo se aplican en el código real de DataExtractor.
 
 ## 1. Repositorio privado
 
-- El repositorio se creó como **Private**. No convertirlo en público bajo ningún concepto.
+- El repositorio debe permanecer **Private** permanentemente. En esta integración se comprobó la visibilidad real (estaba pública) y se cambió a Private, verificándolo con una consulta anónima (404) y otra autenticada.
 - Comprobación periódica en GitHub: **Settings → General → Danger Zone → Change visibility** debe seguir en Private.
 - Los colaboradores se agregan por invitación y con el mínimo permiso necesario.
 
 ## 2. Solo lo necesario para reconstruir la aplicación
 
-**Sí se versiona:**
+**Se versiona:**
 
-- Código fuente C#, XAML y archivos de configuración del proyecto (`.csproj`, `.sln`).
-- Documentación (`docs/`, `README.md`).
-- Consultas SQL y validaciones (`sql/`).
-- Historial de cambios (`CHANGELOG.md`).
+- Código fuente C#/XAML y configuración de proyectos (`src/`, `tests/`, `Directory.Build.props`, `.slnx`).
+- Documentación (`docs/`, `README.md`), consultas SQL (`sql/`) e historial (`CHANGELOG.md`).
 
 **No se versiona:**
 
-- Binarios ni artefactos de compilación (`bin/`, `obj/`, `.vs/`, `publish/`, DLL, EXE, paquetes NuGet).
+- Binarios y artefactos (`bin/`, `obj/`, `.vs/`, `publish/`, DLL, EXE, paquetes NuGet).
 - Archivos de usuario del IDE (`*.suo`, `*.user`).
-- Datos, respaldos o resultados de extracciones.
+- Datos, respaldos, exportaciones y resultados de consultas.
 
-Criterio general: cualquiera que clone el repositorio debe poder reconstruir la aplicación compilando; si un archivo se puede regenerar, no se sube.
+Criterio: cualquiera que clone el repositorio debe poder reconstruir la aplicación compilando; si un archivo se puede regenerar, no se sube.
 
 ## 3. Cero secretos y cero datos reales
 
-**Nunca subir:** contraseñas, claves API, cadenas de conexión privadas, tokens, certificados ni datos reales del entorno PacoCabrera.
+**Nunca subir:** contraseñas, claves API, tokens, cadenas de conexión con credenciales, certificados, claves privadas, ni datos reales del entorno PacoCabrera (incluidos resultados de consultas: conteos y sumas del negocio).
 
-**Dónde van las credenciales en su lugar:**
+**Cómo gestiona los secretos la aplicación:**
 
-- Variables de entorno del equipo, o
-- Un archivo local ignorado por Git (por ejemplo `secrets.json`, excluido en `.gitignore`), o
-- El gestor de secretos de Windows.
+- Las contraseñas de los perfiles de conexión se cifran con **DPAPI de Windows** (ámbito usuario actual) en `%LOCALAPPDATA%\DataExtractor\connections.json`; si DPAPI no está disponible, se degrada a Base64 marcado y el perfil lo indica. Nunca se guardan en texto plano ni en el repositorio.
+- La cadena de conexión se construye en código (`ConnectionProfileStore.BuildConnectionString`) con `Encrypt=true` por defecto; `TrustServerCertificate` solo se activa manualmente para instancias locales de prueba.
+- La suite de pruebas lee la conexión de la variable de entorno `DATAEXTRACTOR_TEST_CS` y los valores de referencia de `oracle.local.json`, archivo local **excluido por `.gitignore`** (contiene cifras reales de la base).
+
+**Decisiones de sanitización aplicadas durante la integración del código (2026-12):**
+
+- Se eliminó del proyecto de pruebas una cadena de conexión con credencial real que venía en el paquete original (nunca llegó a publicarse; la credencial debe rotarse por precaución).
+- Los valores de referencia exactos de la base real (totales, sumas, conteos) se movieron al mecanismo de oráculo local no versionado en lugar de versionarlos.
+- El log de pruebas y las exportaciones de ejemplo del paquete original (`EVIDENCIAS/`) se quedaron fuera del repositorio; se conservan en la copia local del usuario.
 
 **Comprobación antes de cada commit:**
 
@@ -44,7 +48,7 @@ git diff --staged   # revisar el contenido exacto
 
 **Si un secreto se subió por error:**
 
-1. Rotar/cambiar de inmediato la credencial comprometida (contraseña, clave o token). Este paso va siempre primero.
+1. Rotar/cambiar de inmediato la credencial comprometida. Este paso va siempre primero.
 2. Eliminar el secreto del historial con `git filter-repo` o BFG Repo-Cleaner y forzar el push.
 3. Revisar el historial para confirmar que no quedó en commits antiguos.
 
@@ -52,15 +56,15 @@ Nota: borrar el archivo en un commit nuevo NO lo elimina del historial; por eso 
 
 ## 4. Sin carpetas temporales ni generadas
 
-- `bin/`, `obj/`, `.vs/` y demás carpetas generadas están excluidas en `.gitignore`.
-- Antes de hacer `git add .`, comprobar que `git status` solo muestra código fuente, documentación y consultas SQL.
+- `bin/`, `obj/`, `.vs/`, `publish/` y `*.log` están excluidos en `.gitignore`.
+- Antes de `git add .`, comprobar que `git status` solo muestra código fuente, documentación y consultas SQL.
 
 ## 5. Copia de respaldo externa
 
 - GitHub **no sustituye** una copia de seguridad de la base de datos: el repositorio protege el código, no los datos.
 - Aplicar una política 3-2-1: tres copias (trabajo + local + externa), dos medios distintos, una fuera del equipo.
-- Los respaldos de la base de datos se guardan fuera de este repositorio (la carpeta `backups/` está excluida por `.gitignore`).
-- Probar la restauración de forma periódica: una copia que nunca se ha restaurado no está verificada.
+- El respaldo de la base (`.bak`) y las exportaciones se guardan fuera del repositorio (`backups/`, `*.bak`, `*.csv`, `*.xlsx`, `*.mdf` están excluidos por `.gitignore`).
+- Probar la restauración de forma periódica (ver [RESTAURACION_BASE.md](RESTAURACION_BASE.md)): una copia que nunca se ha restaurado no está verificada.
 
 ## Excepciones
 

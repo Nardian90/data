@@ -1,0 +1,153 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DataExtractor.Core.Models;
+
+namespace DataExtractor.Core.Services;
+
+/// <summary>Gestor de perfiles de conexión (JSON en %LOCALAPPDATA%\DataExtractor).</summary>
+public sealed class ConnectionProfileStore
+{
+    private static readonly string Dir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    private static readonly string File = Path.Combine(Dir, "connections.json");
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public List<ConnectionProfile> Load()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(File)) return NewDefault();
+            var json = System.IO.File.ReadAllText(File);
+            var list = JsonSerializer.Deserialize<List<ConnectionProfile>>(json, JsonOpts);
+            return list ?? NewDefault();
+        }
+        catch
+        {
+            return NewDefault();
+        }
+    }
+
+    public void Save(List<ConnectionProfile> profiles)
+    {
+        Directory.CreateDirectory(Dir);
+        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(profiles, JsonOpts));
+    }
+
+    private static List<ConnectionProfile> NewDefault() => new()
+    {
+        new ConnectionProfile
+        {
+            Name = "Local (predeterminado)",
+            Server = @".\SQLEXPRESS",
+            Database = "PacoCabrera_ANALISIS",
+            WindowsAuth = true,
+        }
+    };
+
+    /// <summary>Construye la cadena de conexión (parámetros de solo lectura de la app).</summary>
+    public static string BuildConnectionString(ConnectionProfile p, string? plainPassword = null)
+    {
+        var b = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        {
+            DataSource = p.Server,
+            InitialCatalog = p.Database,
+            Encrypt = true,                       // cifrado en tránsito por defecto
+            TrustServerCertificate = p.TrustServerCertificate, // solo entornos de prueba locales
+            ConnectTimeout = 15,
+            ApplicationName = "DataExtractor",
+            MaxPoolSize = 5,
+        };
+        if (p.WindowsAuth)
+        {
+            b.IntegratedSecurity = true;
+        }
+        else
+        {
+            b.UserID = p.SqlUser ?? "";
+            b.Password = plainPassword ?? "";
+        }
+        return b.ConnectionString;
+    }
+}
+
+/// <summary>Cifrado DPAPI (CurrentUser) para contraseñas; degrada a Base64 marcado si no hay DPAPI.</summary>
+public static class PasswordProtector
+{
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static byte[] ProtectWin(string plain) =>
+        System.Security.Cryptography.ProtectedData.Protect(
+            System.Text.Encoding.UTF8.GetBytes(plain), null,
+            System.Security.Cryptography.DataProtectionScope.CurrentUser);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string UnprotectWin(byte[] bytes) =>
+        System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
+            bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+
+    public static (string protectedValue, bool isProtected) Protect(string plain)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try { return (Convert.ToBase64String(ProtectWin(plain)), true); }
+            catch { /* cae al fallback */ }
+        }
+        return (Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(plain)), false);
+    }
+
+    public static string Unprotect(string stored, bool isProtected)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(stored);
+            if (isProtected)
+                return OperatingSystem.IsWindows() ? UnprotectWin(bytes) : "";
+            return System.Text.Encoding.UTF8.GetString(bytes);
+        }
+        catch
+        {
+            return "";
+        }
+    }
+}
+
+/// <summary>Log local simple (sin contraseñas ni datos empresariales).</summary>
+public sealed class AppLogger
+{
+    private static readonly object Lock = new();
+    private static readonly string Dir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor", "logs");
+    private const int MaxBytes = 2 * 1024 * 1024;
+
+    public static void Info(string msg)  => Write("INFO ", msg);
+    public static void Warn(string msg)  => Write("WARN ", msg);
+    public static void Error(string msg) => Write("ERROR", msg);
+    public static void Error(string msg, Exception ex) => Write("ERROR", msg + " :: " + ex.GetType().Name + ": " + ex.Message);
+
+    private static void Write(string level, string msg)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            var path = Path.Combine(Dir, $"dataextractor_{DateTime.Now:yyyyMMdd}.log");
+            lock (Lock)
+            {
+                if (System.IO.File.Exists(path))
+                {
+                    var fi = new FileInfo(path);
+                    if (fi.Length > MaxBytes) System.IO.File.Delete(path); // rotación simple
+                }
+                System.IO.File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {level} {msg}\n");
+            }
+        }
+        catch
+        {
+            // nunca romper la app por el log
+        }
+    }
+}
