@@ -23,3 +23,14 @@ Documentos generados en la FASE 0 (ingeniería inversa del Excel principal `02-G
 - **No** se incluye el libro Excel original, ni exportaciones reales, ni credenciales, ni buzones reales en el repositorio (valores redactados como `[REDACTADO]`).
 - No se inventó SQL de los objetos `dbo.A*` ni arquitectura no verificable; lo pendiente está registrado como tal.
 - Esta misión no ejecuta refactorización: solo documentación y diagramas, sin modificar `main`.
+
+## Documentos añadidos por la Misión DATAEXTRACTOR-DB-REVERSE-002 (base de pruebas real)
+
+12. `DATABASE_REVERSE_ENGINEERING.md` — laboratorio SQL 2022 aislado, restauración verificada (HEADERONLY/FILELISTONLY/VERIFYONLY/DBCC), hallazgo refs 3 partes, métricas.
+13. `SQL_OBJECT_CATALOG.md` — los 8 objetos `dbo.A*`: tipo real (VIEW), definiciones, genealogía A1→A2→A3, columnas, riesgos para el QueryCatalog.
+14. `CLASSIFIER_MAPPING.md` — estado real de CATCAreas/ClasifCC/ClasfSubelementos (datos en el libro), mapeo Columna1-18 verificado, modelo Calendar.
+15. `PLAN_REAL_RECONSTRUCTION.md` — BDPlan.Key demostrada (2664/2664), medidas DAX, paridades exactas (Desviaciones, ComparacionAB, Plan vs Real end-to-end), reglas de negocio extraídas.
+16. `STACK_EVALUATION.md` — WPF/.NET 10 vs WinUI 3 vs Avalonia con fuentes oficiales (dic-2026), decisión ratificada: conservar WPF.
+17. `TEST_DATABASE_RUNBOOK.md` — guía reproducible del laboratorio + casos dorados de regresión anonimizados.
+
+Correcciones aplicadas a los documentos 1-11: dirección de dependencias (Domain aislada), PagedResult/streaming + metadatos + caché explícita, QueryCatalog solo consultas aprobadas, suite de consola documentada con comando real y exit code, eliminación del fallback Base64 (regla + pruebas P-SEC), clasificadores declarados presentes en el libro.

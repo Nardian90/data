@@ -55,3 +55,11 @@ La modalidad local existente (`.\SQLEXPRESS`, `PacoCabrera`/`PacoCabrera_ANALISI
 2. ¿El usuario SQL embebido tiene solo SELECT o permisos mayores? (determinar y, si es posible, sustituir por un login de solo lectura).
 3. ¿Los libros hermanos (`02-Areas`, `02-Costo`, `Costo.xlsx`) se actualizan manualmente o entre sí? (cadena de dependencias operativa).
 4. ¿Existe alguna versión del archivo con parte DataMashup que permita recuperar el código M de las tres consultas `Consulta - *`?
+
+
+## Corrección de seguridad (misión DB-REVERSE-002 §7/§9E)
+
+- **Detectado**: `PasswordProtector` (`AppServices.cs`) degrada a **Base64** (que no es cifrado) cuando DPAPI falla, y `Unprotect` devuelve texto plano con `isProtected=false`.
+- **Decisión**: eliminar el fallback. Si DPAPI falla, **el secreto no se guarda** (guardar es todo-o-nada); sin secretos en texto plano, sin `Persist Security Info=True`, `Encrypt=true` por defecto, sin aceptar certificados inválidos en silencio (TrustServerCertificate explícito y visible, nunca por defecto en remoto).
+- **Pruebas requeridas** (P-SEC-1..3): DPAPI saboteado → perfil guardado sin contraseña y UI lo avisa; `connections.json` nunca contiene secreto reversible; logs sin secreto (grep negativo).
+- Modalidad B verificada en laboratorio propio con SQL Auth aislado (127.0.0.1, usuario mínimo `db_datareader`), sin tocar producción ni reutilizar credenciales del Excel (ver `TEST_DATABASE_RUNBOOK.md`).

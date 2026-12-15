@@ -32,7 +32,7 @@ Solo `Inicio` es visible; las 30 restantes están en estado `veryHidden` (no rec
 | `BDPlan` | 2.665 × 14 | **Plan contable/real enlazado desde `02-Costo.xlsm`** | veryHidden |
 | `ClasifCC` | 57 × 8 | Catálogo centros de costo (`CATCC`) | veryHidden |
 | `ClasfSubelementos` | 159 × 3 | Catálogo subelementos | veryHidden |
-| `CATCAreas` | 87 × 8 | Catálogo áreas/subgrupos (parcialmente desde `02-Areas.xlsm`) | veryHidden |
+| `CATCAreas` | 87 × 8 | Catálogo áreas/subgrupos — **datos completos almacenados físicamente en el libro** (origen `02-Areas.xlsm`; disponibles sin el libro hermano; ver `CLASSIFIER_MAPPING.md`) | veryHidden |
 | `Usuarios` | 2 × 3 | Credenciales de la aplicación (usuario/contraseña/perfil) ⚠ | veryHidden |
 | `Correos` | 91 × 111 | Matriz de configuración de correos y PDF por área | veryHidden |
 | `DashBoard` | 30 × 18 | Tablero general (segmentador) | veryHidden |

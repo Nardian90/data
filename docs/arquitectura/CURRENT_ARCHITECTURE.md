@@ -47,6 +47,18 @@
 - El repo define 57 comprobaciones; el informe de Windows del propietario reporta 52 (48 OK + 4 fallos por timeout). La suite local del propietario difiere en versión/nombres (`ComparacionAB` no existe como literal en el repo; el bloque equivalente es T10 MODO B). **No se oculta ni se re-clasifica ningún fallo**: los 4 timeouts son deuda reconocida (D3).
 - El entorno de integración (Linux) puede compilar y publicar (`EnableWindowsTargeting`), pero **no ejecuta WPF ni conecta a la base Versat**: las pruebas funcionales gráficas y de integración completa solo son ejecutables en Windows con la base restaurada.
 
+### 5.1 Naturaleza real del test runner (corregido — misión DB-REVERSE-002 §9D)
+
+La suite T1-T13 **es una aplicación de consola, no un proyecto VSTest**: se ejecuta con
+
+```powershell
+dotnet run --project tests/DataExtractor.Tests -c Release
+```
+
+(no con `dotnet test`; el proyecto no referencia `Microsoft.NET.Test.Sdk` ni genera resultados TRX). La suite escribe un resumen y **debe terminar con código de salida distinto de cero cuando alguna comprobación falla**; eso ya permite usarla como puerta en CI (`dotnet run ...; if ($LASTEXITCODE -ne 0) { exit 1 }`). `dotnet test` **no es evidencia** de esta suite y viceversa: la evidencia válida es la salida de la consola + código de exit. Migrar a VSTest/xUnit queda registrado como mejora de infraestructura, no como requisito de paridad.
+
+Evidencia adicional de esta misión: la misma `ComparacionAB` que agotaba 240 s en Windows completó 2025 completo contra la base real en **841 ms** en el laboratorio (paridad exacta; ver `DATABASE_REVERSE_ENGINEERING.md` §7) — el timeout es deuda de entorno, no de la consulta.
+
 ## 6. Capacidades presentes vs. requeridas por la plataforma
 
 | Capacidad (misión PLATFORM) | Estado actual |

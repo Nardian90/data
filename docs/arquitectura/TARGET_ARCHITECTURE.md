@@ -24,7 +24,18 @@ tests/
 └── DataExtractor.Domain.Tests/ Pruebas unitarias de cálculo (sin BD ni UI)
 ```
 
-Dependencias permitidas (siempre hacia el interior): `App → Application → Domain`; `Application/Domain → Infrastructure` solo vía interfaces (inyección de dependencias con el contenedor nativo `Microsoft.Extensions.DependencyInjection`).
+Dependencias permitidas (regla corregida — misión DB-REVERSE-002 §9A):
+
+- **Domain no depende de nadie**: sin referencias a Infrastructure, ni a WPF, ni a SQL, ni a Excel. Se prueba sin UI y sin conexión.
+- **Application depende solo de Domain** y **define** sus abstracciones (puertos: `IConnectionFactory`, `IQueryRunner`, `IProfileStore`, `ICredentialVault`… viven en Application o Domain, no en Infrastructure).
+- **Infrastructure implementa** esas abstracciones (Microsoft.Data.SqlClient, OpenXML, DPAPI, JSON). Infrastructure referencia Application/Domain; nunca al revés.
+- **App (WPF) realiza la composición** mediante inyección de dependencias (`Microsoft.Extensions.DependencyInjection`): registra Implementaciones → Abstracciones y arranca Application.
+
+```text
+App ──► Application ──► Domain ◄── Infrastructure
+ │            │  (define abstracciones)          │
+ └────────────┴──────► Infrastructure (registra implementaciones en DI, solo en el Composition Root de App)
+```
 
 ## 3. Módulos funcionales (declaración de capacidades)
 
@@ -39,40 +50,71 @@ Dependencias permitidas (siempre hacia el interior): `App → Application → Do
 | **Dashboard** | Modelo de widgets configurable (KPI, gráfico, tabla, comparación, alerta) con filtros compartidos Área/Año/Mes | Configuración + datasets | Vistas de widget | DataEngine, Calculations |
 | **Config** | settings.json, catálogo de temas, registro de ejecuciones/logs | Preferencias | Configuración global | — |
 
-## 4. Contrato central: `DataSet<T>`
+## 4. Contrato central: resultados de datos (corregido — misión DB-REVERSE-002 §9B)
 
-La pieza que evita duplicación (requerimiento §2 de la misión): toda consulta produce un dataset tipado con metadatos; presupuestos, informes, dashboard y conciliación consumen **el mismo dataset**.
+La pieza que evita duplicación: toda consulta produce resultados tipados con metadatos; presupuestos, informes, dashboard y conciliación consumen **la misma extracción**. `IReadOnlyList<T>` **no es la representación única** (una tabla de 240k filas — `AnonTodoADconCuenta` mide eso en la base real — no puede materializarse dos veces en memoria):
 
 ```csharp
-public sealed class DataExtract<T>
+// Interfaz de usuario / informes: página acotada + totales
+public sealed class PagedResult<T>
 {
-    public string QueryId { get; init; }          // p.ej. "conta.saldoctacentro"
+    public IReadOnlyList<T> Items { get; init; }   // solo la página pedida
+    public long TotalCount { get; init; }           // COUNT del servidor
+    public int Page { get; init; }
+    public int PageSize { get; init; }
+    public bool HasMore { get; init; }
+    // + ExecutionMetadata (ver abajo)
+}
+
+// Streaming / exportación: memoria O(1) — conserva la exportación XLSX SAX existente
+public interface IQueryRunner
+{
+    Task<PagedResult<T>> RunPageAsync<T>(QueryDefinition q, ParamValues p,
+        PageRequest page, CancellationToken ct);
+    IAsyncEnumerable<T> StreamAsync<T>(QueryDefinition q, ParamValues p,
+        CancellationToken ct);   // SqlCommand.ExecuteReader + yield; nunca buffer completo
+}
+
+// Metadatos de ejecución en TODOS los casos
+public sealed class ExecutionMetadata
+{
+    public string QueryId { get; init; }
     public string QueryVersion { get; init; }
-    public ConnectionSnapshot Connection { get; init; }  // perfil, sin secretos
+    public ConnectionSnapshot Connection { get; init; }   // perfil, sin secretos
     public IReadOnlyDictionary<string, object?> Parameters { get; init; }
     public DateTimeOffset ExecutedAt { get; init; }
     public TimeSpan Duration { get; init; }
-    public int RowCount { get; init; }
-    public ExecutionOutcome Outcome { get; init; }  // Completed | Empty | Partial | Error
-    public IReadOnlyList<T> Rows { get; init; }
+    public long RowCount { get; init; }
+    public ExecutionOutcome Outcome { get; init; }   // Completed | Empty | Partial | Error
+    public string? Error { get; init; }               // clasificado, sin datos del registro
 }
 ```
 
-## 5. Catálogo de consultas — primera carga (derivada del Excel, sin inventar)
+Reglas de la corrección:
 
-| Id | Origen (objeto servidor) | Mapeo con el Excel | Uso previsto |
-|---|---|---|---|
-| `conta.saldoctacentro` | `dbo.AsaldoCtacentro` | Q1 → BDCont → modelo | Desviaciones plan-real, tableros, saldo por cuenta |
-| `inv.gastoccosto` | `dbo.AInvGastoCCosto` | Q2 → BDVales | MODO A existente (equivalente funcional) |
-| `nom.todoadcuenta` | `dbo.AnonTodoADconCuenta` | Q3 → BDNom | Nómina acumulada |
-| `vtas.ventas` | `dbo.Aventas` | Q4 → BDFact | Ventas/facturación |
-| `prod.actaconc` | `dbo.AactaConcProducc` | Q5 → BDActa | Actas de conciliación |
-| `fin.fzas80000` | `dbo.Afzas80000` | Q6 → BDFinan | Finanzas/entidades |
-| `inv.compras` | `dbo.Acompras` | Q7 → BDEntrada | Compras |
-| `inv.disponta` | `dbo.ADisponta` | Q8 → BDExist | Existencias |
-| `plan.bdplan` | plan (hoy en `02-Costo.xlsm`) | BDPlan | Presupuesto del ejercicio (pendiente decidir: migrar a tabla SQL o importar) |
+1. **Modelos tipados para cálculo** (los agregados del módulo Calculations operan sobre `decimal`, no sobre `object`).
+2. **Cancelación** en todas las operaciones (`CancellationToken` hasta `SqlCommand.Cancel`).
+3. **Límites de memoria explícitos**: página por defecto (p. ej. 5.000 filas), tope configurable; exportar siempre en flujo (SAX ya existente en el repo).
+4. **Políticas de caché explícitas**: cada `QueryDefinition` declara `CachePolicy` (None | ByParams | Singleton) y TTL; sin caché implícita por sesión.
+5. Los widgets del Dashboard consumen `PagedResult` o agregados precalculados por el módulo Calculations — jamás abren su propia conexión.
 
-MODO B (vistas Versat `AInvGastoCCostoAlmacen`) permanece disponible para comparación. La definición SQL de los objetos se completará desde el servidor (pendiente §G del informe).
+## 5. Catálogo de consultas (corregido — misión DB-REVERSE-002 §9C)
+
+El QueryCatalog contiene **exclusivamente consultas aprobadas**: definiciones con identificador estable, SQL u objeto servidor, parámetros tipados con validación, columnas de salida, versión, timeout, permiso requerido y estado activo/inactivo. **Ninguna consulta arbitraria** (texto libre del usuario) se ejecuta contra la base empresarial; el catálogo se versiona en el repositorio y solo el administrador de la plataforma aprueba altas. La definición SQL de cada objeto ya está verificada contra la base real (ver `SQL_OBJECT_CATALOG.md`).
+
+| Id | Origen (objeto servidor, VERIFICADO) | Tipo real | Mapeo con el Excel | Uso previsto |
+|---|---|---|---|---|
+| `conta.saldoctacentro` | `dbo.AsaldoCtacentro` | VIEW (15 col., sin parámetros) | Q1 → BDCont (18 col: 15 + 3 fórmula) → modelo | Desviaciones plan-real, tableros, saldo por cuenta |
+| `inv.gastoccosto` | `dbo.AInvGastoCCosto` | VIEW (24 col., UNION ALL, **ref. 3 partes**) | Q2 → BDVales | MODO A existente (equivalente funcional) |
+| `nom.todoadcuenta` | `dbo.AnonTodoADconCuenta` | VIEW (19 col., UNION ALL ×5) | Q3 → BDNom | Nómina acumulada |
+| `vtas.ventas` | `dbo.Aventas` | VIEW (27 col., filtros fijos) | Q4 → BDFact | Ventas/facturación |
+| `prod.actaconc` | `dbo.AactaConcProducc` | VIEW (25 col., conceptos fijos) | Q5 → BDActa | Actas de conciliación |
+| `fin.fzas80000` | `dbo.Afzas80000` | VIEW (22 col., **ref. 3 partes**) | Q6 → BDFinan | Finanzas/entidades |
+| `inv.compras` | `dbo.Acompras` | VIEW (24 col., códigos concepto fijos) | Q7 → BDEntrada | Compras |
+| `inv.disponta` | `dbo.ADisponta` | VIEW (14 col.) | Q8 → BDExist | Existencias |
+| `plan.bdplan` | BDPlan del libro (2.664 filas, Año 2026) | datos en 02-GE | BDPlan (Plan, Key verificada) | Presupuesto del ejercicio (decisión pendiente: tabla SQL propia o importación) |
+
+MODO B (vistas Versat `AInvGastoCCostoAlmacen`) permanece para comparación; su paridad con la consulta externa quedó **demostrada** (12 meses 2025: 11.235 líneas, sumas exactas — ver PLAN_REAL_RECONSTRUCTION §4.2).
 
 ## 6. Reutilización futura (módulo Cuadres, ejemplo de la misión)
 
@@ -87,5 +129,12 @@ Un futuro módulo de Cuadres consume sin copiar lógica: Connections (perfil), Q
 
 ## 8. Tecnologías acordadas y excluidas
 
-**Sí:** C#/.NET 10 LTS, WPF+MVVM, Microsoft.Data.SqlClient, SQL Server Express 2022, OpenXML (XLSX), PDF vía generación propia con librerías open-source sin licencias comerciales, JSON (System.Text.Json), DI nativa.
+**Sí:** C#/.NET 10 LTS, WPF+MVVM, Microsoft.Data.SqlClient, SQL Server Express 2022, OpenXML (XLSX), PDF vía generación propia con librerías open-source sin licencias comerciales, JSON (System.Text.Json), DI nativa. La evaluación completa con fuentes oficiales está en `STACK_EVALUATION.md` (decisión ratificada: conservar WPF/.NET 10; WinUI 3 y Avalonia no muestran ventaja técnica medible para un producto Windows-only).
 **No:** Python, Node.js, ODBC de Excel, FastAPI, Docker, MySQL/PostgreSQL, microservicios, plugins dinámicos, dependencias comerciales o de pago.
+
+## 9. Correcciones de credenciales (misión DB-REVERSE-002 §9E)
+
+- **Eliminar el fallback Base64** de `PasswordProtector` (hoy en `AppServices.cs:100`: si DPAPI falla, guarda la contraseña en Base64, que **no es cifrado**).
+- Regla: si la protección del secreto falla, **no se guarda el secreto**; el usuario lo reintroduce. El guardado de credenciales es todo-o-nada.
+- Sin secretos en texto plano, sin tokens en Git, sin contraseñas en logs, sin `Persist Security Info=True`; mantener `Encrypt=true`; no aceptar certificados inválidos en silencio (`TrustServerCertificate` solo explícito y visible en el perfil, nunca por defecto en remoto).
+- Prueba de seguridad requerida: (P-SEC-1) con DPAPI saboteado, guardar perfil → el perfil se guarda **sin** contraseña y la UI lo indica; (P-SEC-2) `connections.json` en disco nunca contiene la contraseña reversible; (P-SEC-3) logs sin secreto (grep negativo).
