@@ -59,6 +59,10 @@ public partial class ConexionesView : UserControl
 
     private void AuthCambio(object sender, RoutedEventArgs e)
     {
+        // RbWin tiene IsChecked="True" en el XAML: el evento Checked se dispara
+        // durante InitializeComponent, cuando PanelSql todavía no existe.
+        // CargarEnEditor invoca este método tras InitializeComponent y fija el estado real.
+        if (PanelSql is null) return;
         PanelSql.Visibility = RbSql.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
