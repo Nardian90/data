@@ -1,0 +1,25 @@
+# Expediente de arquitectura — Misión DATAEXTRACTOR-PLATFORM-001
+
+Documentos generados en la FASE 0 (ingeniería inversa del Excel principal `02-GE.xlsm`) y FASE 1 (auditoría de DataExtractor) más la propuesta de arquitectura (FASES 2-8). Rama de trabajo: `docs/expediente-plataforma-001`, creada desde la referencia verificada `fix/arranque-conexiones` @ `78d9931`.
+
+## Índice
+
+| # | Documento | Contenido |
+|---|---|---|
+| 1 | [WORKBOOK_INVENTORY.md](WORKBOOK_INVENTORY.md) | Inventario íntegro del libro Excel (31 hojas, 23 conexiones, 37 pivotes, modelo Power Pivot, VBA) y determinación de la naturaleza de `Tabla_srvst_PacoCabrera_AsaldoCtacentro` |
+| 2 | [QUERY_CATALOG.md](QUERY_CATALOG.md) | Catálogo de las 8 consultas `dbo.A*` + catálogos + enlaces a libros hermanos, esquemas de salida y dependencias |
+| 3 | [FORMULA_CATALOG.md](FORMULA_CATALOG.md) | Reglas empresariales: cálculos en el servidor, medidas del modelo, fórmulas de hoja, reglas VBA y estrategia decimal |
+| 4 | [DATA_LINEAGE.md](DATA_LINEAGE.md) | Trazabilidad SQL Server → aterrizaje → modelo → pivotes → informes → correo (diagrama Mermaid) |
+| 5 | [WORKFLOWS.md](WORKFLOWS.md) | Procesos operativos reales del propietario (W1-W6) y qué debe heredar la plataforma |
+| 6 | [CONNECTION_ANALYSIS.md](CONNECTION_ANALYSIS.md) | Cómo conecta realmente el Excel (SQLOLEDB, credenciales embebidas, sin TLS) y traducción a las modalidades A/B de DataExtractor |
+| 7 | [CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md) | Estado técnico actual de DataExtractor @ `78d9931`, defectos D1-D3 y divergencia de suite |
+| 8 | [TARGET_ARCHITECTURE.md](TARGET_ARCHITECTURE.md) | Monolito modular propuesto (4 proyectos, 8 módulos, `DataSet<T>`, catálogo de consultas inicial) |
+| 9 | [UI_DESIGN_SPEC.md](UI_DESIGN_SPEC.md) | Sistema visual profesional (temas claro/oscuro/sistema, chrome de ventana, componentes) |
+| 10 | [ROADMAP.md](ROADMAP.md) | Incrementos R0-R9; MVP = flujo real del Excel de punta a punta (desviaciones Plan vs Real) |
+| 11 | [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md) | Puertas de calidad por fase, metodología de casos dorados y ruta reproducible en Windows |
+
+## Reglas respetadas
+
+- **No** se incluye el libro Excel original, ni exportaciones reales, ni credenciales, ni buzones reales en el repositorio (valores redactados como `[REDACTADO]`).
+- No se inventó SQL de los objetos `dbo.A*` ni arquitectura no verificable; lo pendiente está registrado como tal.
+- Esta misión no ejecuta refactorización: solo documentación y diagramas, sin modificar `main`.
