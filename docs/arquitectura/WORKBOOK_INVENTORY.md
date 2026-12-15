@@ -1,0 +1,79 @@
+# WORKBOOK_INVENTORY — Inventario del libro Excel principal
+
+> Misión DATAEXTRACTOR-PLATFORM-001 · FASE 0 · Ingiería inversa de `02-GE.xlsm`
+> Base de evidencia: inspección XML de las partes OOXML del libro, en modo de solo lectura. No se ejecutaron macros ni se refrescaron conexiones, y el archivo original no fue modificado.
+
+## 1. Identificación del objeto
+
+| Atributo | Valor |
+|---|---|
+| Archivo entregado | `02-GE.zip` → `02-GE.xlsm` (único archivo dentro del ZIP) |
+| Tamaño | 39.648.576 bytes (≈ 37,8 MB) |
+| Formato | Microsoft Excel 2007+ habilitado para macros (`.xlsm`) |
+| Nombre de referencia pedido | `Tabla_srvst_PacoCabrera_AsaldoCtacentro` |
+
+**Determinación de la naturaleza del nombre de referencia.** `Tabla_srvst_PacoCabrera_AsaldoCtacentro` **no es un archivo**: dentro del libro existe simultáneamente como (a) una **conexión Power Query** denominada `Consulta - Tabla_srvst_PacoCabrera_AsaldoCtacentro` (`xl/connections.xml`, proveedor `Microsoft.Mashup.OleDb.1`, `Location=Tabla_srvst_PacoCabrera_AsaldoCtacentro`), (b) una **tabla estructurada de aterrizaje** en la hoja oculta `BDCont` (`A1:R83635`, 18 columnas), (c) una **tabla del modelo Power Pivot** con campos de negocio (Cuenta, Cod Subelemento, Desc Subelemento, Partida, C Costo, Desc C Costo, Mes, Mes., Año, Expr1, Importe 2, SaldoInvert) y (d) el origen de varios **caches de tablas dinámicas**. El prefijo `srvst` alude al servidor empresarial SRVST y `PacoCabrera` a la base de datos Versat de la empresa (ver `CONNECTION_ANALYSIS.md`).
+
+## 2. Inventario de hojas (31)
+
+Solo `Inicio` es visible; las 30 restantes están en estado `veryHidden` (no recuperables desde la interfaz, solo VBA/OM). El libro opera como una aplicación de "quiosco".
+
+| Hoja | Filas × Col | Rol | Estado |
+|---|---|---:|---|
+| `Inicio` | 20 × 16 | Menú/launcher (bloqueo + menús como formas) | **visible** |
+| `BDCont` | 83.635 × 18 | Aterrizaje `dbo.AsaldoCtacentro` (contabilidad) | veryHidden |
+| `BDNom` | 227.839 × 20 | Aterrizaje `dbo.AnonTodoADconCuenta` (nómina) | veryHidden |
+| `BDVales` | 101.761 × 27 | Aterrizaje `dbo.AInvGastoCCosto` (vales/gastos) | veryHidden |
+| `BDFact` | 21.203 × 27 | Aterrizaje `dbo.Aventas` (ventas/facturas) | veryHidden |
+| `BDActa` | 19.328 × 25 | Aterrizaje `dbo.AactaConcProducc` (actas producción) | veryHidden |
+| `BDFinan` | 10.547 × 23 | Aterrizaje `dbo.Afzas80000` (finanzas/entidades) | veryHidden |
+| `BDEntrada` | 8.046 × 24 | Aterrizaje `dbo.Acompras` (compras/entradas) | veryHidden |
+| `BDExist` | 7.045 × 14 | Aterrizaje `dbo.ADisponta` (existencias) | veryHidden |
+| `BDPlan` | 2.665 × 14 | **Plan contable/real enlazado desde `02-Costo.xlsm`** | veryHidden |
+| `ClasifCC` | 57 × 8 | Catálogo centros de costo (`CATCC`) | veryHidden |
+| `ClasfSubelementos` | 159 × 3 | Catálogo subelementos | veryHidden |
+| `CATCAreas` | 87 × 8 | Catálogo áreas/subgrupos (parcialmente desde `02-Areas.xlsm`) | veryHidden |
+| `Usuarios` | 2 × 3 | Credenciales de la aplicación (usuario/contraseña/perfil) ⚠ | veryHidden |
+| `Correos` | 91 × 111 | Matriz de configuración de correos y PDF por área | veryHidden |
+| `DashBoard` | 30 × 18 | Tablero general (segmentador) | veryHidden |
+| `TablaDash` | 66 × 19 | Fuente de pivotes del tablero | veryHidden |
+| `Tablero0`…`TableroVI` | 35…287 filas | 7 tableros temáticos con 1-3 pivotes c/u | veryHidden |
+| `AreaDet`, `AreaDetIII`, `AreaDetIIIVI` | 226…621 filas | Detalle por área (informes imprimibles) | veryHidden |
+| `Desviaciones` | 1.503 × 18 | Desviaciones Plan vs Real | veryHidden |
+| `SerTiemp` | 135 × 27 | Seguimiento por tiempo/servicios | veryHidden |
+| `DetTransp` | 134 × 6 | Informe de transporte ("INFORME DE LA EMPRESA METUNAS") | veryHidden |
+| `Apoyo` | 226 × 22 | Filtro de apoyo/constantes de año | veryHidden |
+
+## 3. Piezas estructurales
+
+| Tipo | Cantidad | Detalle |
+|---|---:|---|
+| Conexiones (`xl/connections.xml`) | 23 | 8 OLE DB → SQL Server (objetos `dbo.A*`), 3 Power Query, 8 enlaces a hojas de libros hermanos, 1 modelo, 1 genérica |
+| QueryTables (consultas externas clásicas) | 10 | 8 `srvst PacoCabrera A*` + 2 `DatosExternos_1/2` |
+| Tablas estructuradas | 15 | Ver `QUERY_CATALOG.md` |
+| Caches de tabla dinámica | 44 | Varios sin campos (caches residuales) |
+| Tablas dinámicas | 37 | Distribuidas en 15 hojas de tableros/detalle |
+| Caches de segmentadores | 35 | Áreas, Año, Mes, Mes Number, C_Costo, Cod/Desc Subelemento, Date |
+| Gráficos (`xl/charts`) | 16 | Asociados a tableros |
+| Imágenes/media | 40 | Logotipos y decoración |
+| definedNames | 78 | 14 áreas de impresión, 12 nombres de conexión de hoja, ~30 segmentadores, filtros |
+| customXml | 124 ítems | Personalizaciones de pivote (cabecera `Gemini pivotcustomization`) |
+| Modelo Power Pivot | 1 (`xl/model/item.data`, 11,6 MB) | Tablas, calendario y relaciones; binario ABF |
+| VBA (`xl/vbaProject.bin`) | 636.928 bytes, 65 procedimientos | Ver `WORKFLOWS.md` |
+
+## 4. Ausencias relevantes (hallazgos negativos)
+
+- **No hay parte `DataMashup`**: las tres conexiones `Consulta - *` (Power Query) quedaron en el libro sin la definición M. **El código M no es recuperable desde este archivo.** La transformación `Columna1…Columna18` → campos de negocio de la tabla del modelo (Cuenta, Partida, Importe 2, SaldoInvert…) quedó registrada dentro del modelo binario o de la consulta perdida: reconstruirla es una tarea pendiente (ver `G. Pendientes` en el informe de la misión).
+- No hay hojas `veryHidden` adicionales a las listadas, ni chartsheets separados.
+- Ninguna conexión tiene `refreshOnLoad`: **el refresco de datos es manual**, disparado por VBA (`ActTablaHoja` y afines).
+- No se detectaron consultas con SQL embebido: las 8 conexiones invocan **objetos del servidor** (`"PacoCabrera"."dbo"."A*"`), no sentencias SQL literales.
+
+## 5. Riesgos y hallazgos de seguridad (sin reproducir valores)
+
+1. **Credenciales SQL embebidas** en las 8 cadenas de conexión OLE DB (`Password=…;User ID=…;Persist Security Info=True`) — el libro es portable y lleva las credenciales dentro.
+2. **Hoja `Usuarios` con contraseñas en texto plano** para la "aplicación" Excel (usuario/contraseña/perfil).
+3. **`Correos` contiene buzones reales** y el VBA envía automáticamente con `SentOnBehalfOfName` de un buzón corporativo (redactado en estos documentos).
+4. **Enlaces externos** a libros hermanos (`02-Areas.xlsm`, `02-Costo.xlsm`, `Costo.xlsx`): el libro no es autosuficiente sin ellos.
+5. Los datos de negocio completos están embebidos en el archivo (≥ 500.000 filas acumuladas entre hojas BD*): cualquier copia del libro es una exportación real de datos.
+
+**Regla de la misión cumplida:** este repositorio NO incluye el libro original, ni sus exportaciones, ni credenciales; solo esta especificación estructural.
