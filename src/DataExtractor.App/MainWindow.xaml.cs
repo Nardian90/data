@@ -29,19 +29,21 @@ public partial class MainWindow : Window
         _ = _vm.RefrescarEstadoAsync();
     }
 
-    private void Nav_Inicio(object sender, RoutedEventArgs e) => Contenido.Content = _inicio;
-    private void Nav_Conexiones(object sender, RoutedEventArgs e) => Contenido.Content = _conexiones;
-    private void Nav_Consultas(object sender, RoutedEventArgs e) => Contenido.Content = _consultas;
-    private void Nav_Vales(object sender, RoutedEventArgs e) => Contenido.Content = _vales;
-    private void Nav_Diagnostico(object sender, RoutedEventArgs e) => Contenido.Content = _diag;
-    private void Nav_Config(object sender, RoutedEventArgs e) => Contenido.Content = _config;
+    private void Nav_Inicio(object sender, RoutedEventArgs e) => NavA(Contenido, _inicio);
+    private void Nav_Conexiones(object sender, RoutedEventArgs e) => NavA(Contenido, _conexiones);
+    private void Nav_Consultas(object sender, RoutedEventArgs e) => NavA(Contenido, _consultas);
+    private void Nav_Vales(object sender, RoutedEventArgs e) => NavA(Contenido, _vales);
+    private void Nav_Diagnostico(object sender, RoutedEventArgs e) => NavA(Contenido, _diag);
+    private void Nav_Config(object sender, RoutedEventArgs e) => NavA(Contenido, _config);
 
     public void NavegarVales() { NavA(Contenido, _vales); }
     public void NavegarConexiones() { NavA(Contenido, _conexiones); }
     public void NavegarDiagnostico() { NavA(Contenido, _diag); }
 
-    private static void NavA(System.Windows.Controls.ContentControl cc, System.Windows.UIElement v) =>
-        cc.Content = v;
+    private static void NavA(System.Windows.Controls.ContentControl? cc, System.Windows.UIElement v)
+    {
+        if (cc is not null) cc.Content = v;
+    }
 
     public void Notificar(string mensaje, string tipo = "ok")
     {
