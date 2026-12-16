@@ -46,6 +46,8 @@
                     <RadioButton Style="{StaticResource BtnNav}" GroupName="nav"
                                  Content="📄  Consultas" Checked="Nav_Consultas"/>
                     <RadioButton Style="{StaticResource BtnNav}" GroupName="nav"
+                                 Content="📊  Plan vs Real" Checked="Nav_PlanReal"/>
+                    <RadioButton Style="{StaticResource BtnNav}" GroupName="nav"
                                  Content="🧾  Vales de salida" Checked="Nav_Vales"/>
                     <RadioButton Style="{StaticResource BtnNav}" GroupName="nav"
                                  Content="🩺  Diagnóstico" Checked="Nav_Diagnostico"/>

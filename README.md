@@ -4,6 +4,8 @@ Aplicación de escritorio en **C# / WPF (.NET 10)** para consultar y exportar el
 
 Este repositorio (`Nardian90/data`, privado) conserva el código fuente, la documentación, las consultas SQL, la suite de pruebas y el historial de versiones, de forma que el proyecto pueda reconstruirse y continuarse desde cualquier equipo.
 
+> **Novedad (misión IMPLEMENTATION-001):** además del módulo Vales, DataExtractor tiene ahora un **núcleo modular** (`Platform.Domain` / `Platform.Application` / `Platform.Infrastructure`) y un segundo módulo funcional, **Plan vs Real** (`Modules.PlanReal`): compara el plan del libro `02-GE.xlsm` (hoja `BDPlan`) contra el Real contable (`dbo.AsaldoCtacentro`) por área/partida/subgrupo, con desviaciones, clasificación pendiente visible, exportación y trazabilidad por fila. Diseño y receta para módulos futuros (KPI, Auditoría, Cuadres…): `docs/implementacion/`.
+
 ## Índice
 
 - [Características](#características)

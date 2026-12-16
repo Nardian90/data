@@ -1,0 +1,155 @@
+<UserControl x:Class="DataExtractor.App.Views.PlanRealView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:DataExtractor.App.ViewModels"
+             DataContext="{Binding Vm, RelativeSource={RelativeSource Self}}">
+
+    <UserControl.Resources>
+        <Style x:Key="TarjetaResumen" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BruTarjeta}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BruBorde}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,10"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══════════ Cabecera ══════════ -->
+        <StackPanel Grid.Row="0" Margin="4,2,4,10">
+            <TextBlock Text="Plan vs Real" Style="{StaticResource TxtTitulo}"/>
+            <TextBlock Text="Comparación del plan mensual del libro contra el Real contable (dbo.AsaldoCtacentro), por área, partida y subgrupo."
+                       Style="{StaticResource TxtSubtitulo}"/>
+        </StackPanel>
+
+        <!-- ══════════ Filtros ══════════ -->
+        <Border Grid.Row="1" Style="{StaticResource TarjetaResumen}" Margin="0,0,0,10">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                        <TextBlock Text="Año:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding Años}" SelectedItem="{Binding AñoSel}" Width="90" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                        <TextBlock Text="Partida:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
+                        <ComboBox Text="{Binding PartidaSel}" IsEditable="True" Width="90" Margin="6,0,0,0">
+                            <ComboBoxItem Content="(Todas)"/>
+                            <ComboBoxItem Content="10"/><ComboBoxItem Content="30"/><ComboBoxItem Content="40"/>
+                            <ComboBoxItem Content="50"/><ComboBoxItem Content="70"/><ComboBoxItem Content="80"/>
+                            <ComboBoxItem Content="90"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                        <TextBlock Text="Área:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding Areas}" SelectedItem="{Binding AreaSel}" Width="180" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <Button Content="Consultar" Command="{Binding ConsultarCommand}" Style="{StaticResource BtnPrimario}" Margin="0,0,8,0"/>
+                    <Button Content="Cancelar" Command="{Binding CancelarCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,8,0"/>
+                    <Button Content="Exportar…" Command="{Binding ExportarCommand}" Style="{StaticResource BtnSecundario}"/>
+                </WrapPanel>
+                <ItemsControl ItemsSource="{Binding Meses}" Margin="0,8,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Content="{Binding Nombre}" IsChecked="{Binding Marcado, Mode=TwoWay}" Margin="0,0,14,0"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="El período 13 (cierre) nunca se incluye: se analiza aparte." FontSize="10.5" Foreground="{StaticResource ColTextoSuave}" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- ══════════ Resumen (dashboard) ══════════ -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="PLAN" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock Text="{Binding Resumen.TotalPlan.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="REAL" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock Text="{Binding Resumen.TotalReal.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="DESVIACIÓN" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock Text="{Binding Resumen.Desviacion.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="GRUPOS" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Filas.Count, StringFormat=N0, FallbackValue=0}"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Style="{StaticResource TarjetaResumen}">
+                <StackPanel>
+                    <TextBlock Text="SIN PLAN / PENDIENTES" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding MensajePendientes}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ══════════ Tabla de resultados ══════════ -->
+        <Border Grid.Row="3" Style="{StaticResource TarjetaResumen}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DataGrid Grid.Row="0" ItemsSource="{Binding Filas}" AutoGenerateColumns="False"
+                          IsReadOnly="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                          GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                          FontSize="12" CanUserAddRows="False" EnableRowVirtualization="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Área" Binding="{Binding Area}" Width="150"/>
+                        <DataGridTextColumn Header="Partida" Binding="{Binding Partida}" Width="70"/>
+                        <DataGridTextColumn Header="Subgrupo" Binding="{Binding Subgrupo}" Width="170"/>
+                        <DataGridTextColumn Header="Mes" Binding="{Binding Periodo.Mes}" Width="55"/>
+                        <DataGridTextColumn Header="Plan" Binding="{Binding Plan.Valor, StringFormat=N2}" Width="110">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Real" Binding="{Binding Real.Valor, StringFormat=N2}" Width="110">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Desviación" Binding="{Binding Desviacion.Valor, StringFormat=N2}" Width="110">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="% Desv." Binding="{Binding DesviacionPct, StringFormat=N2}" Width="70"/>
+                        <DataGridTextColumn Header="Estado" Binding="{Binding EstadoTexto}" Width="130"/>
+                        <DataGridTextColumn Header="Filas" Binding="{Binding FilasReal}" Width="60"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding MensajePendientes}" Foreground="{StaticResource ColAviso}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Estado}" Foreground="{StaticResource ColTextoSuave}" FontSize="11" Margin="12,0,0,0"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly ValesView _vales = new();
     private readonly DiagnosticoView _diag = new();
     private readonly ConfigView _config = new();
+    private readonly Views.PlanRealView _planReal = new();
 
     private System.Windows.Threading.DispatcherTimer? _notifTimer;
 
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
     private void Nav_Vales(object sender, RoutedEventArgs e) => NavA(Contenido, _vales);
     private void Nav_Diagnostico(object sender, RoutedEventArgs e) => NavA(Contenido, _diag);
     private void Nav_Config(object sender, RoutedEventArgs e) => NavA(Contenido, _config);
+    private void Nav_PlanReal(object sender, RoutedEventArgs e) => NavA(Contenido, _planReal);
 
     public void NavegarVales() { NavA(Contenido, _vales); }
     public void NavegarConexiones() { NavA(Contenido, _conexiones); }
