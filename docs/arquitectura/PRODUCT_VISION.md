@@ -2,7 +2,7 @@
 
 > **Documento rector del expediente.** Define qué es DataExtractor como producto, el valor que debe aportar a las empresas y los criterios con los que se juzgan las decisiones técnicas. El resto de los documentos de `docs/arquitectura/` se interpreta subordinado a esta visión: cuando una decisión de implementación entre en tensión con ella, prevalece la visión.
 
-**Estado:** vigente · **Versión:** 1.0 · **Incorporado al expediente:** 2026-12-16 · **Autor:** propietario del producto.
+**Estado:** vigente · **Versión:** 1.1 · **Incorporado al expediente:** 2026-12-16 (fecha civil local del propietario, Cuba, UTC-5; los commits de GitHub de esa jornada llevan marcas UTC) · **Autor:** propietario del producto. Revisión DOC-CONSISTENCY-003: §10.1 aclaración de jerarquía con restricciones obligatorias; sin cambios en las secciones 1-9. CONTINUATION-005: sin cambios de contenido en la visión; actualiza la referencia de estado de la reconciliación en §10.1 (cerrada con evidencia).
 
 ---
 
@@ -162,21 +162,28 @@ Será exitoso cuando un usuario empresarial pueda importar información, obtener
 
 La tecnología debe servir a este propósito. No se debe permitir que las decisiones de implementación reduzcan la visión del producto a una simple herramienta de extracción de datos.
 
----
+## 10. Correspondencia con el expediente técnico (estado al 2026-12-16)
 
-## 10. Correspondencia con el expediente técnico
-
-> Nota de integración añadida al incorporar la visión al expediente (16-dic-2026): relación entre las áreas de esta visión y los documentos técnicos que la desarrollan, con su cobertura actual. Registro honesto, sin presentar como existente lo que está planificado.
-
-| Área de la visión | Documentos que la desarrollan | Cobertura actual |
+| Área de la visión (§) | Documento técnico | Estado de cobertura |
 |---|---|---|
-| Propósito y principio «los datos deben generar valor» (§1-2) | `DATA_LINEAGE.md` (trazabilidad origen→resultado), `TARGET_ARCHITECTURE.md` §4 (dataset tipado único con `ExecutionMetadata`; una extracción → N consumos) | Parcial: el modelo semántico y la normalización plenos quedan como ampliación futura |
-| Planificación empresarial flexible (§3) | `PLAN_REAL_RECONSTRUCTION.md` (reglas Plan/Real/Desviación verificadas contra la base de pruebas), `CLASSIFIER_MAPPING.md` (dimensiones Área/CC/Subelemento/Subgrupo/Partida/Mes), `ROADMAP.md` R3/R5 | R3 reproduce el flujo de referencia; plantillas y escenarios configurables en R5 |
-| Analítica, KPI, dashboards y reportes (§4) | `TARGET_ARCHITECTURE.md` §3 (módulos Dashboard/Reporting), `UI_DESIGN_SPEC.md` (KpiCard, SlicerBar, diseñador), `ROADMAP.md` R4/R7 | Planificada (R4/R7), no implementada |
-| Extensión a costos y contabilidad (§5) | — | **Sin cobertura en R0-R9**: fases 6-8 de la visión; requerirán expediente y criterios de aceptación propios cuando les corresponda |
-| Dos niveles de experiencia (§6) | `UI_DESIGN_SPEC.md` §5 (experiencia guiada y avanzada sobre el mismo motor), `WORKFLOWS.md` (uso real del Excel de referencia) | Parcial |
-| Principios arquitectónicos obligatorios (§7) | `TARGET_ARCHITECTURE.md` §1-§3 (monolito modular, motores comunes, dependencias hacia el dominio), `STACK_EVALUATION.md` (stack ratificado: C#/.NET 10/WPF) | Vigente como regla de diseño |
-| Desarrollo por etapas (§8) | `ROADMAP.md` (R0-R9 con puertas), `ACCEPTANCE_CRITERIA.md` (puertas de calidad y casos dorados) | Fases 1-5 de la visión ↔ R0-R7 (la normalización y el modelo semántico plenos quedan como ampliación); fases 6-8 pendientes de planificación propia |
-| Trazabilidad, auditoría y seguridad (transversal) | `ACCEPTANCE_CRITERIA.md` §3, `CONNECTION_ANALYSIS.md` (corrección DPAPI sin fallback Base64), `TEST_DATABASE_RUNBOOK.md` (laboratorio y casos dorados GD-1..GD-4) | Vigente |
+| §2 Importar/normalizar/trazar | `DATA_LINEAGE.md`, `CLASSIFIER_MAPPING.md`, `SQL_OBJECT_CATALOG.md` | Cubierto en análisis: linaje, mapeo 18/18 y catálogo de los 8 objetos VIEW verificados. La implementación en la plataforma es R1-R2 (`ROADMAP.md`). |
+| §3 Planificación flexible | `PLAN_REAL_RECONSTRUCTION.md`, `ROADMAP.md` R3/R5 | Paridad Plan vs Real demostrada (BDPlan.Key 2.664/2.664; GD-1..GD-4); infraestructura de escenarios = R5. |
+| §4 KPI/dashboards/reportes | `UI_DESIGN_SPEC.md` (KpiCard, SlicerBar), `ROADMAP.md` R4/R7 | Especificado; sin implementar (R4+). |
+| §5 Costos y contabilidad | — | **Sin cobertura en R0-R9**: requiere plan propio (fases 6-8 de §8). |
+| §6 Modo guiado/avanzado | `UI_DESIGN_SPEC.md`, `TARGET_ARCHITECTURE.md` §3 | Especificado (plantillas + configurabilidad del QueryCatalog); sin implementar. |
+| §7 Principios arquitectónicos | `TARGET_ARCHITECTURE.md` (monolito modular, motores comunes), `STACK_EVALUATION.md` | Propuesta ratificada; el código actual es App/Core/Tests (R1 lo introduce). |
+| §8 Desarrollo por etapas | `ROADMAP.md` R0-R9, `ACCEPTANCE_CRITERIA.md` | Alineado: la fase 1 del plan (estabilización) = R0-R1; el MVP Desviaciones = fases 2-4. |
+| §9 Criterio de éxito | `ACCEPTANCE_CRITERIA.md` §4 (casos dorados) | Verificación por paridad con el Excel; aplicable desde R3. |
 
-**Regla de interpretación:** la visión define el destino del producto; el roadmap define el orden de ejecución. Ningún incremento debe reducir la visión a «una simple herramienta de extracción de datos», y ninguna fase avanza con defectos críticos de integridad, seguridad o confiabilidad pendientes en sus dependencias.
+### 10.1 Jerarquía de la visión frente a restricciones obligatorias (DOC-CONSISTENCY-003)
+
+La visión gobierna la **dirección estratégica y los criterios de valor empresarial**; es la instancia superior para juzgar hacia dónde evoluciona el producto. Sin embargo, **la visión no invalida restricciones obligatorias** de:
+
+- seguridad (protección de credenciales, eliminación del fallback Base64, cifrado),
+- integridad de datos (paridad, casos dorados, no alterar cifras),
+- privacidad (no publicar datos de negocio, anonimización),
+- permisos y autorizaciones explícitas del propietario,
+- cumplimiento normativo,
+- criterios de aceptación acordados (`ACCEPTANCE_CRITERIA.md`).
+
+Cuando exista tensión entre una aspiración de producto y una restricción obligatoria, el agente debe **presentar una alternativa que preserve ambas en la mayor medida posible** y documentar el compromiso adoptado (qué se conserva de la aspiración, qué restricción se satisface y qué se difiere). La visión no se usa para justificar saltarse una puerta de calidad, una prueba de seguridad ni una autorización pendiente.

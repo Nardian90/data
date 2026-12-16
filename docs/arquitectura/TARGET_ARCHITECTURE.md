@@ -43,8 +43,8 @@ App ──► Application ──► Domain ◄── Infrastructure
 |---|---|---|---|---|
 | **Connections** | Perfiles dual (Windows / SQL), múltiples perfiles, puerto, DPAPI, probar conexión | Perfil activo | `IConnectionFactory`, cadena segura, estado | — |
 | **QueryCatalog** | Consultas con id estable, SQL/objeto, parámetros tipados, columnas de salida, paginación, timeout, caché, versión, permisos, activo/inactivo | Catálogo (JSON versionado) | `QueryDefinition` | Connections |
-| **DataEngine** | Ejecución cancelable, datasets tipados reutilizables, metadatos de ejecución (consulta+versión, perfil, parámetros, duración, filas, errores), carga/vacío/parcial/error diferenciados | `QueryDefinition` + parámetros | `DataSet<T>` + `ExecutionMetadata` | QueryCatalog, Connections |
-| **Calculations** | Reglas de negocio puros: agregaciones, desviación plan-real, acumulados, regla de signos, política decimal y redondeo | `DataSet<T>` + supuestos | Resultados calculados | Domain |
+| **DataEngine** | Ejecución cancelable, datasets tipados reutilizables, metadatos de ejecución (consulta+versión, perfil, parámetros, duración, filas, errores), carga/vacío/parcial/error diferenciados | `QueryDefinition` + parámetros | `PagedResult<T>` / `IAsyncEnumerable<T>` (streaming) + `ExecutionMetadata` | QueryCatalog, Connections |
+| **Calculations** | Reglas de negocio puros: agregaciones, desviación plan-real, acumulados, regla de signos, política decimal y redondeo | `PagedResult<T>`/agregados + supuestos | Resultados calculados | Domain |
 | **Budgets** | Escenarios, versiones, supuestos editables, comparación, trazabilidad a la consulta que los originó | Datasets + supuestos | Presupuestos versionados | Calculations |
 | **Reporting** | Plantillas parametrizadas (equivalente funcional de la matriz `Correos`), exportación CSV/XLSX/PDF, paquetes por área | Resultados + plantilla | Archivos | DataEngine, Calculations |
 | **Dashboard** | Modelo de widgets configurable (KPI, gráfico, tabla, comparación, alerta) con filtros compartidos Área/Año/Mes | Configuración + datasets | Vistas de widget | DataEngine, Calculations |
@@ -122,7 +122,7 @@ Un futuro módulo de Cuadres consume sin copiar lógica: Connections (perfil), Q
 
 ## 7. Estrategia de migración (strangler)
 
-1. R0 mantiene `App/Core/Tests` tal cual y corrige D1/D2/D3.
+1. R0 mantiene `App/Core/Tests` tal cual, corrige D1/D2 y deja D3 **medido y registrado** como deuda (su resolución es R9 — ver `ROADMAP.md` R0/R9 y `ACCEPTANCE_CRITERIA.md` §2).
 2. R1 introduce `Infrastructure`/`Application`/`Domain` moviendo gradualmente `ConnectionProfileStore`, `ValesRepository` y `Exporters` tras interfaces (los usos existentes cambian de namespace, no de comportamiento).
 3. R2+ añade módulos nuevos (QueryCatalog → DataEngine → Calculations → Reporting → Dashboard → Budgets).
 4. Cada incremento pasa las puertas de Windows (`ACCEPTANCE_CRITERIA.md`) antes de fusionarse.
@@ -138,3 +138,5 @@ Un futuro módulo de Cuadres consume sin copiar lógica: Connections (perfil), Q
 - Regla: si la protección del secreto falla, **no se guarda el secreto**; el usuario lo reintroduce. El guardado de credenciales es todo-o-nada.
 - Sin secretos en texto plano, sin tokens en Git, sin contraseñas en logs, sin `Persist Security Info=True`; mantener `Encrypt=true`; no aceptar certificados inválidos en silencio (`TrustServerCertificate` solo explícito y visible en el perfil, nunca por defecto en remoto).
 - Prueba de seguridad requerida: (P-SEC-1) con DPAPI saboteado, guardar perfil → el perfil se guarda **sin** contraseña y la UI lo indica; (P-SEC-2) `connections.json` en disco nunca contiene la contraseña reversible; (P-SEC-3) logs sin secreto (grep negativo).
+
+**Estado (precisado por DOC-CONSISTENCY-003)**: lo anterior es una **decisión de diseño y un requisito de implementación pendiente**, no un cambio realizado. El defecto Base64 sigue presente en el código vigente (@`78d9931`); ninguna línea ha sido modificada y P-SEC-1..3 no se han ejecutado. Desglose completo de estados (defecto detectado / decisión / criterio / implementación pendiente / prueba no ejecutada) en la sección «Corrección de seguridad» de `CONNECTION_ANALYSIS.md`.

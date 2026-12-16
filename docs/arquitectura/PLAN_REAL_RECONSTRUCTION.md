@@ -52,16 +52,16 @@ Relaciones del modelo (verificadas por slicers/caches y tablas presentes): `Cale
 
 ## 4. Caso de paridad demostrado (anonimizado)
 
-### 4.1 Paridad del Real contable (hoja Desviaciones, caché de feb-2026)
+### 4.1 Paridad del Real contable (hoja Desviaciones; modelo del libro, refresco de pivotes 13/03/2026)
 
 Filtros activos del libro reconstruidos desde los `slicerCaches`: **Año=2025, Mes.=1..6, Partida=80, C Costo=All, Cod Subelemento=All** (la selección persistida `11110` corresponde a un pivot auxiliar).
 
 | Prueba | Excel (caché) | SQL (PacoCabrera_TEST) | Resultado |
 |---|---|---|---|
 | Importe por mes (Mes. 1→6) | 189.712,10 / 269.819,74 / 881.048,27 / 452.005,07 / 1.138.729,50 / 945.596,16 | idéntico | **6/6 exactos (al céntimo)** ✅ |
-| Importe por Cod Subelemento (20 grupos 81xxx) | 78.831,11 (81001) · 3.500 (81004) · 16.000 (81006) · 581.185 (81009) · 473.671,74 (81016) · 92.480 (81018) · 766.932,73 (81022) · 1.327.369,40 (81049) · … | idéntico en los 20 | **20/20 exactos** ✅ |
+| Importe por Cod Subelemento (bloque del pivote: 19 grupos renderizados) | 78.831,11 (81001) · 3.500 (81004) · 16.000 (81006) · 581.185 (81009) · 473.671,74 (81016) · 92.480 (81018) · 766.932,73 (81022) · 1.327.369,40 (81049) · … | 19/19 renderizados exactos (importe y StdDev); **población SQL: 20 grupos** — el grupo 81047 (CONTINGENCIA, 45.563,01, n=32) no aparece en el bloque del pivote porque la dimensión CatSubgrupos del libro no lo mapea | **19/19 del render exactos** ✅ (denominadores precisados por CONTINUATION-005) |
 | StdDev por subelemento | 15.634,00 (81001) · 808,29 (81004) · 2.309,40 (81006) · 29.135,66 (81009) · 40.116,47 (81018) · 54.939,84 (81049) | idéntico | ✅ |
-| Total del bloque | 3.876.910,84 | 3.876.910,84 | **exacto** ✅ |
+| Total del bloque mensual (Mes. 1-6) | 3.876.910,84 | 3.876.910,84 | **exacto** ✅ (el total del bloque de subelementos renderizado es 3.831.347,83 = 3.876.910,84 − 45.563,01 del 81047) |
 
 Consulta SQL equivalente (la que reproduce el bloque):
 
@@ -108,6 +108,22 @@ Método reproducible (verificado): (1) leer Plan de BDPlan por (Área, Partida, 
 7. **Casos dorados anonimizados** de regresión (generados por esta misión, en el laboratorio): bloque mensual 2025 y bloque por subelemento de §4.1 + totales §4.2.
 
 ## 6. Qué falta para el MVP completo
+
+## 7. Dictamen de confiabilidad de la fuente Real (CONTINUATION-004, precisado por 005)
+
+**DICTAMEN: VALIDADA CON LIMITACIONES.**
+
+**Pueden utilizarse (evidencia verificada):**
+- El bloque del MVP (Partida 80, 2025, meses 1-6): **0 claves con diferencia** en la reconciliación por clave; GD-1 6/6 exacto desde SQL; GD-2 19/19 grupos del render exactos (población SQL 20 — ver §4.1); GD-4 fila exacta 18/18.
+- La vista `dbo.AsaldoCtacentro` como **fuente de autoridad** del Real (completa: 87.142 filas, 100 % CUP, 2019-06→2026-11, restauración verificada DBCC 0 errores).
+- La relación Plan-Real vía `BDPlan.Key` (2.664/2.664) y `ClasifCC` (56 CC→18 áreas).
+
+**Quedan restringidos hasta nueva reconciliación por clave:**
+- Cualquier agregado del **histórico completo 2019-2026** construido desde la hoja `BDCont` (cola parcial de un aterrizaje antiguo — ver `CLASSIFIER_MAPPING.md` §2.1).
+- Comparaciones mes a mes fuera del bloque MVP sin verificar paridad por clave primero (18 claves con diferencia en Partida 80 en otros períodos; 11 en 2026).
+- La atribución operativa de las 433 claves residuales (edición/reclasificación/baja en el ERP): **no determinada** — el respaldo no contiene log de traza contable.
+
+**No implementar** el módulo Plan vs Real sobre la hoja del libro ni sobre la caché del modelo: hacerlo contra la vista SQL (especificado en `TARGET_ARCHITECTURE.md`). El modelo Power Pivot del libro está congelado (los pivotes leen el modelo interno, no SQL en tiempo real).
 
 - Cargar `CatSubgrupos`/`CatSubgrupos_2` (subgrupo y partida por subelemento) desde el libro a la dimensión de la plataforma (hojas del modelo ya identificadas).
 - Reproducir la plantilla de informe Desviaciones (estilos y agregados por partida) — la lógica de cálculo ya está demostrada (§4).

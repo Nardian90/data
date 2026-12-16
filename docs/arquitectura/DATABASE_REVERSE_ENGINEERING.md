@@ -67,11 +67,15 @@ Aislamiento cumplido: no se accedió a `192.168.26.200`, no se reutilizaron cred
 
 | Prueba | Resultado |
 |---|---|
-| `AsaldoCtacentro` fila exacta del Excel (Cuenta 7000020 / CC 01100 / Mayo 2022 — importe del caso dorado GD-4, no publicado) | **Coincidencia exacta al céntimo** |
+| `AsaldoCtacentro` fila exacta del Excel (Cuenta 7000020 / CC 01100 / Mayo 2022, Importe 96,58 — caso dorado GD-4) | **Coincidencia exacta al céntimo** |
 | Bloque mensual Desviaciones 2025 (6 valores) | **6/6 exactos** |
-| Bloque por subelemento (20 importes + StdDev por grupo) | **8/8 verificados exactos** (total del resto idéntico) |
+| Bloque por subelemento (render del pivote: 19 grupos 81xxx; población SQL: 20) | **19/19 grupos del render verificados exactos** (importes y StdDev idénticos); el grupo SQL 81047 (CONTINGENCIA) está ausente del render por la dimensión CatSubgrupos del libro — ver `PLAN_REAL_RECONSTRUCTION.md` §4.1 y GD-2 |
 | `ComparacionAB` 12 meses 2025 (externa vs vista) | **Paridad total**: 11.235 = 11.235 líneas; sumas de cantidad e importe idénticas al céntimo |
 | Plan vs Real área A01, mes 1-2026 | Cruce end-to-end reproducido (BDPlan × AsaldoCtacentro vía ClasifCC) |
+
+Nota sobre las cifras de paridad (precisada por DOC-CONSISTENCY-003): **6/6** = los 6 importes mensuales del bloque Desviaciones (GD-1); **19/19** = los 19 grupos de `Cod Subelemento` renderizados por el pivote con importe y StdDev verificados (GD-2); **población SQL del bloque: 20 grupos** (81047 no renderizado — dimensión CatSubgrupos incompleta en el libro); **11.235** = líneas comparadas en `ComparacionAB` (GD-3); cuando se cite **8/8** se refiere a los 8 objetos `dbo.A*` catalogados como VIEW con definiciones recuperadas (`SQL_OBJECT_CATALOG.md`), no a un conteo de paridad. El total 3.876.910,84 es el del bloque mensual GD-1 (y del GD-2 si se incluye el grupo 81047) con los mismos filtros.
+
+Nota sobre la validación masiva del mapeo (CONTINUATION-004, precisada por 005): las 1.847 claves con importe distinto sobre 13.530 emparejadas quedaron **explicadas en estructura** — 1.414 (76,6 %) subconjunto exacto (diferencia céntimo a céntimo = filas SQL que la hoja no trae) y 433 (23,4 %) con importes ausentes del SQL actual cuya **causa operativa no está determinada** (sin log de traza en el respaldo). La hoja `BDCont` es la cola de un aterrizaje antiguo (ver `CLASSIFIER_MAPPING.md` §2.1). El mapeo campo-a-campo y la vista quedan validados; la hoja no es fuente de autoridad.
 
 ## 7. Métricas de ejecución (laboratorio, solo lectura)
 
@@ -84,7 +88,7 @@ Aislamiento cumplido: no se accedió a `192.168.26.200`, no se reutilizaron cred
 | `dbo.AactaConcProducc` | 19.677 | 77 | 79 |
 | `dbo.Afzas80000` | 11.116 | 1.153 | 1.040 |
 | `dbo.Acompras` | 8.284 | 63 | 62 |
-| `dbo.AADisponta` | 6.845 | 110 | 115 |
+| `dbo.ADisponta` | 6.845 | 110 | 115 |
 
 Consultas de agregado tipo Desviaciones (filtros reales Año=2025, Partida=80, Meses 1-6): 103 ms / 2.533 lecturas lógicas. `ComparacionAB`: 1 mes → 567 ms / 22.550 lecturas; 12 meses → 841 ms / 19.324 lecturas. El histórico timeout de 240 s en Windows queda clasificado como **deuda de entorno** (Express con estadísticas frías/paralelismo limitado), no como propiedad de la consulta: en la base real la misma consulta completa en <1 s.
 

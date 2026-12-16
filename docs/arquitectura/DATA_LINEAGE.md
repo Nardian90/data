@@ -83,17 +83,17 @@ flowchart LR
 
 ## 3. Claves de emparejamiento (lo que la plataforma debe tipar)
 
-1. **Tiempo:** `Calendar` (Año/Mes/`Month Number`) es la única dimensión temporal compartida; los objetos SQL entregan `Mes` como texto y `Año` numérico — la conversión a fecha vive en el modelo (o en la consulta M perdida). **Pendiente de reconstrucción.**
+1. **Tiempo:** `Calendar` (Año/Mes/`Month Number`) es la única dimensión temporal compartida; los objetos SQL entregan `Mes` como texto y `Año` como nvarchar. La estructura de `Calendar` quedó documentada por DB-REVERSE-002 (`CLASSIFIER_MAPPING.md` §3: tabla del modelo, ~3.026 días, jerarquía); **pendiente** queda únicamente la receta de generación programática de la dimensión (1..12 + periodo 13 Cierre) y su LEFT JOIN, especificada para el MVP.
 2. **Área:** `CATCC_2.Areas` (17 áreas + encabezado) se mapea desde `CATCC.Areas`/`BDNom.CodArea`/`BDPlan.Areas` — el catálogo hermano `02-Areas.xlsm` es autoridad.
 3. **Partida/Subelemento/Subgrupo:** cadena `CatSubgrupos (Cod/Desc Subelemento → Subgrupos)` y `CatSubgrupos_2 (Subgrupos → Partida)`; los hechos (`AsaldoCtacentro.Partida`, `AInvGastoCCosto.Partida/Subelemento`, `BDPlan.Partida/Subgrupo`) emparejan por código.
-4. **Plan vs Real:** `BDPlan.Key` es la clave de emparejamiento creada aguas arriba (en `02-Costo.xlsm` o su consulta): su composición **no está en este libro** — pendiente.
+4. **Plan vs Real:** `BDPlan.Key` es la clave de emparejamiento creada aguas arriba (en `02-Costo.xlsm` o su consulta). Su composición **fue demostrada** por DB-REVERSE-002 validando las 2.664 filas almacenadas: `Key = Areas & Partida & Subgrupo` (100 % — `PLAN_REAL_RECONSTRUCTION.md` §2).
 
 ## 4. Reglas de transformación identificadas (y dónde ocurren)
 
 | # | Transformación | Lugar | Estado |
 |---|---|---|---|
 | T1 | Objeto remoto → tabla de aterrizaje (tipo de datos según importador Excel) | queryTable | Verificado |
-| T2 | Aterrizaje → tabla del modelo con campos de negocio (renombres `Columna1…18` → `Cuenta`, `Importe 2`, `SaldoInvert`…) | Consulta M perdida / modelo | **No recuperable desde el archivo** |
+| T2 | Aterrizaje → tabla del modelo con campos de negocio (renombres `Columna1…18` → `Cuenta`, `Importe 2`, `SaldoInvert`…) | Consulta M perdida / modelo | **Mapeo reconstruido y verificado** (DB-REVERSE-002: `CLASSIFIER_MAPPING.md` §2, GD-4); la consulta M original sigue sin ser recuperable |
 | T3 | Generación de `Calendar` + jerarquía | Modelo | Verificado por caches; método pendiente |
 | T4 | Agregaciones `Suma de X` | Pivotes (implícitas) | Verificado |
 | T5 | Filtros por área/mes vía segmentadores compartidos | Tableros | Verificado (35 caches de segmentador) |
@@ -104,4 +104,4 @@ flowchart LR
 
 - **Reutilizar como contratos:** los 8 objetos `dbo.A*` (esquema de columnas documentado en `QUERY_CATALOG.md`), la doble moneda CUP/CUC, la cadena Partida→Subgrupo→Área y el concepto Plan/Real con `BDPlan`.
 - **Descartar:** aterrizaje en hojas (la plataforma consume datasets tipados en memoria), caches de pivote como almacenamiento, y el envío por Outlook hardcodeado (se reemplaza por el módulo de exportación/distribución con plantillas configurables).
-- **Pendiente de reconstrucción antes de implementar cálculos:** mapeo `Columna_n` → campos de `AsaldoCtacentro`, composición de `BDPlan.Key`, y la receta de `Calendar` (mes texto → fecha).
+- **Pendiente de reconstrucción antes de implementar cálculos:** solo la receta de generación de `Calendar` (mes texto → fecha, periodo 13). El mapeo `Columna_n` → campos de `AsaldoCtacentro` (18/18) y la composición de `BDPlan.Key` fueron **resueltos y verificados** en la misión DB-REVERSE-002 (`CLASSIFIER_MAPPING.md` §2, `PLAN_REAL_RECONSTRUCTION.md` §2).

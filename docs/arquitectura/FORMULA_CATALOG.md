@@ -7,15 +7,15 @@
 | Regla | Dónde se calcula | Evidencia | Nota |
 |---|---|---|---|
 | `Importe 2` (saldo/movimiento por cuenta-CC-subelemento-partida-mes) | Objeto `dbo.AsaldoCtacentro` | Campo del modelo; pivot caches lo agregan como `Suma de Importe 2` | Signo y moneda definidos en el servidor |
-| `SaldoInvert` (saldo con naturaleza invertida) | Objeto `dbo.AsaldoCtacentro` | Campo del modelo; agregado como `Suma de SaldoInvert` | Interpretación: inversión de signo para presentar acreedor/deudor; **pendiente confirmar contra la definición del objeto** |
-| `Expr1` | Objeto `dbo.AsaldoCtacentro` | Campo del modelo usado en pivotes como dimensión | Columna calculada opaca del objeto |
+| `SaldoInvert` (saldo con naturaleza invertida) | Columna calculada **del modelo Power Pivot**, no de la vista SQL | Medida recuperada del ABF: `SaldoInvert = [Importe]*-1` (`PLAN_REAL_RECONSTRUCTION.md` §3) | Confirmado contra la definición recuperada: la vista **no** invierte el signo; `naturaleza` viaja como columna para que el consumidor decida la presentación (`SQL_OBJECT_CATALOG.md` §2) |
+| `Expr1` | Objeto `dbo.AsaldoCtacentro` | Campo del modelo usado en pivotes como dimensión | **Resuelto**: `AsaldoCtacentro3.descripcion` — descripción de la cuenta contable por naturaleza (`CLASSIFIER_MAPPING.md` §5, `SQL_OBJECT_CATALOG.md` §2) |
 | Acumulados de nómina (`A Cobrar`, `tiempo`, `tiempoacumulado`, `importeAcumulado`) | Objeto `dbo.AnonTodoADconCuenta` | Columnas de aterrizaje en `BDNom` | El servidor entrega acumulados ya calculados |
 | Importes costo/venta CUP-CUC (`AactaConcProducc`, `Aventas`, `Acompras`, `ADisponta`) | Objetos respectivos | Columnas `PCosto*`, `ImpV*`, `ImpteCto*`, `Importe*` | La dualidad de monedas CUP/CUC llega resuelta |
-| Comparación con plan (`BDPlan.Real`, `BDPlan.Key`) | Objeto/hoja `BDPlan` (desde `02-Costo.xlsm`) | Columnas `Plan`, `Real`, `Key`, `Fecha` | El real emparejado por clave; la fórmula del `Key` no está en el libro |
+| Comparación con plan (`BDPlan.Real`, `BDPlan.Key`) | Objeto/hoja `BDPlan` (datos almacenados en 02-GE; origen del vínculo: `02-Costo.xlsm`) | Columnas `Plan`, `Real`, `Key`, `Fecha` | `Real` no se almacena (se calcula en el modelo); la fórmula del `Key` no está en el libro, pero su composición fue **demostrada** contra las 2.664 filas: `Key = Areas & Partida & Subgrupo` (`PLAN_REAL_RECONSTRUCTION.md` §2) |
 
 ## 2. Agregaciones del modelo Power Pivot (medidas observadas)
 
-Todas las medidas detectadas son **agregaciones implícitas** de pivote (`Suma de X` / `StdDev de X`); no se detectaron medidas DAX nombradas en los caches (pueden existir dentro del `item.data` binario — pendiente). Semántica por tabla:
+Las agregaciones de pivote son implícitas (`Suma de X` / `StdDev de X`); las **medidas DAX del modelo sí fueron recuperadas** del ABF `item.data` (DB-REVERSE-002, `PLAN_REAL_RECONSTRUCTION.md` §3): `Suma de Importe 2 = SUM(...)`, `SaldoInvert = [Importe]*-1`, `StdDev de Importe = STDEV.S(...)`, `Expr1 = COUNTA(...)`. Semántica por tabla:
 
 | Medida | Tabla origen | Uso observado en tableros |
 |---|---|---|

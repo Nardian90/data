@@ -43,7 +43,22 @@ La tabla de aterrizaje `Tabla_srvst_PacoCabrera_AsaldoCtacentro` (hoja `BDCont`,
 | `Columna17` | **`=MID(Cuenta,4,4)`** (sufijo de cuenta) | fórmula leída |
 | `Columna18` | **`=LEFT(Cuenta,3)`** (prefijo de cuenta) | fórmula leída |
 
-Validación empírica: la primera fila con datos de `BDCont` (Cuenta 7000020, CC 01100, Mayo 2022, Importe 96,58) reproduce **exactamente** una fila de `dbo.AsaldoCtacentro` en `PacoCabrera_TEST`, con los 18/18 campos alineados. La caché del Excel (25.904 filas con datos, fechas 2019-06 → 2026-02) es un subconjunto del total SQL (87.142 filas hasta 2026-11), consistente con el último refresco del libro (feb 2026); las claves compartidas cuadran al céntimo donde el período coincide.
+Validación empírica: la primera fila con datos de `BDCont` (Cuenta 7000020, CC 01100, Mayo 2022, Importe 96,58) reproduce **exactamente** una fila de `dbo.AsaldoCtacentro` en `PacoCabrera_TEST`, con los 18/18 campos alineados (caso dorado GD-4). La caché del Excel (25.904 filas con datos, fechas 2019-06 → 2026-02) es un subconjunto del total SQL (87.142 filas hasta 2026-11), consistente con el último refresco del libro (feb 2026).
+
+**Precisión de DOC-CONSISTENCY-003 sobre la validación masiva** (superseded por la reconciliación CONTINUATION-004 — ver §2.1) (`validar_mapeo.py` → `mapeo_validacion.json`, agregando por la clave Cuenta/C Costo/Partida/CodSub/Moneda/Mes/Año): 18.536 claves únicas del Excel frente a 57.298 de SQL; **13.530 emparejadas**, de las cuales **1.847 presentan importe agregado distinto** (>0,005), **5.006 claves solo en el Excel** (coherente con 2026 parcial y diferencias de refresco) y 43.768 solo en SQL (períodos fuera de la caché). Por tanto: el mapeo campo-a-campo (Columna1-18) quedó **verificado**, pero la afirmación anterior «las claves compartidas cuadran al céntimo» es **incorrecta como generalización** — cuadran exactamente en los casos dorados (bloque mensual GD-1: 6/6; bloque de subelementos del render GD-2: 19/19 — precisado por CONTINUATION-005; población SQL del bloque: 20 grupos) y en GD-4; las 1.847 diferencias de la validación masiva están explicadas cuantitativamente en §2.1. No es un fallo del mapeo. Cualquier uso analítico del histórico completo deberá hacer su propia reconciliación por clave.
+
+### 2.1 Reconciliación de las 1.847 diferencias (CONTINUATION-004, precisada por CONTINUATION-005)
+
+La validación se **reprodujo exactamente** (6/6 contadores) y las 1.847 diferencias quedaron **explicadas cuantitativamente** (scripts reproducibles de ambas misiones):
+
+| Categoría | Claves | % | Verificación |
+|---|---:|---:|---|
+| **Subconjunto exacto** | 1.414 | 76,6 % | En el 100 % de ellas la diferencia agregada coincide **céntimo a céntimo** con las filas SQL que la hoja no trae; la porción compartida cuadra exactamente. |
+| **Importes sin correspondencia en el SQL actual** | 433 | 23,4 % | Comparten filas exactas con SQL, pero contienen importes solo-Excel ausentes de las 87.142 filas de la vista actual (583 importes únicos verificados por búsqueda exacta); sus grupos no aparecen en otro mes/año. **Causa operativa NO DETERMINADA**: las tablas de traza del respaldo están vacías (gen_traza_History=0, gen_acc_system_History=0), por lo que no puede atribuirse a ediciones/reclasificaciones concretas con la evidencia disponible. |
+
+**Naturaleza de la hoja `BDCont` (precisada por CONTINUATION-005)**: no es una «muestra del 31 %» — es la **cola de un aterrizaje antiguo**: el ListObject `Tabla_srvst_PacoCabrera_AsaldoCtacentro` abarca A1:R83635 (83.634 filas de datos nominales, 18 columnas A–R), de las que 57.730 filas quedaron vaciadas y sobreviven **25.904 filas contiguas al final** (r57731–r83634; nombre definido `srvst_PacoCabrera_AsaldoCtacentro = BDCont!$A$1:$O$83634`, 15 columnas). La vista y la hoja son 100 % CUP. La **fecha exacta de esa instantánea no es demostrable** con la evidencia disponible (el «feb-2026» anterior era una inferencia del contenido 2026); lo demostrable: el último registro del aterrizaje es de 2026 Ene-Feb y el refresco de los pivotes fue el 13/03/2026.
+
+**Procedencia de los pivotes (CONTINUATION-005)**: los 37 pivotes del libro leen el **modelo de datos interno** (`ThisWorkbookDataModel`), no SQL en tiempo real ni la hoja BDCont; el modelo contiene una tabla de hechos propia importada. El bloque del MVP (Partida 80, 2025, Mes 1-6) tiene **0 claves con diferencia** y GD-1 es exacto (6/6). El dictamen de confiabilidad de la fuente Real está en `PLAN_REAL_RECONSTRUCTION.md` §7.
 
 ## 3. Modelo temporal (Calendar)
 

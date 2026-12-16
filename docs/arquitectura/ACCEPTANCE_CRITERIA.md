@@ -48,6 +48,14 @@ dotnet build src/DataExtractor.slnx -c Release
 - [ ] **Ninguna prueba escribe contra `PacoCabrera`** (T13 vigente como regresión permanente).
 - [ ] Credenciales solo por variable de entorno / DPAPI; logs sin secretos.
 
+**Estado de las correcciones de seguridad (precisado por DOC-CONSISTENCY-003).** Este documento fija *criterios*; no certifica cambios ya realizados. Desglose:
+
+- **Defecto detectado**: fallback Base64 de `PasswordProtector` (`AppServices.cs:100`) — **sigue presente** en el código vigente (@`78d9931`).
+- **Decisión de diseño**: eliminar el fallback; si DPAPI falla, el secreto no se guarda (todo-o-nada).
+- **Criterio de aceptación**: P-SEC-1..3 (arriba y en `TARGET_ARCHITECTURE.md` §9).
+- **Implementación**: **pendiente** (R1/R6). Ninguna misión documental la ejecuta.
+- **Prueba ejecutada**: **ninguna** sobre el fix; P-SEC-1..3 se ejecutarán al implementar.
+
 ## 4. Metodología de casos dorados (paridad con el Excel)
 
 1. El propietario indica un mes de referencia y exporta (o se leen en su presencia) los pivotes de `Desviaciones`/`Tablero*` para Área × Partida.
