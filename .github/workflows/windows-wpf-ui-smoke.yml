@@ -1,0 +1,48 @@
+# Aceptación WPF remota con UI Automation real (REPAIR-006, Fase C/G).
+# Publica el App win-x64, lo arranca SIN credenciales SQL ni libro, con perfil
+# LOCALAPPDATA limpio, y verifica por Windows UI Automation (winapp CLI v0.8.0):
+# ventana principal, título exacto, 7 secciones de navegación, estados controlados
+# sin conexión, navegación real (invoke) y captura PNG. Artefactos SIEMPRE subidos.
+# No sustituye la validación contable de laboratorio (REPAIR-005): sin fuentes privadas
+# la app arranca en estado "Sin conexión", que es exactamente lo que se verifica.
+name: windows-wpf-ui-smoke
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  wpf-ui-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: 'Checkout'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: 'Setup .NET 10'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 'Instalar WinApp CLI v0.8.0 (action oficial; verifica SHA-256 del zip)'
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3
+        with:
+          version: 'v0.8.0'
+
+      - name: 'Smoke WPF + UIA (publish, arranque, wait-for, inspect, search, invoke, screenshot)'
+        shell: powershell
+        run: ./ci/wpf-ui-smoke.ps1
+
+      - name: 'Subir artefactos aunque falle'
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wpf-ui-smoke-artifacts
+          path: |
+            artifacts_*.txt
+            artifacts_*.log
+            artifacts_*.png
+          if-no-files-found: warn
+          retention-days: 7
