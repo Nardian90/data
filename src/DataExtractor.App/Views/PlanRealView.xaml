@@ -64,7 +64,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="El período 13 (cierre) nunca se incluye: se analiza aparte." FontSize="10.5" Foreground="{StaticResource ColTextoSuave}" Margin="0,6,0,0"/>
+                <TextBlock Text="Doce meses del ejercicio disponibles. El período 13 (cierre) es un período aparte del núcleo y no se mezcla con los meses ordinarios." FontSize="10.5" Foreground="{StaticResource ColTextoSuave}" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
 
@@ -94,8 +94,8 @@
             </Border>
             <Border Grid.Column="3" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="GRUPOS" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
-                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Filas.Count, StringFormat=N0, FallbackValue=0}"/>
+                    <TextBlock Text="GRUPOS (total de la consulta)" FontSize="10" Foreground="{StaticResource ColTextoSuave}"/>
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding TotalRegistros, StringFormat=N0, FallbackValue=0}"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="4" Style="{StaticResource TarjetaResumen}">
@@ -144,10 +144,22 @@
                 </DataGrid>
                 <Grid Grid.Row="1" Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding MensajePendientes}" Foreground="{StaticResource ColAviso}" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Estado}" Foreground="{StaticResource ColTextoSuave}" FontSize="11" Margin="12,0,0,0"/>
+                    <!-- C4: paginación visible -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="◀ Anterior" Command="{Binding PaginaAnteriorCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,6,0"/>
+                        <TextBlock VerticalAlignment="Center" FontSize="11">
+                            <Run Text="Página "/><Run Text="{Binding PaginaActual, Mode=OneWay}" FontWeight="SemiBold"/>
+                        </TextBlock>
+                        <Button Content="Siguiente ▶" Command="{Binding PaginaSiguienteCommand}" Style="{StaticResource BtnSecundario}" Margin="6,0,12,0"/>
+                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource ColTextoSuave}">
+                            <Run Text="  ·  Registros: "/><Run Text="{Binding TotalRegistros, Mode=OneWay, StringFormat=N0}"/>
+                            <Run Text="  ·  Filas visibles: "/><Run Text="{Binding FilasVisibles, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Estado}" Foreground="{StaticResource ColTextoSuave}" FontSize="11" Margin="12,0,0,0"/>
                 </Grid>
             </Grid>
         </Border>

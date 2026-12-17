@@ -1,0 +1,28 @@
+# CI de DataExtractor (REM-002 Fase H)
+# Compila la solución completa en Windows (el runtime real de WPF) y ejecuta las
+# pruebas que NO dependen de bases de datos ni del libro privado (02-GE.xlsm).
+# Las pruebas de integración/libro requieren fuentes privadas y NO se simulan aquí.
+name: ci-windows
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+jobs:
+  build-and-unit-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build (Debug)
+        run: dotnet build src/DataExtractor.slnx -c Debug
+      - name: Build (Release)
+        run: dotnet build src/DataExtractor.slnx -c Release
+      - name: Pruebas unitarias (sin DB ni libro: se saltan [W] e [I] con SKIP explícito)
+        # La suite distingue niveles: [U] unitarias corren siempre; [W]/[I] requieren
+        # DATAEXTRACTOR_TEST_WORKBOOK / DATAEXTRACTOR_TEST_CS (nunca presentes en CI).
+        run: dotnet run --project tests/DataExtractor.Platform.Tests -c Release
+      - name: Regresión Vales (unitaria/estructural sin DATAEXTRACTOR_TEST_CS: la suite original gestiona el modo)
+        run: dotnet run --project tests/DataExtractor.Tests -c Release

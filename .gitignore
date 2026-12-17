@@ -101,3 +101,6 @@ Desktop.ini
 .vscode/
 *.swp
 *~
+
+# Artefacto accidental de dotnet publish local (nunca versionar)
+/core/

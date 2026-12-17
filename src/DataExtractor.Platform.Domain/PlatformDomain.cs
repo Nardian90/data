@@ -34,17 +34,51 @@ public enum ModuleAvailability
     Unavailable
 }
 
-/// <summary>Estado de clasificación de una fila o grupo frente a los clasificadores.</summary>
+/// <summary>
+/// Incidencias de clasificación de una fila o grupo frente a los clasificadores.
+/// [Flags]: una fila puede acumular VARIAS incidencias simultáneas (p. ej. área
+/// pendiente Y subgrupo pendiente) sin que una sustituya a otra (REM-002 Fase F).
+/// </summary>
+[Flags]
 public enum ClassificationStatus
 {
-    /// <summary>Clasificado completamente (área y subgrupo resueltos).</summary>
-    Classified,
-    /// <summary>Centro de costo sin área (bucket «Sin clasificar», visible en UI).</summary>
-    AreaPending,
-    /// <summary>Subelemento sin subgrupo (p. ej. 81047 CONTINGENCIA en el libro): estado visible, NUNCA oculto.</summary>
-    SubgroupPending,
-    /// <summary>Sin centro de costo (NULL) y sin área.</summary>
-    Unclassified
+    None          = 0,
+    /// <summary>Clasificado completamente (área y subgrupo resueltos): sin incidencias.</summary>
+    Classified    = 1 << 0,
+    /// <summary>Centro de costo presente pero sin área (bucket «Sin clasificar», visible en UI).</summary>
+    AreaPending   = 1 << 1,
+    /// <summary>Subelemento sin subgrupo: estado visible, NUNCA oculto.</summary>
+    SubgroupPending = 1 << 2,
+    /// <summary>Sin centro de costo (NULL): sin área resoluble.</summary>
+    Unclassified  = 1 << 3,
+    /// <summary>Comodín de todas las incidencias (para consultas).</summary>
+    AnyPending    = AreaPending | SubgroupPending | Unclassified
+}
+
+/// <summary>Extensiones de clasificación (tests tipados, sin reflection).</summary>
+public static class ClassificationStatusExtensions
+{
+    /// <summary>Lista las incidencias activas de un estado combinado.</summary>
+    public static IReadOnlyList<ClassificationStatus> Incidencias(this ClassificationStatus s)
+    {
+        var list = new List<ClassificationStatus>();
+        if (s.HasFlag(ClassificationStatus.AreaPending)) list.Add(ClassificationStatus.AreaPending);
+        if (s.HasFlag(ClassificationStatus.SubgroupPending)) list.Add(ClassificationStatus.SubgroupPending);
+        if (s.HasFlag(ClassificationStatus.Unclassified)) list.Add(ClassificationStatus.Unclassified);
+        return list;
+    }
+    /// <summary>Texto visible y estable para UI/exportación (todas las incidencias, nunca una sola).</summary>
+    public static string Texto(this ClassificationStatus s)
+    {
+        if (s == ClassificationStatus.Classified || s == ClassificationStatus.None) return "Clasificado";
+        return string.Join(" + ", s.Incidencias().Select(i => i switch
+        {
+            ClassificationStatus.AreaPending => "Área pendiente",
+            ClassificationStatus.SubgroupPending => "Subgrupo pendiente",
+            ClassificationStatus.Unclassified => "Sin clasificar (sin CC)",
+            _ => "?"
+        }));
+    }
 }
 
 /// <summary>Identidad de un período contable. Meses 1..12; 13 = cierre de ejercicio (NUNCA mezclado con 1..12).</summary>
@@ -58,9 +92,17 @@ public readonly record struct Periodo(int Año, int Mes)
 /// <summary>Moneda. La plataforma opera en una sola moneda por consulta (sin mezcla).</summary>
 public enum Moneda { CUP, CUC, MLC }
 
-/// <summary>Importe contable con unidad y regla de redondeo única (MidpointRounding.AwayFromZero, 2 decimales).</summary>
+/// <summary>
+/// Importe contable con unidad y regla de redondeo única (2 decimales, AwayFromZero).
+/// REM-002 B3: el redondeo SOLO se aplica en el nivel de agregación final de la regla
+/// de negocio (DesviacionEngine/Cruzar); las lecturas de fuente preservan la precisión
+/// decimal de origen (hasta 4 decimales de SUMA SQL) mediante <see cref="SinRedondear"/>.
+/// </summary>
 public readonly record struct Money(decimal Valor, Moneda Moneda)
 {
+    /// <summary>Construye preservando la precisión de origen (sin redondeo). Para lecturas de fuente.</summary>
+    public static Money SinRedondear(decimal valor, Moneda moneda) => new(valor, moneda);
+
     public static Money Zero(Moneda m = Moneda.CUP) => new(0m, m);
     /// <summary>Redondeo contable único de la plataforma: 2 decimales, away-from-zero (estándar financiero).</summary>
     public static decimal Redondear(decimal v) => decimal.Round(v, 2, MidpointRounding.AwayFromZero);
@@ -159,7 +201,10 @@ public sealed class PagedResult<T>
     public required IReadOnlyList<T> Items { get; init; }
     public required long TotalItems { get; init; }
     public required int Pagina { get; init; }
+    /// <summary>Tamaño de página EFECTIVO aplicado en la consulta (REM-002 B2): idéntico al usado en SQL, nunca el solicitado si fue acotado.</summary>
     public required int PorPagina { get; init; }
+    /// <summary>Máximo tamaño de página admisible por el puerto (documentado, no oculto).</summary>
+    public const int MaxPorPagina = 100_000;
     public long TotalPaginas => PorPagina <= 0 ? 0 : (TotalItems + PorPagina - 1) / PorPagina;
     public bool HayMas => Pagina * PorPagina < TotalItems;
 }

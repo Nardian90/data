@@ -20,11 +20,11 @@ Comparar el plan mensual del libro (`BDPlan`, 2.664 filas, año 2026, clave `Are
 - **Granularidad de cruce:** (Área, Partida, Subgrupo, Mes) — la clave del Excel validada en las misiones 002/005.
 - **Mapeos:** área por `ClasifCC(C Costo)`; subgrupo por `CATCAreas(Cod Subelemento)`.
 - **Sin clasificar:** CC sin mapeo o NULL ⇒ «Sin clasificar» (visible); subelemento sin mapeo ⇒ «Subgrupo pendiente» (visible).
-- **Moneda:** CUP única (la vista es 100 % CUP; BDPlan no declara moneda — implícita, documentado).
+- **Moneda (REM-002 B1):** el Real se lee con su moneda REAL (validada por fila); el cruce y los totales solo acumulan CUP (la moneda del plan); filas en otra moneda quedan visibles como «no comparables», sin sumarse ni convertirse; solicitar otra moneda devuelve exclusivamente esa moneda.
 - **Período:** meses seleccionables 1..12; el 13 (cierre) jamás se mezcla (contrato del núcleo; la vista actual no contiene filas 13).
 - **Precisión:** decimal; redondeo 2 decimales AwayFromZero; tolerancia 0,005.
 - **Signo:** importes tal cual la vista; el Plan sin signo.
-- **Datos faltantes:** Plan=0 y Real sin plan generan filas propias visibles; nada se descarta.
+- **Datos faltantes (REM-002 B4):** plan vacío ≠ plan cero: solo las celdas informadas generan cruce; Real sin plan informado genera fila propia visible; nada se descarta.
 
 Una sola implementación alimenta dashboard, tabla, reporte y exportación (`PlanVsRealUseCase`).
 
@@ -61,7 +61,9 @@ Una sola implementación alimenta dashboard, tabla, reporte y exportación (`Pla
 
 ## 6. UX (misión Fase E)
 
-- Nivel básico: módulo en la barra lateral («📊 Plan vs Real»), filtros comprensibles (año, partida, área, meses marcables), tarjetas de resumen (Plan/Real/Desviación/Grupos), tabla con columnas de negocio, aviso de pendientes de clasificación, mensajes de estado claros, exportación Excel/CSV.
+- Nivel básico: módulo en la barra lateral («📊 Plan vs Real»), filtros comprensibles (año, partida, área —solo del clasificador CC→Área—, los DOCE meses marcables, cierre aparte), tarjetas de resumen (Plan/Real/Desviación/Grupos totales de la consulta), tabla con columnas de negocio, **paginación visible** (página actual, total páginas, registros, filas visibles), aviso de pendientes de clasificación y de monedas no comparables, mensajes de estado claros, exportación Excel/CSV de TODAS las filas del filtro (REM-002 C1-C5).
 - Nivel avanzado (futuro): configuración de dimensiones/medidas sobre el mismo caso de uso (el contrato ya lo permite); exploración de evidencia por fila (pendiente de UI, los datos ya viajan en `PlanRealRow.Evidencia`).
 - Async con cancelación: la UI nunca se bloquea (comandos deshabilitados durante consultas; `CancellationToken`).
-- **Limitación declarada:** compilación y enlaces verificados en Linux (`EnableWindowsTargeting`); la ejecución visual requiere Windows (pendiente de verificación del propietario).
+- **Configuración del libro (REM-002 E):** diálogo «Seleccionar libro…» + persistencia local de la ruta en %LOCALAPPDATA% (JSON sin secretos) + validación de estructura (BDPlan/ClasifCC/CATCAreas) + pantalla de estado con botón Reintentar (la vista se recupera tras configurar conexión/libro).
+- **CI (REM-002 H):** workflow `ci-windows` compila Debug+Release en windows-latest y ejecuta las suites en modo unitario (las secciones que requieren base/libro privado se saltan con SKIP explícito, sin simular integración).
+- **Limitación declarada:** compilación, bindings y lógica verificados; la ejecución visual requiere Windows (pendiente de verificación del propietario; lista exacta en el informe de la misión).

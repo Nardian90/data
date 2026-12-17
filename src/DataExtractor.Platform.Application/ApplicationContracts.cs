@@ -53,10 +53,14 @@ public sealed class RealQueryFilters
     public IReadOnlyCollection<int> Meses { get; set; } = Array.Empty<int>();
     public bool ExcluirCierre { get; set; } = true;
     public string? Partida { get; set; }
+    /// <summary>Área: NO se filtra en SQL (el área se resuelve en memoria con el clasificador CC→Área);
+    /// lo aplica el caso de uso tras el cruce. Mantener por contrato para futuras fuentes que sí lo soporten.</summary>
     public string? Area { get; set; }
     public string? CentroCosto { get; set; }
     public string? CodSubelemento { get; set; }
     public string? Subgrupo { get; set; }              // aplicado tras clasificar en memoria
+    /// <summary>Moneda del resultado (B1). CUP por defecto. Otras monedas: consultar por separado, nunca mezclar.</summary>
+    public Moneda Moneda { get; set; } = Moneda.CUP;
     public int Pagina { get; set; } = 1;
     public int PorPagina { get; set; } = 500;
     public string Orden { get; set; } = "importe";      // whitelist en la implementación
@@ -83,13 +87,20 @@ public sealed class RealRow
     public required string Partida { get; init; }
     public required string CodSubelemento { get; init; }
     public string? DescSubelemento { get; init; }
-    public required Moneda Moneda { get; init; }
+    public required Moneda Moneda { get; init; }           // B1: moneda REAL leída de la fuente, validada (nunca asumida)
     public required Periodo Periodo { get; init; }
     public required Money Importe { get; init; }         // SUM(Importe) del grupo; signo contable tal cual la vista
     public required long FilasOrigen { get; init; }
 }
 
-/// <summary>Fuente de Real contable (puerto; implementación: SQL Server sobre dbo.AsaldoCtacentro).</summary>
+/// <summary>
+/// Fuente de Real contable (puerto; implementación: SQL Server sobre dbo.AsaldoCtacentro).
+/// REM-002 B1 — política de moneda del núcleo: las implementaciones declaran la moneda
+/// REAL de cada grupo leído; el motor rechaza (excepción explícita, nunca conversión
+/// silenciosa) sumar o comparar importes de monedas distintas; las consultas de un solo
+/// total agrupan únicamente la moneda solicitada (CUP por defecto). Si la fuente contiene
+/// monedas no comparables con el Plan (CUP), se expone como estado visible.
+/// </summary>
 public interface IRealDataSource : IDataSourceProvider
 {
     /// <summary>Devuelve la página pedida y el total de grupos que cumplen el filtro.</summary>
@@ -140,6 +151,11 @@ public sealed class PlanRow
     public required string Subgrupo { get; init; }        // "Materias Primas"…
     public required Money Importe { get; init; }
     public required string Key { get; init; }              // Areas & Partida & Subgrupo (verificado 2.664/2.664)
+    /// <summary>
+    /// REM-002 B4: distingue el Plan INFORMADO (celda con valor, aunque sea 0,00) del plan
+    /// NO informado (celda vacía). Vacío ≠ cero: nunca se convierte implícitamente.
+    /// </summary>
+    public required bool PlanInformado { get; init; }
 }
 
 /// <summary>Proveedor de clasificadores (puerto; implementación: hojas del libro + opcionalmente SQL).</summary>
@@ -151,11 +167,34 @@ public interface IClassifierProvider
 
 // ═══════════════════ Contratos: exportación y trazabilidad ═══════════════════
 
-/// <summary>Exportador de resultados en flujo (puerto; implementación OpenXML/CSV en Infrastructure, patrón Exporters de Core).</summary>
+/// <summary>
+/// Celda tipada para exportación (REM-002 Fase D): un valor es Decimal o Texto,
+/// decidido por EL QUE LLAMA (que conoce el dato), nunca por parseo cultural del texto.
+/// Los decimales viajan como decimal hasta la celda (Excel numérico real, formato 0,00);
+/// los textos (códigos con ceros iniciales, descripciones) se escriben como texto.
+/// </summary>
+public readonly record struct CeldaExport
+{
+    public decimal? Numero { get; }
+    public string? Texto { get; }
+    private CeldaExport(decimal? n, string? t) { Numero = n; Texto = t; }
+
+    /// <summary>Celda numérica (decimal nativo, sin conversiones de cultura).</summary>
+    public static CeldaExport De(decimal valor) => new(valor, null);
+    /// <summary>Celda de texto (preserva ceros iniciales; se marca como texto).</summary>
+    public static CeldaExport De(string texto) => new(null, texto);
+
+    public static implicit operator CeldaExport(decimal valor) => De(valor);
+    public static implicit operator CeldaExport(string texto) => De(texto);
+}
+
+/// <summary>Exportador de resultados en flujo (puerto; implementación OpenXML/CSV en Infrastructure, patrón Exporters de Core).
+/// REM-002 D: recibe celdas TIPADAS (CeldaExport): el exportador jamás interpreta números
+/// desde cadenas dependientes de la cultura; los decimales llegan como decimal.</summary>
 public interface IReportExporter
 {
     Task<long> ExportAsync<T>(string ruta, IReadOnlyList<string> cabeceras,
-                              IEnumerable<T> filas, Func<T, string[]> filaATexto, CancellationToken ct);
+                              IEnumerable<T> filas, Func<T, CeldaExport[]> filaACeldas, CancellationToken ct);
 }
 
 /// <summary>Registro de ejecuciones de consultas (trazabilidad; implementación local en memoria + log).</summary>

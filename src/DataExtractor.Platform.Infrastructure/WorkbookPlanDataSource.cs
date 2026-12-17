@@ -15,8 +15,12 @@ namespace DataExtractor.Platform.Infrastructure;
 /// - BDPlan: tabla A1:N2665; cabecera Areas|Plan|Año|Meses|Nombre|Partida|Cod|Real|Subgrupo|…|Key|Fecha;
 ///   solo año 2026; Real vacío; Key = Areas &amp; Partida &amp; Subgrupo (2.664/2.664).
 /// - ClasifCC: A=Cod CC, C=Areas (56 CC → 18 áreas) — clasificador validado CC→Área.
-/// - CATCAreas: A=Areas, C=Cod Subelemento, E=Subgrupos — dimensión Subgrupo por subelemento
-///   (INCOMPLETA: 81047 CONTINGENCIA no está ⇒ estado visible «Subgrupo pendiente», nunca oculto).
+/// - CATCAreas: A=Areas, C=Cod Subelemento, E=Subgrupos — dimensión Subgrupo por subelemento.
+///   ACTUALIZADO (REM-002): la hoja FÍSICA actual contiene 86 mapeos e INCLUYE el 81047
+///   (→ INTERRUPCIONES COVID / Otros); la dimensión incompleta (83 items, sin 81047)
+///   documentada en la misión 005 era la del MODELO Power Pivot congelado, no esta hoja.
+///   Regla de negocio invariante: cualquier subelemento SIN mapeo ⇒ estado visible
+///   «Subgrupo pendiente», nunca oculto ni descartado.
 /// </summary>
 public sealed class WorkbookPlanDataSource : IPlanDataSource, IClassifierProvider
 {
@@ -99,14 +103,20 @@ public sealed class WorkbookPlanDataSource : IPlanDataSource, IClassifierProvide
             var area = Get(row, iArea);
             if (string.IsNullOrEmpty(area)) continue;
             if (!TryNum(Get(row, iAño), out var añoVal) || !TryNum(Get(row, iMes), out var mesVal)) continue;
-            if (!TryNum(Get(row, iPlan), out var planVal)) planVal = 0m;   // Plan vacío ⇒ 0 (fila de estructura)
+            // REM-002 B4: celda Plan VACÍA ≠ plan 0. Solo las filas con celda informada
+            // (aunque sea 0,00) se consideran plan informado. La distinción la conserva el
+            // modelo (PlanRow.PlanInformado) y el motor la respeta en los indicadores.
+            bool planInformado = TryNum(Get(row, iPlan), out var planVal);
+            // REM-002 B3: sin redondeo por fila; la precisión de BDPlan se preserva hasta la
+            // granularidad de comparación, donde el motor redondea UNA sola vez.
             salida.Add(new PlanRow
             {
                 Area = area,
                 Periodo = new Periodo((int)añoVal, (int)mesVal),
                 Partida = Get(row, iPartida) ?? "",
                 Subgrupo = Get(row, iSubgrupo) ?? "",
-                Importe = new Money(Money.Redondear(planVal), Moneda.CUP),   // BDPlan no declara moneda: implícita CUP (documentado)
+                Importe = Money.SinRedondear(planInformado ? planVal : 0m, Moneda.CUP),   // BDPlan no declara moneda: implícita CUP (documentado)
+                PlanInformado = planInformado,
                 Key = iKey >= 0 ? Get(row, iKey) ?? "" : area + (Get(row, iPartida) ?? "") + (Get(row, iSubgrupo) ?? ""),
             });
         }

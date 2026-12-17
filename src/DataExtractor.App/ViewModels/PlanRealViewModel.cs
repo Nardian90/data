@@ -12,8 +12,15 @@ namespace DataExtractor.App.ViewModels;
 
 /// <summary>
 /// ViewModel del módulo Plan vs Real (MVVM; sin lógica en code-behind).
-/// Todas las consultas son async con CancellationToken: la UI nunca se bloquea
-/// (criterio de cierre 11). Los comandos se deshabilitan mientras corre una consulta.
+///
+/// REM-002 Fase C:
+/// - C1: el selector de Área se alimenta SOLO del clasificador CC→Área ("clasifcc");
+///   los subgrupos nunca aparecen como áreas.
+/// - C2: los DOCE meses del ejercicio están disponibles (cierre = período aparte, no mes).
+/// - C3: resumen y tabla usan la MISMA consulta con los MISMOS filtros (área incluida).
+/// - C4: paginación visible (página actual, total de páginas, total de registros, filas visibles).
+/// - C5: la exportación recorre TODAS las filas que cumplen los filtros (no solo la página).
+/// Async con CancellationToken en todo: la UI nunca se bloquea.
 /// </summary>
 public sealed class PlanRealViewModel : INotifyPropertyChanged
 {
@@ -21,6 +28,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     private readonly StreamReportExporter _exporter;
     private readonly IRealDataSource _real;
     private CancellationTokenSource? _cts;
+    private const string TodasAreas = "(Todas)";
 
     public PlanRealViewModel(PlanVsRealUseCase useCase, IRealDataSource real, StreamReportExporter exporter)
     {
@@ -28,9 +36,11 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
         _real = real;
         _exporter = exporter;
         ConsultarCommand = new AsyncRelayCommand(_ => ConsultarAsync(), _ => !Ocupado);
+        PaginaAnteriorCommand = new RelayCommand(_ => _ = IrPagina(_paginaActual - 1), _ => !Ocupado && _paginaActual > 1);
+        PaginaSiguienteCommand = new RelayCommand(_ => _ = IrPagina(_paginaActual + 1), _ => !Ocupado && HayMasPaginas);
         CancelarCommand = new RelayCommand(_ => _cts?.Cancel(), _ => Ocupado);
-        ExportarCommand = new AsyncRelayCommand(_ => ExportarAsync(), _ => !Ocupado && _filas.Count > 0);
-        _ = CargarMetadatosAsync();
+        ExportarCommand = new AsyncRelayCommand(_ => ExportarAsync(), _ => !Ocupado && _ultimaTabla is not null);
+        _ = CargarMetadatosAsync();   // fire-and-forget intencional: reporta su propio estado
     }
 
     // ─────────── filtros ───────────
@@ -40,17 +50,20 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     private int _añoSel = 2026;
     public int AñoSel { get => _añoSel; set { _añoSel = value; OnPropertyChanged(); } }
 
-    private ObservableCollection<MesCheck> _meses = new(Enumerable.Range(1, 6).Select(m => new MesCheck { Mes = m, Marcado = true }));
+    // C2: los DOCE meses del ejercicio (1..12). El cierre (13) es un período aparte del
+    // núcleo, nunca un mes marcable aquí.
+    private ObservableCollection<MesCheck> _meses = new(Enumerable.Range(1, 12).Select(m => new MesCheck { Mes = m, Marcado = m <= 6 }));
     public ObservableCollection<MesCheck> Meses { get => _meses; private set { _meses = value; OnPropertyChanged(); } }
 
     private string? _partidaSel;
     public string? PartidaSel { get => _partidaSel; set { _partidaSel = value; OnPropertyChanged(); } }
 
-    private string? _areaSel;
-    public string? AreaSel { get => _areaSel; set { _areaSel = value; OnPropertyChanged(); } }
-
+    // C1: SOLO áreas del clasificador CC→Área
     private ObservableCollection<string> _areas = new();
     public ObservableCollection<string> Areas { get => _areas; private set { _areas = value; OnPropertyChanged(); } }
+
+    private string? _areaSel;
+    public string? AreaSel { get => _areaSel; set { _areaSel = value; OnPropertyChanged(); } }
 
     // ─────────── resultados ───────────
     private PlanRealResumen? _resumen;
@@ -76,7 +89,19 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     private string _mensajePendientes = "";
     public string MensajePendientes { get => _mensajePendientes; private set { _mensajePendientes = value; OnPropertyChanged(); } }
 
+    // C4: estado de paginación VISIBLE
+    private int _paginaActual = 1;
+    public int PaginaActual { get => _paginaActual; private set { _paginaActual = value; OnPropertyChanged(); } }
+    private long _totalRegistros;
+    public long TotalRegistros { get => _totalRegistros; private set { _totalRegistros = value; OnPropertyChanged(); } }
+    private int _filasVisibles;
+    public int FilasVisibles { get => _filasVisibles; private set { _filasVisibles = value; OnPropertyChanged(); } }
+    private bool HayMasPaginas => _ultimaTabla is not null && _ultimaTabla.HayMas;
+    private PagedResult<PlanRealRow>? _ultimaTabla;
+
     public ICommand ConsultarCommand { get; }
+    public ICommand PaginaAnteriorCommand { get; }
+    public ICommand PaginaSiguienteCommand { get; }
     public ICommand CancelarCommand { get; }
     public ICommand ExportarCommand { get; }
 
@@ -89,13 +114,17 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             int aMin = rango.minFecha?.Year ?? 2026, aMax = rango.maxFecha?.Year ?? 2026;
             Años = new ObservableCollection<int>(Enumerable.Range(aMin, aMax - aMin + 1));
             AñoSel = Años.Contains(2026) ? 2026 : aMax;
-            var mesesReal = await _useCase.GetRealPorMesAsync(AñoSel, MesesSeleccionados(), null, CancellationToken.None);
-            RealPorMes = new ObservableCollection<RealMes>(mesesReal);
-            var clasifs = await _useCase.GetClasificadoresAsync(CancellationToken.None);
-            Areas = new ObservableCollection<string> { "(Todas)" };
-            foreach (var a in clasifs.SelectMany(c => c.Mapeo.Values).Distinct().OrderBy(v => v))
-                Areas.Add(a);
-            AreaSel = "(Todas)";
+
+            // C1: SOLO el clasificador cuya dimensión destino es Área (id validado "clasifcc")
+            var clasificadores = await _useCase.GetClasificadoresAsync(CancellationToken.None);
+            var clasifArea = clasificadores.FirstOrDefault(c => c.DimensionDestino.Id == Dimension.Area.Id)
+                             ?? clasificadores.FirstOrDefault(c => c.Id == "clasifcc");
+            var areas = clasifArea is null
+                ? Enumerable.Empty<string>()
+                : clasifArea.Mapeo.Values.Distinct().OrderBy(v => v);
+            Areas = new ObservableCollection<string> { TodasAreas };
+            foreach (var a in areas) Areas.Add(a);
+            AreaSel = TodasAreas;
             Estado = "Fuente Real disponible.";
         }
         catch (Exception ex)
@@ -106,38 +135,52 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
 
     private List<int> MesesSeleccionados() => Meses.Where(m => m.Marcado).Select(m => m.Mes).ToList();
 
-    private async Task ConsultarAsync()
+    private async Task ConsultarAsync() => await ConsultarPaginaAsync(1);
+
+    private async Task IrPagina(int pagina)
+    {
+        if (pagina < 1) return;
+        await ConsultarPaginaAsync(pagina);
+    }
+
+    private async Task ConsultarPaginaAsync(int pagina)
     {
         _cts = new CancellationTokenSource();
         Ocupado = true;
-        Estado = "Consultando…";
+        Estado = pagina == 1 ? "Consultando…" : $"Consultando página {pagina}…";
         try
         {
             var meses = MesesSeleccionados();
             if (meses.Count == 0) { Estado = "Seleccione al menos un mes."; return; }
             string? partida = string.IsNullOrEmpty(PartidaSel) ? null : PartidaSel;
-            string? area = AreaSel is null or "(Todas)" ? null : AreaSel;
+            string? area = AreaSel is null or TodasAreas ? null : AreaSel;
 
-            var resumenTask = _useCase.GetResumenAsync(AñoSel, meses, partida, _cts.Token);
-            var tablaTask = _useCase.GetTablaAsync(AñoSel, meses, partida, area, pagina: 1, porPagina: 500, _cts.Token);
-            var porMesTask = _useCase.GetRealPorMesAsync(AñoSel, meses, partida, _cts.Token);
-            var porSubTask = _useCase.GetRealPorSubelementoAsync(AñoSel, meses, partida, _cts.Token);
+            var ct = _cts.Token;
+            // C3: resumen y tabla con los MISMOS filtros (misma población)
+            var resumenTask = _useCase.GetResumenAsync(AñoSel, meses, partida, area, ct);
+            var tablaTask = _useCase.GetTablaAsync(AñoSel, meses, partida, area, pagina, 500, ct);
+            var porMesTask = _useCase.GetRealPorMesAsync(AñoSel, meses, partida, ct);
+            var porSubTask = _useCase.GetRealPorSubelementoAsync(AñoSel, meses, partida, ct);
             await Task.WhenAll(resumenTask, tablaTask, porMesTask, porSubTask);
 
             Resumen = resumenTask.Result;
+            _ultimaTabla = tablaTask.Result;
             Filas = new ObservableCollection<PlanRealRow>(tablaTask.Result.Items);
             RealPorMes = new ObservableCollection<RealMes>(porMesTask.Result);
             RealPorSubelemento = new ObservableCollection<RealSubelemento>(porSubTask.Result);
 
+            // C4: estado de paginación VISIBLE
+            PaginaActual = tablaTask.Result.Pagina;
+            TotalRegistros = tablaTask.Result.TotalItems;
+            FilasVisibles = tablaTask.Result.Items.Count;
+
             var r = resumenTask.Result;
-            MensajePendientes = (r.GruposSubgrupoPendiente, r.GruposAreaPendiente) switch
-            {
-                (0, 0) => "",
-                (var s, 0) => $"ℹ {s} grupos con subgrupo pendiente de clasificación (visibles, no ocultos).",
-                (0, var a) => $"ℹ {a} grupos con área pendiente o sin centro de costo (visibles).",
-                (var s, var a) => $"ℹ {s} grupos con subgrupo pendiente y {a} con área pendiente/sin CC (visibles).",
-            };
-            Estado = $"Consulta completada: {Filas.Count} filas (de {tablaTask.Result.TotalItems:N0}).";
+            var partes = new List<string>();
+            if (r.GruposSubgrupoPendiente > 0) partes.Add($"{r.GruposSubgrupoPendiente} grupos con subgrupo pendiente");
+            if (r.GruposAreaPendiente > 0) partes.Add($"{r.GruposAreaPendiente} con área pendiente/sin CC");
+            if (r.FilasMonedaNoComparable > 0) partes.Add($"{r.FilasMonedaNoComparable} filas en moneda no comparable con el plan (visibles, sin sumar)");
+            MensajePendientes = partes.Count == 0 ? "" : $"ℹ {string.Join(" · ", partes)} (visibles, no ocultos).";
+            Estado = $"Consulta completada: {FilasVisibles} filas visibles de {TotalRegistros:N0} (página {PaginaActual} de {tablaTask.Result.TotalPaginas:N0}).";
         }
         catch (OperationCanceledException)
         {
@@ -154,6 +197,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
         }
     }
 
+    // C5: exportar TODAS las filas que cumplen los filtros (no solo la página visible)
     private async Task ExportarAsync()
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
@@ -163,23 +207,40 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
         };
         if (dlg.ShowDialog() != true) return;
         Ocupado = true;
-        Estado = "Exportando…";
+        Estado = "Exportando todas las filas de la consulta…";
+        _cts = new CancellationTokenSource();
         try
         {
-            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
-            long n = await _exporter.ExportAsync(dlg.FileName, cab, Filas, f => new[]
+            var ct = _cts.Token;
+            var meses = MesesSeleccionados();
+            string? partida = string.IsNullOrEmpty(PartidaSel) ? null : PartidaSel;
+            string? area = AreaSel is null or TodasAreas ? null : AreaSel;
+            // C5: TODA la población del filtro (el caso de uso expone el flujo completo)
+            var filasExport = await _useCase.GetFilasExportacionAsync(AñoSel, meses, partida, area, ct);
+
+            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
+            // Celdas TIPADAS: importes como decimal (número real de Excel), códigos como texto
+            long n = await _exporter.ExportAsync(dlg.FileName, cab, filasExport, f => new CeldaExport[]
             {
-                f.Area, f.Partida, f.Subgrupo, f.Periodo.Mes.ToString(),
-                f.Plan.Valor.ToString("0.00"), f.Real.Valor.ToString("0.00"),
-                f.Desviacion.Valor.ToString("0.00"),
-                f.DesviacionPct?.ToString("0.00") ?? "",
-                f.EstadoTexto, f.FilasReal.ToString()
-            }, CancellationToken.None);
-            Estado = $"Exportadas {n} filas a {Path.GetFileName(dlg.FileName)}.";
+                f.Area, f.Partida, f.Subgrupo,
+                f.Periodo.Mes,
+                f.Plan.Moneda.ToString(),
+                f.Plan.Valor,
+                f.Real.Valor,
+                f.Desviacion.Valor,
+                f.DesviacionPct ?? decimal.Zero,
+                f.EstadoTexto,
+                f.FilasReal,
+            }, ct);
+            Estado = $"Exportación completada: {n:N0} filas en {Path.GetFileName(dlg.FileName)}.";
+        }
+        catch (OperationCanceledException)
+        {
+            Estado = "Exportación cancelada por el usuario.";
         }
         catch (Exception ex)
         {
-            Estado = $"Error exportando: {ex.Message}";
+            Estado = $"Error exportando: {AppState.TraducirError(ex)}";
         }
         finally { Ocupado = false; CommandManager.InvalidateRequerySuggested(); }
     }
@@ -189,7 +250,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(name));
 }
 
-/// <summary>Mes marcable para el filtro.</summary>
+/// <summary>Mes marcable para el filtro (C2: 1..12; el cierre no es un mes).</summary>
 public sealed class MesCheck : INotifyPropertyChanged
 {
     private static readonly string[] Nombres = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };

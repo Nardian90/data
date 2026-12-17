@@ -5,6 +5,8 @@ Aplicación de escritorio en **C# / WPF (.NET 10)** para consultar y exportar el
 Este repositorio (`Nardian90/data`, privado) conserva el código fuente, la documentación, las consultas SQL, la suite de pruebas y el historial de versiones, de forma que el proyecto pueda reconstruirse y continuarse desde cualquier equipo.
 
 > **Novedad (misión IMPLEMENTATION-001):** además del módulo Vales, DataExtractor tiene ahora un **núcleo modular** (`Platform.Domain` / `Platform.Application` / `Platform.Infrastructure`) y un segundo módulo funcional, **Plan vs Real** (`Modules.PlanReal`): compara el plan del libro `02-GE.xlsm` (hoja `BDPlan`) contra el Real contable (`dbo.AsaldoCtacentro`) por área/partida/subgrupo, con desviaciones, clasificación pendiente visible, exportación y trazabilidad por fila. Diseño y receta para módulos futuros (KPI, Auditoría, Cuadres…): `docs/implementacion/`.
+>
+> **Remediación (misión REM-002, PR #4):** corrección de los defectos de la revisión independiente — moneda real validada desde la fuente (nunca asumida ni mezclada), redondeo contable único en la granularidad final, plan vacío ≠ plan cero, clave del hecho Real sin descripciones con paginación de cobertura demostrada, selector de área solo del clasificador CC→Área, doce meses disponibles, resumen/tabla coherentes con el filtro, paginación visible, exportación de TODA la población, XLSX con números nativos (invariante ante culturas) y fórmulas neutralizadas, libro seleccionable con persistencia local, incidencias de clasificación combinables — todo con 86 pruebas específicas (ver `docs/implementacion/ADR_002_REMEDIACION.md`).
 
 ## Índice
 
