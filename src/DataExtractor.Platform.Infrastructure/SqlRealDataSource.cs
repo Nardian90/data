@@ -107,7 +107,12 @@ FROM dbo.AsaldoCtacentro
 WHERE Año = @Año AND (@Partida IS NULL OR Partida = @Partida)
   AND [Mes.] IN (SELECT TRY_CONVERT(int, value) FROM STRING_SPLIT(@MesCsv, ',') WHERE value <> '')
   AND [Mes.] <> 13
-GROUP BY [Cod Subelemento], Moneda ORDER BY [Cod Subelemento], Moneda";
+GROUP BY [Cod Subelemento], Moneda
+-- DEF-01 (REPAIR-005): el SELECT conserva el NULL de origen (NO se aplica ISNULL sobre
+-- [Cod Subelemento]: NULL≠'' jamás se fusionan). ORDER BY determinista con el grupo NULL
+-- AL FINAL (never intercalado): primero los códigos informados/'' en su orden natural,
+-- después el grupo NULL. El GROUP BY queda intacto: el grupo NULL es UN grupo (sub, moneda).
+ORDER BY CASE WHEN [Cod Subelemento] IS NULL THEN 1 ELSE 0 END, [Cod Subelemento], Moneda";
 
     private const string RangoFechasSql = "SELECT MIN(fecha), MAX(fecha) FROM dbo.AsaldoCtacentro";
 
@@ -217,6 +222,11 @@ GROUP BY [Cod Subelemento], Moneda ORDER BY [Cod Subelemento], Moneda";
     /// <summary>
     /// Real por subelemento — REM-003 C: TODAS las monedas (una fila por (subelemento, moneda)),
     /// con su moneda real; nunca filtradas ni mezcladas.
+    /// DEF-01 (REPAIR-005): [Cod Subelemento] NULL en origen (30.216 filas de la vista) se lee
+    /// con IsDBNull y se modela como (CodSubelemento=null, EsNullEnOrigen=true). No se descarta
+    /// el registro, no se convierte NULL en '' ni en cero ni en un código inventado: NULL, ''
+    /// y código real siguen siendo TRES estados distinguibles. La etiqueta «SIN SUBELEMENTO»
+    /// vive SOLO en presentación/exportación (RealSubelemento.EtiquetaPresentacion).
     /// </summary>
     public async Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoAsync(int año, IReadOnlyCollection<int> meses, string? partida, CancellationToken ct)
     {
@@ -230,15 +240,21 @@ GROUP BY [Cod Subelemento], Moneda ORDER BY [Cod Subelemento], Moneda";
         var list = new List<RealSubelemento>();
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         while (await rd.ReadAsync(ct))
+        {
+            // DEF-01: IsDBNull(0) — el NULL de origen se conserva como null + EsNullEnOrigen;
+            // '' real (si existiera) llegaría como "" con EsNullEnOrigen=false. Sin fusión.
+            bool esNull = rd.IsDBNull(0);
             list.Add(new RealSubelemento
             {
-                CodSubelemento = rd.GetString(0),
+                CodSubelemento = esNull ? null : rd.GetString(0),
+                EsNullEnOrigen = esNull,
                 DescSubelemento = rd.IsDBNull(1) ? null : rd.GetString(1),
                 Moneda = ParseMoneda(rd.GetString(2)),
                 Importe = Money.SinRedondear(rd.GetDecimal(3), ParseMoneda(rd.GetString(2))),   // B3
                 StdDev = rd.IsDBNull(4) ? null : rd.GetDouble(4),         // estadístico descriptivo GD-2, nunca contable
                 FilasOrigen = rd.GetInt64(5)
             });
+        }
         return list;
     }
 

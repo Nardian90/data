@@ -137,7 +137,19 @@ public sealed class RealMes
 /// <summary>Real agregado por (subelemento, moneda) — REM-003 C: cada fila lleva su moneda real; nunca mezcladas.</summary>
 public sealed class RealSubelemento
 {
-    public required string CodSubelemento { get; init; }
+    /// <summary>
+    /// DEF-01 (REPAIR-005): el código de subelemento puede ser NULL EN ORIGEN (30.216 filas de
+    /// dbo.AsaldoCtacentro). Se modela como string? con estado explícito: los TRES estados son
+    /// distinguibles y no se fusionan —
+    ///   • NULL en origen  ⇒ CodSubelemento = null  Y EsNullEnOrigen = true
+    ///   • vacío real ''   ⇒ CodSubelemento = ""    Y EsNullEnOrigen = false
+    ///   • código informado ⇒ CodSubelemento = "…"   Y EsNullEnOrigen = false
+    /// «SIN SUBELEMENTO» es SOLO una etiqueta de presentación/exportación: NUNCA se convierte
+    /// en código contable ni sustituye el valor de este campo.
+    /// </summary>
+    public string? CodSubelemento { get; init; }
+    /// <summary>TRUE solo si el código era NULL en la base (no cubre '' ni códigos reales).</summary>
+    public bool EsNullEnOrigen { get; init; }
     public string? DescSubelemento { get; init; }
     /// <summary>Moneda REAL del grupo (REM-003 C), leída de la fuente.</summary>
     public required Moneda Moneda { get; init; }
@@ -145,6 +157,9 @@ public sealed class RealSubelemento
     /// <summary>Desviación estándar de los importes del grupo (misma definición STDDEV_SPL/STDDEV del pivote); null si el motor no la provee.</summary>
     public double? StdDev { get; init; }
     public required long FilasOrigen { get; init; }
+
+    /// <summary>Etiqueta EXCLUSIVA de presentación/exportación: «SIN SUBELEMENTO» para NULL en origen, el código tal cual para el resto. No es un código contable.</summary>
+    public string EtiquetaPresentacion => CodSubelemento is null ? "SIN SUBELEMENTO" : CodSubelemento;
 }
 
 /// <summary>Fuente de Plan (puerto; implementación: hoja BDPlan del libro 02-GE.xlsm vía OpenXML).</summary>

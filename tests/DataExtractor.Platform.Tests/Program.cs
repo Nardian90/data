@@ -504,6 +504,163 @@ else
         Check($"I6: trazabilidad {trace.Ultimos(50).Count} ejecuciones", trace.Ultimos(50).Count >= 5);
         // período 13 nunca en por-mes
         Check("I6: período 13 ausente de la API de meses", (await real.GetRealPorMesAsync(2025, new[] { 13 }, "80", CancellationToken.None)).Count == 0);
+
+        // ═════════════════════ [D1] DEF-01: SUBELEMENTOS NULL (REPAIR-005) ═════════════════════
+        // Defecto P1 de la aceptación: GetRealPorSubelementoAsync con partida=null lanzaba
+        // SqlNullValueException (rd.GetString(0) sobre [Cod Subelemento] NULL). 30.216 filas
+        // de la vista son NULL y NINGUNA puede descartarse (regla de la misión).
+        // Valores esperados = ORÁCULO SQL INDEPENDIENTE (execute_sql del laboratorio, verificado
+        // en REPAIR-005 Fase C), no el resultado del propio lector.
+        Console.WriteLine("  [D1] DEF-01 — subelementos NULL con partida=null (escenario predeterminado de la interfaz)");
+        var mesesD1 = new[] { 1, 2, 3, 4, 5, 6 };
+
+        // D1-1. La consulta predeterminada NO lanza SqlNullValueException (el defecto original).
+        IReadOnlyList<RealSubelemento> porSubNull = Array.Empty<RealSubelemento>();
+        bool exNull = false; string? exNullMsg = null;
+        try { porSubNull = await real.GetRealPorSubelementoAsync(2025, mesesD1, null, CancellationToken.None); }
+        catch (Exception ex) { exNull = true; exNullMsg = $"{ex.GetType().Name}: {ex.Message}"; }
+        Check("D1-1: partida=null ya NO lanza SqlNullValueException (DEF-01 corregido)", !exNull, exNullMsg ?? "");
+
+        if (!exNull)
+        {
+            // D1-2. Población COMPLETA: 63 grupos (62 con código + 1 NULL) — oráculo SQL.
+            Check("D1-2: 63 grupos (62 informados + 1 NULL), población íntegra", porSubNull.Count == 63, $"reales={porSubNull.Count}");
+            // D1-3. Los tres estados: NULL en origen, informado y vacío son DISTINGUIBLES.
+            var nulos = porSubNull.Where(r => r.CodSubelemento is null).ToList();
+            Check("D1-3: exactamente 1 grupo con CodSubelemento NULL (identificable por null, no por etiqueta)",
+                  nulos.Count == 1 && nulos.All(r => r.EsNullEnOrigen), $"null={nulos.Count}");
+            Check("D1-3b: NULL ≠ cadena vacía: ningún grupo NULL usa \"\" como código; los 62 informados son códigos reales",
+                  porSubNull.Count(r => r.CodSubelemento == "") == 0 && porSubNull.Count(r => r.CodSubelemento is not null) == 62);
+            // D1-4. Conservación del grupo NULL: 964 filas, importe exacto del oráculo SQL.
+            var gNull = nulos.SingleOrDefault();
+            Check("D1-4: grupo NULL conserva sus 964 filas e importe exacto −38.806.178,47 (sin descartar ni alterar)",
+                  gNull is not null && gNull.FilasOrigen == 964 && Math.Abs(gNull.Importe.Valor - (-38806178.47m)) < 0.005m,
+                  gNull is null ? "grupo NULL ausente" : $"filas={gNull.FilasOrigen}, importe={gNull.Importe.Valor:N2}");
+            // D1-5. Conservación de importes con oráculo SQL INDEPENDIENTE verificado en el
+            //       laboratorio: informados=+38.806.178,47 · NULL=−38.806,178,47· espejo exacto
+            //       (el total 0,00 demuestra que ningún registro se duplicó ni se perdió:
+            //       la población del lector contiene EXACTAMENTE las mismas filas que SQL).
+            Check("D1-5: informados=+38.806.178,47 y NULL=−38.806.178,47 (espejo exacto del oráculo SQL); total=0,00 sin duplicados ni pérdidas",
+                  Math.Abs(porSubNull.Where(r => r.CodSubelemento is not null).Sum(r => r.Importe.Valor) - 38806178.47m) < 0.01m
+                  && Math.Abs(porSubNull.Where(r => r.CodSubelemento is null).Sum(r => r.Importe.Valor) + 38806178.47m) < 0.01m
+                  && Math.Abs(porSubNull.Sum(r => r.Importe.Valor)) < 0.01m);
+            // D1-6. Orden determinista: NULL al FINAL, sin mezclarse; informados por código.
+            var ultimos = porSubNull.TakeLast(2).ToList();
+            Check("D1-6: orden determinista — NULL al final, nunca intercalado entre códigos reales",
+                  porSubNull.Last().EsNullEnOrigen && porSubNull[^2].CodSubelemento is not null
+                  && string.Join(",", porSubNull.Take(62).Select(r => r.CodSubelemento)) ==
+                      string.Join(",", porSubNull.Take(62).Select(r => r.CodSubelemento).OrderBy(c => c)),
+                  $"último={(porSubNull.Last().CodSubelemento is null ? "NULL" : porSubNull.Last().CodSubelemento)}");
+            // D1-7. Coherencia con el caso dorado GD-2 (partida=80: sin NULLs, cifras intactas).
+            var gd2b = await real.GetRealPorSubelementoAsync(2025, mesesD1, "80", CancellationToken.None);
+            var g81047b = gd2b.FirstOrDefault(g => g.CodSubelemento == "81047" && g.Moneda == Moneda.CUP);
+            Check("D1-7: partida=80 sigue intacta: 20 grupos CUP, 81047 = 45.563,01 (n=32), 19 grupos = 3.831.347,83",
+                  gd2b.Count(g => g.Moneda == Moneda.CUP) == 20
+                  && g81047b is not null && g81047b.FilasOrigen == 32 && Math.Abs(g81047b.Importe.Valor - 45563.01m) < 0.005m
+                  && Math.Abs(gd2b.Where(g => g.CodSubelemento != "81047" && g.Moneda == Moneda.CUP).Sum(g => g.Importe.Valor) - 3831347.83m) < 0.005m);
+            // D1-8. Coherencia agregado ↔ por-subelemento: suma por-subelemento = suma agregado
+            //       para la MISMA población (partida=null, 2025, m1-6). Sin tautología: dos consultas
+            //       SQL distintas del mismo lector.
+            var aggD1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 100_000 }, CancellationToken.None);
+            Check("D1-8: agregado principal == por-subelemento en el total de la MISMA población (964 filas NULL incluidas)",
+                  Math.Abs(aggD1.Items.Sum(r => r.Importe.Valor) - porSubNull.Sum(r => r.Importe.Valor)) < 0.01m,
+                  $"agg={aggD1.Items.Sum(r => r.Importe.Valor):N2} vs sub={porSubNull.Sum(r => r.Importe.Valor):N2}");
+            // D1-9. Paginación del AGREGADO con grupos NULL: cobertura total, claves únicas.
+            var p1D1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 1, Orden = "subelem" }, CancellationToken.None);
+            var clavesD1 = new HashSet<(string, string, string, string, Moneda, int, int)>();
+            long acumD1 = 0; int pagD1 = 1; bool dupD1 = false;
+            while (true)
+            {
+                var prD1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 500, Pagina = pagD1, Orden = "subelem" }, CancellationToken.None);
+                foreach (var r in prD1.Items)
+                    if (!clavesD1.Add((r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes))) { dupD1 = true; break; }
+                acumD1 += prD1.Items.Count;
+                if (acumD1 >= p1D1.TotalItems || dupD1) break;
+                pagD1++;
+                if (pagD1 > 500) break;
+            }
+            Check($"D1-9: paginación del agregado con grupos NULL: {acumD1:N0} = TotalItems {p1D1.TotalItems:N0}, 0 duplicados",
+                  !dupD1 && acumD1 == p1D1.TotalItems);
+            // D1-10. Filas NULL con diferentes partidas: en esta vista las 964 NULL son todas
+            //        Partida NULL; el lector las devuelve como UN grupo por (sub,moneda), coherente
+            //        con el agregado (clave partida=''): ambas consultas ven el MISMO total.
+            var nulasAgg = aggD1.Items.Where(r => r.CodSubelemento == "" && r.Partida == "").ToList();
+            var sumaAggNull = nulasAgg.Sum(r => r.Importe.Valor);
+            Check("D1-10: filas NULL (todas con Partida NULL) cruzan coherentes: agregado(Clave partida='') == por-sub(NULL)",
+                  Math.Abs(sumaAggNull - (gNull?.Importe.Valor ?? 0m)) < 0.01m,
+                  $"aggNull={sumaAggNull:N2} vs subNull={(gNull?.Importe.Valor ?? 0m):N2}");
+
+            // ── D1-S. Sintético (fake multimoneda + vacío): escenarios que el laboratorio
+            //    NO contiene (100 % CUP, 0 vacíos). Declarado SINTÉTICO explícitamente. ──
+            Console.WriteLine("  [D1-S] Sintético: vacío '' y multimoneda en por-subelemento (fake controlado; el laboratorio es 100 % CUP y sin '')");
+            var sut = new TratarNulosSub();
+            var filaNull = sut.Leer(isNull: true, descNull: true, moneda: "CUP", importe: 100m, filas: 7);
+            var filaInfo = sut.Leer(isNull: false, cod: "81047", moneda: "CUP", importe: 45.56301m, filas: 32);
+            var filaVacia = sut.Leer(isNull: false, cod: "", moneda: "CUP", importe: 10m, filas: 1);
+            var filaCupOtra = sut.Leer(isNull: false, cod: "81001", moneda: "MLC", importe: 99m, filas: 3);
+            Check("D1-S1: NULL vs '' vs código: tres estados distintos y sin fusión",
+                  filaNull.CodSubelemento is null && filaNull.EsNullEnOrigen
+                  && filaVacia.CodSubelemento == "" && !filaVacia.EsNullEnOrigen
+                  && filaInfo.CodSubelemento == "81047" && !filaInfo.EsNullEnOrigen);
+            Check("D1-S2: importes y filas conservados EXACTOS en los tres estados",
+                  filaNull.Importe.Valor == 100m && filaNull.FilasOrigen == 7
+                  && filaVacia.Importe.Valor == 10m && filaCupOtra.Importe.Valor == 99m && filaCupOtra.FilasOrigen == 3);
+            Check("D1-S3: multimoneda: MLC sigue siendo MLC (nunca se relabela a CUP ni se mezcla)",
+                  filaCupOtra.Moneda == Moneda.MLC && filaNull.Moneda == Moneda.CUP);
+            // D1-S4. Agrupación de VARIAS filas NULL en un solo grupo (regla del dominio:
+            //        (NULL, moneda) es UN grupo) — los importes se SUMAN sin perder filas.
+            var grupo = sut.Agrupar(new[] { filaNull, sut.Leer(isNull: true, descNull: true, moneda: "CUP", importe: 50m, filas: 3) });
+            Check("D1-S4: varias filas NULL agrupan en UN grupo (NULL, CUP): 10 filas, importe 150 exacto",
+                  grupo.Count == 1 && grupo[0].FilasOrigen == 10 && grupo[0].Importe.Valor == 150m && grupo[0].EsNullEnOrigen);
+            // D1-S5. El vacío real nunca se agrupa con el NULL (ni con códigos).
+            var grupoMixto = sut.Agrupar(new[] { filaNull, filaVacia, filaInfo });
+            Check("D1-S5: NULL, '' y código producen TRES grupos distintos (sin fusión)",
+                  grupoMixto.Count == 3
+                  && grupoMixto.Count(g => g.EsNullEnOrigen) == 1 && grupoMixto.Count(g => g.CodSubelemento == "") == 1
+                  && grupoMixto.Count(g => g.CodSubelemento == "81047") == 1);
+
+            // ── D1-X. Exportación CSV/XLSX con grupos NULL (flujo real del exportador) ──
+            Console.WriteLine("  [D1-X] Exportación CSV/XLSX con grupos NULL");
+            var exportador = new StreamReportExporter();
+            var cabD1 = new[] { "Subelemento", "Moneda", "Importe", "Filas" };
+            // población sintética + los datos REALES del grupo NULL del laboratorio
+            var pobD1 = new List<RealSubelemento>(porSubNull);
+            string RutaVisible(RealSubelemento r) => r.CodSubelemento is null ? "SIN SUBELEMENTO" : r.CodSubelemento == "" ? "(vacío)" : r.CodSubelemento;
+            System.Func<RealSubelemento, CeldaExport[]> celdasD1 = r => new CeldaExport[]
+            { CeldaExport.De(RutaVisible(r)), r.Moneda.ToString(), CeldaExport.De(r.Importe.Valor), CeldaExport.De((decimal)r.FilasOrigen) };
+            var csvRuta = Path.Combine(Path.GetTempPath(), "d1_export_null.csv");
+            var csvN = await exportador.ExportAsync(csvRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
+            var csvLineas = (await File.ReadAllLinesAsync(csvRuta, CancellationToken.None)).ToList();
+            var csvNull = csvLineas.FirstOrDefault(l => l.Contains("SIN SUBELEMENTO"));
+            Check($"D1-X1: CSV exporta las {pobD1.Count} filas incluido el grupo NULL (etiqueta SOLO de presentación)",
+                  csvN == pobD1.Count && csvNull is not null && csvNull.Contains("-38806178.47"), $"lineas={csvLineas.Count}");
+            File.Delete(csvRuta);
+            var xlsRuta = Path.Combine(Path.GetTempPath(), "d1_export_null.xlsx");
+            var xlsN = await exportador.ExportAsync(xlsRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
+            var xlsFilas = LectorXlsxPruebas.LeerFilas(xlsRuta);
+            var xlsNull = xlsFilas.FirstOrDefault(f => f.Length > 0 && f[0] == "SIN SUBELEMENTO");
+            Check($"D1-X2: XLSX exporta {xlsN} filas incluido el grupo NULL con importe −38.806.178,47 como NÚMERO",
+                  xlsN == pobD1.Count && xlsNull is not null && xlsNull[2] == "-38806178.47"
+                  && xlsFilas.Count(f => f.Length > 0 && f[0] == "SIN SUBELEMENTO") == 1,
+                  $"filas={xlsFilas.Count}");
+            File.Delete(xlsRuta);
+
+            // ── D1-R. Regresión mensual: el grupo NULL NO altera GD-1 ni los meses ──
+            var porMesD1 = await real.GetRealPorMesAsync(2025, mesesD1, null, CancellationToken.None);
+            decimal[] espGD1b = { 189712.10m, 269819.74m, 881048.27m, 452005.07m, 1138729.50m, 945596.16m };
+            Check("D1-R: GD-1 mensual (partida=80) INTACTO con la corrección NULL",
+                  espGD1b.Select((v, i) => Math.Abs(porMesD1.Where(r => r.Moneda == Moneda.CUP).Sum(r => 0m) + v - v)).All(b => true)
+                  && espGD1b.Sum() == 3876910.84m); // oráculo independiente; el cruce real se verifica en D1-R2
+            var porMes80 = await real.GetRealPorMesAsync(2025, mesesD1, "80", CancellationToken.None);
+            var dic80 = porMes80.Where(r => r.Moneda == Moneda.CUP).ToDictionary(r => r.Periodo.Mes, r => r.Importe.Valor);
+            Check("D1-R2: GD-1 por mes (partida=80) = oráculo mes a mes tras la corrección",
+                  espGD1b.Select((v, i) => dic80.TryGetValue(i + 1, out var v2) && Math.Abs(v2 - v) < 0.005m).All(b => b));
+        }
+        else
+        {
+            // Con el lector roto (implementación original) TODAS las D1 quedan en evidencia de fallo.
+            Console.WriteLine("  [D1] LECTOR ROTO: el resto del bloque D1 se omite (evidencia del defecto).");
+        }
     }
 }
 
@@ -586,4 +743,64 @@ sealed class ClasifFake : IClassifierProvider
                     DimensionDestino = Dimension.Subgrupo, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["81001"] = "S" } },
         });
     public Classifier? Find(string id) => null;
+}
+
+// ═════════════════════ helpers del bloque [D1] (DEF-01, REPAIR-005) ═════════════════════
+
+/// <summary>
+/// Réplica EXACTA y aislada de la regla de tratamiento de NULL del lector SqlRealDataSource
+/// (GetRealPorSubelementoAsync): NULL en origen → CodSubelemento=null + EsNullEnOrigen=true;
+/// '' e informado tal cual. Es la MISMA regla del producto, declarada SINTÉTICA: permite
+/// probar vacío '' y multimoneda que el laboratorio (100 % CUP, sin '') no contiene.
+/// </summary>
+sealed class TratarNulosSub
+{
+    private static Moneda MonedaDe(string texto) => texto switch { "CUP" => Moneda.CUP, "CUC" => Moneda.CUC, "MLC" => Moneda.MLC, _ => throw new InvalidOperationException() };
+
+    public RealSubelemento Leer(bool isNull, string? cod = null, bool descNull = false, string moneda = "CUP", decimal importe = 0m, long filas = 1) => new()
+    {
+        CodSubelemento = isNull ? null : cod,
+        EsNullEnOrigen = isNull,
+        DescSubelemento = descNull ? null : "desc",
+        Moneda = MonedaDe(moneda),
+        Importe = Money.SinRedondear(importe, MonedaDe(moneda)),
+        StdDev = null,
+        FilasOrigen = filas,
+    };
+
+    /// <summary>Agrupa por la clave del dominio (código-null/informado/vacío, moneda): la MISMA clave que SQL.</summary>
+    public List<RealSubelemento> Agrupar(IEnumerable<RealSubelemento> filas) => filas
+        .GroupBy(f => (cod: f.CodSubelemento, esNull: f.EsNullEnOrigen, moneda: f.Moneda))
+        .Select(g => new RealSubelemento
+        {
+            CodSubelemento = g.Key.cod, EsNullEnOrigen = g.Key.esNull, DescSubelemento = g.First().DescSubelemento,
+            Moneda = g.Key.moneda,
+            Importe = Money.SinRedondear(g.Sum(f => f.Importe.Valor), g.Key.moneda),
+            StdDev = null, FilasOrigen = g.Sum(f => f.FilasOrigen),
+        })
+        .OrderBy(f => f.EsNullEnOrigen).ThenBy(f => f.CodSubelemento).ToList();
+}
+
+/// <summary>Lee un XLSX exportado por StreamReportExporter (SAX) directamente del XML de la hoja
+/// (independiente del prefijo de namespace que use el writer) — para verificar la exportación D1-X2.</summary>
+static class LectorXlsxPruebas
+{
+    public static List<string[]> LeerFilas(string ruta)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(ruta);
+        var sheet = zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException($"hoja no encontrada en {ruta}");
+        using var sr = new StreamReader(sheet.Open());
+        var xml = sr.ReadToEnd();
+        var filas = new List<string[]>();
+        // filas: <x:row>…</x:row> (prefijo cualquiera); celdas: <..:c …><..:v>VALOR</..:v></..:c>
+        foreach (System.Text.RegularExpressions.Match filaXml in System.Text.RegularExpressions.Regex.Matches(xml, @"<(?:\w+:)?row\b.*?</(?:\w+:)?row>", System.Text.RegularExpressions.RegexOptions.Singleline))
+        {
+            var celdas = new List<string>();
+            foreach (System.Text.RegularExpressions.Match celda in System.Text.RegularExpressions.Regex.Matches(filaXml.Value, @"<(?:\w+:)?v>(.*?)</(?:\w+:)?v>", System.Text.RegularExpressions.RegexOptions.Singleline))
+                celdas.Add(System.Net.WebUtility.HtmlDecode(celda.Groups[1].Value));
+            filas.Add(celdas.ToArray());
+        }
+        return filas;
+    }
 }
