@@ -54,6 +54,9 @@ jobs:
             throw "La prueba negativa no produjo la marca de fallo esperada"
           }
           Write-Host "NEGATIVE-CONTROL-PASS"
+          # PS 5.1: sin exit explicito, el proceso hereda $LASTEXITCODE del ultimo
+          # nativo (powershell.exe -> 1). El paso solo es verde si TODO lo anterior paso.
+          exit 0
 
       - name: 'Smoke WPF endurecido (publish, geometría, UIA, navegación Conexiones + Plan vs Real, capturas validadas, cierre clasificado)'
         shell: powershell
