@@ -160,6 +160,16 @@ public static class Win32Geom {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    public static RECT GetClientRectScreen(IntPtr hWnd) {
+        RECT cr; GetClientRect(hWnd, out cr);
+        POINT p; p.X = 0; p.Y = 0; ClientToScreen(hWnd, ref p);
+        RECT screen; screen.Left = p.X; screen.Top = p.Y;
+        screen.Right = p.X + (cr.Right - cr.Left); screen.Bottom = p.Y + (cr.Bottom - cr.Top);
+        return screen;
+    }
 }
 "@
     Add-Type -AssemblyName System.Windows.Forms
@@ -170,11 +180,18 @@ public static class Win32Geom {
     $wa = [System.Windows.Forms.Screen]::FromHandle($hwnd).WorkingArea
     $geomLines += "WORKAREA: X=$($wa.X) Y=$($wa.Y) W=$($wa.Width) H=$($wa.Height) (no se asume 1920x1080)"
     $margin = 8
-    $insideBefore = ($rect.Left -ge $wa.X) -and ($rect.Top -ge $wa.Y) -and ($rect.Right -le $wa.Right) -and ($rect.Bottom -le $wa.Bottom)
+    # Criterio sobre el AREA CLIENTE (contenido visible y capturable). El marco/DWM puede
+    # sobresalir unos px del workarea sin recortar nada: exigir el rect exterior completo
+    # haria FALLAR toda ventana clamped al borde (hallazgo run 6: (8,8) 1024x704 en
+    # workarea 1024x720 era correcto y el harness lo marcaba fuera).
+    $crect = [Win32Geom]::GetClientRectScreen($hwnd)
+    $geomLines += "CLIENTE: Left=$($crect.Left) Top=$($crect.Top) Right=$($crect.Right) Bottom=$($crect.Bottom) ($($crect.Right - $crect.Left)x$($crect.Bottom - $crect.Top))"
+    $tol = 2   # tolerancia por redondeo DWM del marco extendido (evita falsos FAIL por 1-2 px)
+    $insideBefore = ($crect.Left -ge ($wa.X - $tol)) -and ($crect.Top -ge ($wa.Y - $tol)) -and ($crect.Right -le ($wa.Right + $tol)) -and ($crect.Bottom -le ($wa.Bottom + $tol))
     $geometryOk = $false
     if ($insideBefore) {
         $geometryOk = $true
-        Ok "ventana ya completamente dentro del área de trabajo"
+        Ok "área cliente ya completamente dentro del área de trabajo ($($crect.Left),$($crect.Top) $($crect.Right - $crect.Left)x$($crect.Bottom - $crect.Top))"
     } else {
         $targetX = $wa.X + $margin
         $targetY = $wa.Y + $margin
@@ -184,14 +201,16 @@ public static class Win32Geom {
         Start-Sleep -Seconds 1
         $rect2 = New-Object Win32Geom+RECT
         $null = [Win32Geom]::GetWindowRect($hwnd, [ref]$rect2)
+        $crect2 = [Win32Geom]::GetClientRectScreen($hwnd)
         $geomLines += "DESPUES: Left=$($rect2.Left) Top=$($rect2.Top) Right=$($rect2.Right) Bottom=$($rect2.Bottom) ($($rect2.Right - $rect2.Left)x$($rect2.Bottom - $rect2.Top))"
+        $geomLines += "CLIENTE DESPUES: Left=$($crect2.Left) Top=$($crect2.Top) Right=$($crect2.Right) Bottom=$($crect2.Bottom) ($($crect2.Right - $crect2.Left)x$($crect2.Bottom - $crect2.Top))"
         if (-not $moved) {
             Warn "SCREEN_GEOMETRY_BLOCKED: SetWindowPos devolvió false; no se afirma que la captura estará completa"
-        } elseif (($rect2.Left -ge $wa.X) -and ($rect2.Top -ge $wa.Y) -and ($rect2.Right -le $wa.Right) -and ($rect2.Bottom -le $wa.Bottom)) {
+        } elseif (($crect2.Left -ge ($wa.X - $tol)) -and ($crect2.Top -ge ($wa.Y - $tol)) -and ($crect2.Right -le ($wa.Right + $tol)) -and ($crect2.Bottom -le ($wa.Bottom + $tol))) {
             $geometryOk = $true
-            Ok "ventana reubicada dentro del área de trabajo: ($($rect2.Left),$($rect2.Top)) $($rect2.Right - $rect2.Left)x$($rect2.Bottom - $rect2.Top)"
+            Ok "ventana reubicada: rect ($($rect2.Left),$($rect2.Top)) $($rect2.Right - $rect2.Left)x$($rect2.Bottom - $rect2.Top), cliente dentro del área de trabajo"
         } else {
-            Fail "SetWindowPos exitoso pero la ventana sigue fuera del área visible: ($($rect2.Left),$($rect2.Top)) $($rect2.Right)x$($rect2.Bottom)"
+            Fail "SetWindowPos exitoso pero el ÁREA CLIENTE sigue fuera del área visible: ($($crect2.Left),$($crect2.Top)) $($crect2.Right)x$($crect2.Bottom) vs workarea $($wa.Width)x$($wa.Height)"
         }
     }
     $geomLines | Out-File artifacts_geometry.txt -Encoding utf8
@@ -242,7 +261,8 @@ public static class Win32Geom {
     Write-Output "=== [7] captura inicial ==="
     $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procId, '--output', "$PWD\artifacts_screenshot_inicial.png")
     Save-Evidence "artifacts_screenshot_inicial.txt" $r.out
-    Assert-Screenshot "$PWD\artifacts_screenshot_inicial.png" $rect 'captura inicial' ([ref]$geometryOk)
+    $crectForShot = [Win32Geom]::GetClientRectScreen($hwnd)
+    Assert-Screenshot "$PWD\artifacts_screenshot_inicial.png" $crectForShot 'captura inicial' ([ref]$geometryOk)
 
     # ══════════ [8] Navegación real a Conexiones (nivel 6) ══════════
     Write-Output "=== [8] navegación UIA a Conexiones ==="
@@ -272,10 +292,17 @@ public static class Win32Geom {
 
     # ══════════ [10] Aserciones de PlanRealView sin SQL ni Excel (Fase E3, nivel 8-9) ══════════
     Write-Output "=== [10] aserciones de PlanRealView ==="
-    # Estado controlado SIN conexión (PlanRealView.Componer -> MostrarPendiente):
-    # «No hay una conexión activa.» + botón «Reintentar» (REM-002 Fase E).
-    if ($treeP -match 'No hay una conexión activa') { Ok "PlanRealView: panel pendiente 'No hay una conexión activa' presente" }
-    else { Fail "PlanRealView: no se ve el estado controlado sin conexión ('No hay una conexión activa')" }
+    # Estado controlado SIN fuentes (PlanRealView.Componer -> MostrarPendiente, REM-002 Fase E).
+    # HALLAZGO run 6: ConnectionProfileStore.Load() sin connections.json devuelve un perfil
+    # predeterminado («Local (predeterminado)», .\SQLEXPRESS/PacoCabrera_ANALISIS) →
+    # PerfilActivo != null → Componer() avanza hasta la rama de LIBRO AUSENTE. Ambas son
+    # rutas de MostrarPendiente con Reintentar y sin crash; el harness acepta cualquiera
+    # de las dos como estado controlado y registra cuál se mostró.
+    $ramaConexion = $treeP -match 'No hay una conexión activa'
+    $ramaLibro    = $treeP -match 'Falta el libro del plan'
+    if ($ramaConexion) { Ok "PlanRealView: estado controlado rama-conexión ('No hay una conexión activa') presente" }
+    elseif ($ramaLibro) { Ok "PlanRealView: estado controlado rama-libro ('Falta el libro del plan (02-GE.xlsm)') presente (perfil predeterminado del Store, sin SQL real)" }
+    else { Fail "PlanRealView: sin estado controlado: ni 'No hay una conexión activa' ni 'Falta el libro del plan' en el árbol" }
     if ($treeP -match 'Reintentar') { Ok "PlanRealView: botón 'Reintentar' presente (estado recuperable)" }
     else { Fail "PlanRealView: botón 'Reintentar' ausente" }
     # La navegación fue REAL: el contenido anterior salió del árbol visual.
@@ -298,7 +325,9 @@ public static class Win32Geom {
         $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
         Save-Evidence "artifacts_uia_tree_planreal_posreintentar.txt" $r.out
         $treeP2 = ConvertTo-Plain $r.out
-        if ($treeP2 -match 'No hay una conexión activa') { Ok "tras Reintentar: proceso vivo y estado controlado sigue presente" }
+        $rama2c = $treeP2 -match 'No hay una conexión activa'
+        $rama2l = $treeP2 -match 'Falta el libro del plan'
+        if ($rama2c -or $rama2l) { Ok "tras Reintentar: proceso vivo y el estado controlado persiste (Componer re-evaluó: rama $(if($rama2c){'conexión'}else{'libro'}))" }
         else { Fail "tras Reintentar: el estado controlado desapareció" }
     } else {
         Fail "proceso murió al pulsar Reintentar (exit=$($script:proc.ExitCode))"
@@ -308,7 +337,8 @@ public static class Win32Geom {
     Write-Output "=== [11] captura Plan vs Real ==="
     $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procId, '--output', "$PWD\artifacts_screenshot_planreal.png")
     Save-Evidence "artifacts_screenshot_planreal.txt" $r.out
-    Assert-Screenshot "$PWD\artifacts_screenshot_planreal.png" $rect 'captura Plan vs Real' ([ref]$geometryOk)
+    $crectForShot2 = [Win32Geom]::GetClientRectScreen($hwnd)
+    Assert-Screenshot "$PWD\artifacts_screenshot_planreal.png" $crectForShot2 'captura Plan vs Real' ([ref]$geometryOk)
 
     # ══════════ [12] Cierre clasificado (Fase B5) ══════════
     Write-Output "=== [12] cierre controlado ==="
@@ -380,8 +410,8 @@ function Assert-Screenshot {
         Warn "$Label : PNG válido ${w}x${h} pero geometría BLOCKED: NO se afirma que la captura esté completa"
         return
     }
-    # La captura de WGC cubre el área cliente (~99% de la ventana en 006); umbral
-    # holgado del 90% para detectar recortes reales sin falsos negativos por bordes.
+    # Completitud contra el ÁREA CLIENTE (la captura WGC cubre el cliente; el marco no
+    # es contenido). Umbral holgado del 90% para detectar recortes reales.
     if (($w -ge [math]::Floor($rectW * 0.9)) -and ($h -ge [math]::Floor($rectH * 0.9))) {
         Ok "$Label : PNG válido ${w}x${h}, >= 90% de la ventana (${rectW}x${rectH}) y ventana dentro del escritorio: COMPLETA"
     } else {
