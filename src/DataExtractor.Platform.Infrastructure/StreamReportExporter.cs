@@ -23,32 +23,76 @@ namespace DataExtractor.Platform.Infrastructure;
 /// </summary>
 public sealed class StreamReportExporter : IReportExporter
 {
+    /// <summary>
+    /// REM-003 Fase E: la escritura XLSX (CPU+IO intensiva) se ejecuta FUERA del hilo
+    /// llamante (Task.Run) y sobre un archivo TEMPORAL que solo sustituye al destino si
+    /// la exportación termina completa: una exportación cancelada o fallida JAMÁS deja
+    /// un archivo incompleto como si fuera exitoso. CSV ya escribe en flujo asíncrono.
+    /// </summary>
     public async Task<long> ExportAsync<T>(string ruta, IReadOnlyList<string> cabeceras,
                                             IEnumerable<T> filas, Func<T, CeldaExport[]> filaACeldas, CancellationToken ct)
     {
         var ext = Path.GetExtension(ruta).ToLowerInvariant();
-        return ext switch
+        switch (ext)
         {
-            ".csv" => await ExportCsvAsync(ruta, cabeceras, filas, filaACeldas, ct),
-            ".xlsx" => ExportXlsx(ruta, cabeceras, filas, filaACeldas, ct),
-            _ => throw new NotSupportedException($"Formato de exportación no soportado: {ext} (use .csv o .xlsx)"),
-        };
+            case ".csv":
+                return await ExportCsvAsync(ruta, cabeceras, filas, filaACeldas, ct);
+            case ".xlsx":
+            {
+                var tmp = ruta + ".partial";
+                try
+                {
+                    // fuera del hilo llamante (en WPF: no bloquea la UI)
+                    var n = await Task.Run(() => ExportXlsx(tmp, cabeceras, filas, filaACeldas, ct), ct);
+                    File.Move(tmp, ruta, overwrite: true);   // solo al completarse: atómico
+                    return n;
+                }
+                catch
+                {
+                    TryBorrar(tmp);   // sin archivo incompleto
+                    throw;
+                }
+                finally
+                {
+                    TryBorrar(tmp);
+                }
+            }
+            default:
+                throw new NotSupportedException($"Formato de exportación no soportado: {ext} (use .csv o .xlsx)");
+        }
+    }
+
+    private static void TryBorrar(string ruta)
+    {
+        try { if (File.Exists(ruta)) File.Delete(ruta); } catch { /* mejor esfuerzo */ }
     }
 
     // ═════════════════════════ CSV ═════════════════════════
     private static async Task<long> ExportCsvAsync<T>(string ruta, IReadOnlyList<string> cabeceras,
         IEnumerable<T> filas, Func<T, CeldaExport[]> filaACeldas, CancellationToken ct)
     {
+        var tmp = ruta + ".partial";
         long n = 0;
-        await using var sw = new StreamWriter(ruta, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        await sw.WriteLineAsync(string.Join(";", cabeceras.Select(EscaparCsv)).AsMemory(), ct);
-        foreach (var fila in filas)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            await sw.WriteLineAsync(string.Join(";", filaACeldas(fila).Select(CeldaATextoCsv)).AsMemory(), ct);
-            n++;
+            await using (var sw = new StreamWriter(tmp, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
+            {
+                await sw.WriteLineAsync(string.Join(";", cabeceras.Select(EscaparCsv)).AsMemory(), ct);
+                foreach (var fila in filas)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await sw.WriteLineAsync(string.Join(";", filaACeldas(fila).Select(CeldaATextoCsv)).AsMemory(), ct);
+                    n++;
+                }
+            }
+            File.Move(tmp, ruta, overwrite: true);
+            return n;
         }
-        return n;
+        catch
+        {
+            TryBorrar(tmp);
+            throw;
+        }
     }
 
     /// <summary>Decimal invariante (punto) o texto escapado con fórmulas neutralizadas.</summary>

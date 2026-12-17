@@ -20,11 +20,13 @@ Comparar el plan mensual del libro (`BDPlan`, 2.664 filas, año 2026, clave `Are
 - **Granularidad de cruce:** (Área, Partida, Subgrupo, Mes) — la clave del Excel validada en las misiones 002/005.
 - **Mapeos:** área por `ClasifCC(C Costo)`; subgrupo por `CATCAreas(Cod Subelemento)`.
 - **Sin clasificar:** CC sin mapeo o NULL ⇒ «Sin clasificar» (visible); subelemento sin mapeo ⇒ «Subgrupo pendiente» (visible).
-- **Moneda (REM-002 B1):** el Real se lee con su moneda REAL (validada por fila); el cruce y los totales solo acumulan CUP (la moneda del plan); filas en otra moneda quedan visibles como «no comparables», sin sumarse ni convertirse; solicitar otra moneda devuelve exclusivamente esa moneda.
+- **Moneda (REM-003 C):** el SQL jamás filtra por moneda (ninguna moneda se oculta); el Real llega con su moneda real (desconocida ⇒ error); el motor separa por moneda: solo CUP se cruza con el Plan; CUC/MLC generan filas visibles «No comparable» con desviación AUSENTE (null — nunca «0 − Real»); los totales ejecutivos suman exclusivamente CUP, con indicador separado de filas yendo importes no comparables por moneda; columnas Moneda y Comparabilidad en tabla y exportación.
 - **Período:** meses seleccionables 1..12; el 13 (cierre) jamás se mezcla (contrato del núcleo; la vista actual no contiene filas 13).
 - **Precisión:** decimal; redondeo 2 decimales AwayFromZero; tolerancia 0,005.
 - **Signo:** importes tal cual la vista; el Plan sin signo.
 - **Datos faltantes (REM-002 B4):** plan vacío ≠ plan cero: solo las celdas informadas generan cruce; Real sin plan informado genera fila propia visible; nada se descarta.
+- **Granularidad temporal (REM-003 B):** el mes es dimensión de la clave del hecho Real: cada importe pertenece al período contable que realmente le corresponde; los meses nunca se funden ni se cuelgan del mes máximo; la consulta principal reproduce GD-1 por mes exacto (verificado desde `GetRealAgregadoAsync`, no solo desde la consulta por-mes).
+- **Cobertura (REM-003 D/E):** el caso de uso recorre todas las páginas y verifica la cobertura contra TotalItems (fuente incompleta ⇒ error visible); la exportación escribe en flujo, fuera del hilo de UI, sobre un archivo temporal atómico: una exportación cancelada no deja archivo parcial.
 
 Una sola implementación alimenta dashboard, tabla, reporte y exportación (`PlanVsRealUseCase`).
 

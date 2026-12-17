@@ -92,9 +92,11 @@ public sealed class DesviacionEngine
             }
             // B3: redondeo contable UNA sola vez, aquí (granularidad de comparación)
             var (desv, pct) = Calcular(p.Importe, realSum);
+            // REM-003 C: las filas con plan (libro CUP) son comparables por definición
             salida.Add(new PlanRealRow
             {
                 Area = p.Area, Partida = p.Partida, Subgrupo = p.Subgrupo, Periodo = p.Periodo,
+                Moneda = p.Importe.Moneda, EsComparable = true,
                 Plan = p.Importe.Redondeado(), Real = realSum.Redondeado(), Desviacion = desv, DesviacionPct = pct,
                 FilasReal = filasReal, EstadoClasificacion = estado,
                 HayPlan = true, HayReal = filasReal > 0,
@@ -129,11 +131,16 @@ public sealed class DesviacionEngine
                 filasReal += r.FilasOrigen;
                 estado |= EstadoDeReal(r, clasifCC, clasifSub);
             }
-            var (desv, pct) = Calcular(Money.Zero(moneda), realSum);
-            bool mismaMonedaPlan = moneda == Moneda.CUP;   // el plan del libro es CUP
+            // REM-003 C: comparable SOLO si es la moneda del plan (CUP). No comparable ⇒
+            // desviación AUSENTE (null), nunca «cero − Real».
+            bool esComparable = moneda == Moneda.CUP;   // el plan del libro es CUP
+            (Money? desv, decimal? pct) = esComparable
+                ? Calcular(Money.Zero(moneda), realSum)
+                : ((Money?)null, (decimal?)null);
             salida.Add(new PlanRealRow
             {
                 Area = area, Partida = partida, Subgrupo = subgrupo, Periodo = new Periodo(año, mes),
+                Moneda = moneda, EsComparable = esComparable,
                 Plan = Money.Zero(moneda), Real = realSum.Redondeado(), Desviacion = desv, DesviacionPct = pct,
                 FilasReal = filasReal, EstadoClasificacion = estado,
                 HayPlan = false, HayReal = true,
@@ -145,14 +152,24 @@ public sealed class DesviacionEngine
                     Periodo = new Periodo(año, mes).ToString(),
                     ClasificadoresAplicados = clasificadores.Select(c => c.Id).ToArray(),
                     ReglaCalculo = "desviacion = plan - real",
-                    Nota = mismaMonedaPlan
+                    Nota = esComparable
                         ? "Real sin plan informado (área/partida/subgrupo no planificados o clasificación pendiente)"
-                        : $"Real en moneda {moneda}: NO comparable con el plan (CUP) — se muestra sin sumar (REM-002 B1)"
+                        : $"Real en moneda {moneda}: NO comparable con el plan (CUP) — visible sin sumar; desviación NO calculada (REM-003 C)"
                 }
             });
         }
 
-        salida.Sort((a, b) => Math.Abs(b.Desviacion.Valor).CompareTo(Math.Abs(a.Desviacion.Valor)));
+        // REM-003 C: las filas no comparables (desviación ausente) van al final;
+        // las comparables se ordenan por |desviación| (criterio original del cruce)
+        salida.Sort((a, b) =>
+        {
+            var da = a.Desviacion; var db = b.Desviacion;
+            if (da.HasValue && db.HasValue)
+                return Math.Abs(db.Value.Valor).CompareTo(Math.Abs(da.Value.Valor));
+            if (da.HasValue) return -1;   // comparable antes que no comparable
+            if (db.HasValue) return 1;
+            return 0;
+        });
         return salida;
     }
 
@@ -203,9 +220,19 @@ public sealed class PlanRealRow
     public required string Partida { get; init; }
     public required string Subgrupo { get; init; }
     public required Periodo Periodo { get; init; }
+    /// <summary>Moneda REAL de la fila (REM-003 C): el Plan del libro es CUP; el Real conserva su moneda de origen.</summary>
+    public required Moneda Moneda { get; init; }
+    /// <summary>
+    /// REM-003 C: true solo si la fila puede compararse con el Plan (moneda CUP).
+    /// Una fila no comparable NO tiene desviación (null): la ausencia de medida no se
+    /// representa como «cero − Real».
+    /// </summary>
+    public required bool EsComparable { get; init; }
     public required Money Plan { get; init; }
     public required Money Real { get; init; }
-    public required Money Desviacion { get; init; }
+    /// <summary>Desviación Plan − Real; NULL para filas no comparables (REM-003 C).</summary>
+    public required Money? Desviacion { get; init; }
+    /// <summary>% de desviación; NULL sin plan o no comparable.</summary>
     public required decimal? DesviacionPct { get; init; }
     public required long FilasReal { get; init; }
     /// <summary>[Flags]: TODAS las incidencias de clasificación de la fila (F), combinables.</summary>
@@ -216,6 +243,14 @@ public sealed class PlanRealRow
 
     /// <summary>Texto con TODAS las incidencias (ninguna sustituye a otra).</summary>
     public string EstadoTexto => EstadoClasificacion.Texto();
+
+    /// <summary>Estado de comparación visible (REM-003 C): «Comparable (CUP)» o «No comparable (moneda X)».</summary>
+    public string EstadoComparacion => EsComparable
+        ? "Comparable (CUP)"
+        : $"No comparable ({Moneda})";
+
+    /// <summary>Desviación visible (REM-003 C): importe con 2 dec o «—» si no comparable (ausencia de medida).</summary>
+    public string DesviacionTexto => Desviacion is { } d ? d.Valor.ToString("N2") : "—";
 }
 
 /// <summary>Caso de uso principal del módulo Plan vs Real: UNA implementación para dashboard, tabla, reporte y exportación.</summary>
@@ -240,20 +275,54 @@ public sealed class PlanVsRealUseCase
 
     // ─────────── consulta interna común (C3: MISMA población para resumen y tabla) ───────────
 
-    /// <summary>Cruce completo con los MISMOS filtros para resumen y tabla (C3).</summary>
+    /// <summary>
+    /// Cruce completo con los MISMOS filtros para resumen y tabla (C3).
+    /// REM-003 Fase D: recorre TODAS las páginas de la fuente y VERIFICA la cobertura
+    /// contra TotalItems — nunca acepta resultados parciales en silencio: si la fuente
+    /// no entrega la población completa, lanza error explícito (el resumen jamás se
+    /// presenta como definitivo si está incompleto).
+    /// </summary>
     private async Task<(List<PlanRealRow> rows, IReadOnlyList<RealMes> porMes, IReadOnlyList<RealSubelemento> porSub, IReadOnlyList<Classifier> clasifs)> ConsultarBaseAsync(
         int año, IReadOnlyCollection<int> meses, string? partida, string? area, CancellationToken ct)
     {
         var clasifs = await _clasificadores.GetClassifiersAsync(ct);
         var plan = await _plan.GetPlanAsync(año, ct);
-        var real = await _real.GetRealAgregadoAsync(new RealQueryFilters
+
+        // Fase D: recorrido de TODAS las páginas con el MISMO orden determinista
+        var filtros = new RealQueryFilters
         {
-            Año = año, Meses = meses, Partida = partida, Area = area, PorPagina = PagedResult<RealRow>.MaxPorPagina
-        }, ct);
-        var rows = DesviacionEngine.Cruzar(plan, real.Items, clasifs, año, meses);
+            Año = año, Meses = meses, Partida = partida, Area = area,
+            Orden = "periodo", PorPagina = PagedResult<RealRow>.MaxPorPagina, Pagina = 1
+        };
+        var primera = await _real.GetRealAgregadoAsync(filtros, ct);
+        var todos = new List<RealRow>((int)Math.Min(primera.TotalItems, int.MaxValue));
+        todos.AddRange(primera.Items);
+        long acumulado = primera.Items.Count;
+        int pagina = 2;
+        while (acumulado < primera.TotalItems)
+        {
+            ct.ThrowIfCancellationRequested();
+            var sig = await _real.GetRealAgregadoAsync(filtros with { Pagina = pagina }, ct);
+            if (sig.Items.Count == 0)
+                throw new InvalidOperationException(
+                    $"La fuente devolvió {acumulado:N0} de {primera.TotalItems:N0} filas y la página {pagina} llegó vacía. " +
+                    "No se puede presentar un resultado parcial como completo (REM-003 D).");
+            todos.AddRange(sig.Items);
+            acumulado += sig.Items.Count;
+            pagina++;
+            if (pagina > 100_000)
+                throw new InvalidOperationException("Recorrido de páginas excesivo (REM-003 D): posible inconsistencia de la fuente.");
+        }
+        // Fase D: verificación de cobertura exacta contra TotalItems
+        if (acumulado != primera.TotalItems)
+            throw new InvalidOperationException(
+                $"Cobertura incompleta: {acumulado:N0} filas recibidas de {primera.TotalItems:N0} declaradas (REM-003 D).");
+
+        var rows = DesviacionEngine.Cruzar(plan, todos, clasifs, año, meses);
         // C3: el filtro de área se aplica al cruce completo (resumen y tabla sobre la misma población)
         if (!string.IsNullOrEmpty(area))
             rows = rows.Where(r => string.Equals(r.Area, area, StringComparison.OrdinalIgnoreCase)).ToList();
+        // REM-003 C: por-mes y por-subelemento devuelven TODAS las monedas (el consumidor separa)
         var porMes = await _real.GetRealPorMesAsync(año, meses, partida, ct);
         var porSub = await _real.GetRealPorSubelementoAsync(año, meses, partida, ct);
         return (rows, porMes, porSub, clasifs);
@@ -288,7 +357,11 @@ public sealed class PlanVsRealUseCase
         return rows;
     }
 
-    /// <summary>Datos del caso dorado GD-1: Real por mes con filtros de los slicers.</summary>
+    /// <summary>
+    /// Datos del caso dorado GD-1: Real por mes con filtros de los slicers.
+    /// REM-003 C: devuelve TODAS las monedas presentes (una fila por (mes, moneda));
+    /// la UI separa por moneda para no mezclar series.
+    /// </summary>
     public Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? partida, CancellationToken ct) =>
         _real.GetRealPorMesAsync(año, meses, partida, ct);
 
@@ -316,22 +389,28 @@ public sealed class PlanRealResumen
     public required long FilasSinPlan { get; init; }
     public required long GruposSubgrupoPendiente { get; init; }
     public required long GruposAreaPendiente { get; init; }
-    /// <summary>B1: filas de Real en moneda distinta a la del plan (visibles en la tabla, no sumadas aquí).</summary>
+    /// <summary>REM-003 C: filas de Real en moneda distinta a la del plan (visibles en la tabla, no sumadas en los totales).</summary>
     public required long FilasMonedaNoComparable { get; init; }
+    /// <summary>REM-003 C: importe acumulado por moneda de las filas no comparables (visibles, nunca sumadas entre sí).</summary>
+    public required IReadOnlyDictionary<Moneda, decimal> ImportePorMonedaNoComparable { get; init; }
     public required IReadOnlyList<RealMes> RealPorMes { get; init; }
 
     public static PlanRealResumen From(IReadOnlyList<PlanRealRow> rows, int año, IReadOnlyCollection<int> meses, string? partida, string? area, IReadOnlyList<RealMes> porMes)
     {
-        // B1: los totales se calculan SOLO en la moneda del plan (CUP). Las filas en
-        // moneda no comparable se excluyen de la suma y se cuentan aparte (visibles).
+        // REM-003 C: los totales ejecutivos se calculan EXCLUSIVAMENTE con filas
+        // comparables (moneda CUP). Las filas en otra moneda quedan visibles pero
+        // fuera de la suma, contadas aparte y con su importe total desglosado.
         Money plan = Money.Zero(Moneda.CUP), real = Money.Zero(Moneda.CUP);
         long conPlan = 0, sinPlan = 0, subPend = 0, areaPend = 0, noComparable = 0;
+        var porMonedaNoComparable = new Dictionary<Moneda, decimal>();
         foreach (var r in rows)
         {
-            if (r.Plan.Moneda != Moneda.CUP || r.Real.Moneda != Moneda.CUP)
+            if (!r.EsComparable)
             {
                 noComparable++;
-                continue;   // B1: nunca sumar monedas distintas
+                porMonedaNoComparable.TryGetValue(r.Moneda, out var acum);
+                porMonedaNoComparable[r.Moneda] = acum + r.Real.Valor;
+                continue;   // C: nunca sumar monedas distintas
             }
             plan = Money.SinRedondear(plan.Valor + r.Plan.Valor, plan.Moneda);      // B3: acumular sin redondear
             real = Money.SinRedondear(real.Valor + r.Real.Valor, real.Moneda);
@@ -349,6 +428,7 @@ public sealed class PlanRealResumen
             FilasConPlan = conPlan, FilasSinPlan = sinPlan,
             GruposSubgrupoPendiente = subPend, GruposAreaPendiente = areaPend,
             FilasMonedaNoComparable = noComparable,
+            ImportePorMonedaNoComparable = porMonedaNoComparable,
             RealPorMes = porMes
         };
     }

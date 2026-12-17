@@ -132,7 +132,7 @@
                                 <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Desviación" Binding="{Binding Desviacion.Valor, StringFormat=N2}" Width="110">
+                        <DataGridTextColumn Header="Desviación" Binding="{Binding DesviacionTexto}" Width="110">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
                             </DataGridTextColumn.ElementStyle>

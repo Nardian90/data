@@ -45,26 +45,34 @@ public interface IDataSourceProvider
     bool IsAvailable { get; }
 }
 
-/// <summary>Filtros de la consulta de Real (misma granularidad validada de la misión 002-005).</summary>
-public sealed class RealQueryFilters
+/// <summary>
+/// Filtros de la consulta de Real (misma granularidad validada de las misiones 002-005).
+/// Record inmutable (REM-003 D): el recorrido de páginas clona con `with { Pagina = n }`
+/// manteniendo TODOS los filtros idénticos entre páginas (orden determinista).
+/// </summary>
+public sealed record RealQueryFilters
 {
-    public int? Año { get; set; }
+    public int? Año { get; init; }
     /// <summary>Meses 1..12; el 13 (cierre) NUNCA se mezcla: se consulta aparte (ExcluirCierre=true por defecto).</summary>
-    public IReadOnlyCollection<int> Meses { get; set; } = Array.Empty<int>();
-    public bool ExcluirCierre { get; set; } = true;
-    public string? Partida { get; set; }
+    public IReadOnlyCollection<int> Meses { get; init; } = Array.Empty<int>();
+    public bool ExcluirCierre { get; init; } = true;
+    public string? Partida { get; init; }
     /// <summary>Área: NO se filtra en SQL (el área se resuelve en memoria con el clasificador CC→Área);
     /// lo aplica el caso de uso tras el cruce. Mantener por contrato para futuras fuentes que sí lo soporten.</summary>
-    public string? Area { get; set; }
-    public string? CentroCosto { get; set; }
-    public string? CodSubelemento { get; set; }
-    public string? Subgrupo { get; set; }              // aplicado tras clasificar en memoria
-    /// <summary>Moneda del resultado (B1). CUP por defecto. Otras monedas: consultar por separado, nunca mezclar.</summary>
-    public Moneda Moneda { get; set; } = Moneda.CUP;
-    public int Pagina { get; set; } = 1;
-    public int PorPagina { get; set; } = 500;
-    public string Orden { get; set; } = "importe";      // whitelist en la implementación
-    public bool OrdenDesc { get; set; }
+    public string? Area { get; init; }
+    public string? CentroCosto { get; init; }
+    public string? CodSubelemento { get; init; }
+    public string? Subgrupo { get; init; }              // aplicado tras clasificar en memoria
+    /// <summary>
+    /// REM-003 C: SIN USO en SqlRealDataSource (la consulta ve TODAS las monedas; el motor separa).
+    /// Se conserva por contrato para fuentes que solo sirvan una moneda.
+    /// NUNCA debe usarse para ocultar monedas del resultado.
+    /// </summary>
+    public Moneda Moneda { get; init; } = Moneda.CUP;
+    public int Pagina { get; init; } = 1;
+    public int PorPagina { get; init; } = 500;
+    public string Orden { get; init; } = "importe";      // whitelist en la implementación
+    public bool OrdenDesc { get; init; }
 
     public IEnumerable<string> Describe() =>
         new[]
@@ -95,11 +103,11 @@ public sealed class RealRow
 
 /// <summary>
 /// Fuente de Real contable (puerto; implementación: SQL Server sobre dbo.AsaldoCtacentro).
-/// REM-002 B1 — política de moneda del núcleo: las implementaciones declaran la moneda
-/// REAL de cada grupo leído; el motor rechaza (excepción explícita, nunca conversión
-/// silenciosa) sumar o comparar importes de monedas distintas; las consultas de un solo
-/// total agrupan únicamente la moneda solicitada (CUP por defecto). Si la fuente contiene
-/// monedas no comparables con el Plan (CUP), se expone como estado visible.
+/// REM-003 C — política de moneda del núcleo: las implementaciones NO filtran por moneda
+/// en SQL (ninguna moneda debe volverse invisible); devuelven la moneda REAL de cada grupo
+/// (desconocida ⇒ error explícito) y el MOTOR separa por moneda: solo CUP se cruza con el
+/// Plan (CUP); CUC/MLC/otras quedan visibles como «no comparables», sin sumarse ni
+/// convertirse. El motor rechaza (excepción) sumar o comparar monedas distintas.
 /// </summary>
 public interface IRealDataSource : IDataSourceProvider
 {
@@ -116,19 +124,23 @@ public interface IRealDataSource : IDataSourceProvider
     Task<(DateTime? minFecha, DateTime? maxFecha)> GetRangoFechasAsync(CancellationToken ct);
 }
 
-/// <summary>Real agregado por mes.</summary>
+/// <summary>Real agregado por (mes, moneda) — REM-003 C: cada fila lleva su moneda real; nunca mezcladas.</summary>
 public sealed class RealMes
 {
     public required Periodo Periodo { get; init; }
+    /// <summary>Moneda REAL del grupo (REM-003 C), leída de la fuente.</summary>
+    public required Moneda Moneda { get; init; }
     public required Money Importe { get; init; }
     public required long FilasOrigen { get; init; }
 }
 
-/// <summary>Real agregado por subelemento (con stddev para GD-2, calculado en SQL con la misma definición del pivote).</summary>
+/// <summary>Real agregado por (subelemento, moneda) — REM-003 C: cada fila lleva su moneda real; nunca mezcladas.</summary>
 public sealed class RealSubelemento
 {
     public required string CodSubelemento { get; init; }
     public string? DescSubelemento { get; init; }
+    /// <summary>Moneda REAL del grupo (REM-003 C), leída de la fuente.</summary>
+    public required Moneda Moneda { get; init; }
     public required Money Importe { get; init; }
     /// <summary>Desviación estándar de los importes del grupo (misma definición STDDEV_SPL/STDDEV del pivote); null si el motor no la provee.</summary>
     public double? StdDev { get; init; }

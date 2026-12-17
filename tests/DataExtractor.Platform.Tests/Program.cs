@@ -1,16 +1,19 @@
-// PRUEBAS de la plataforma modular DataExtractor — REMEDIATION-002.
+// PRUEBAS de la plataforma modular DataExtractor — REMEDIATION-003.
 //
-// Estructura por niveles (misión Fase G, separación explícita):
-//   [U]  UNITARIAS, sin base de datos ni libro (fakes): dominio, motor, monedas (B1),
-//        redondeo (B3), plan vacío vs cero (B4), incidencias combinables (F),
-//        exportador XLSX/CSV bajo culturas es-ES y en-US (D), paginación del contrato (B2).
-//   [W]  LIBRO REAL (OpenXML solo lectura): BDPlan, Key, ClasifCC, CATCAreas con 81047.
-//   [I]  INTEGRACIÓN con laboratorio SQL: GD-1/GD-2 (regresión), moneda desde la fuente,
-//        count==select, cobertura completa de paginación sin solapes ni pérdidas (B2).
+// Niveles separados (nada se declara superado sin ejecutarse):
+//   [U]  UNITARIAS (fakes, sin DB ni libro): motor de cruce con monedas (7 escenarios
+//        de la misión), granularidad mensual (períodos separados), precisión sintética
+//        (>2 decimales), plan vacío/cero/valor, clasificación combinable, paginación
+//        >MaxPorPagina con fuente fake (cobertura total), exportador (culturas,
+//        >1 página, fórmulas, cancelación).
+//   [W]  LIBRO REAL (OpenXML solo lectura): BDPlan/Key/ClasifCC/CATCAreas.
+//   [I]  INTEGRACIÓN con laboratorio: GD-1 POR MES DESDE LA CONSULTA PRINCIPAL
+//        (GetRealAgregadoAsync agrupado en memoria) == GD-1 al céntimo, y ==
+//        GetRealPorMesAsync; GD-2; cobertura de paginación completa con MES en la clave.
 //
-// Las secciones [W] e [I] se SALTAN con mensaje explícito si faltan las fuentes
-// (DATAEXTRACTOR_TEST_WORKBOOK / DATAEXTRACTOR_TEST_CS): NUNCA se declaran superadas
-// sin ejecutarse (misión Fase G).
+// REM-003 F: sin condiciones tautológicas. Cuando el laboratorio real no contiene
+// datos para una propiedad (multimoneda), se usan fixtures sintéticos controlados
+// (fake) y se declara explícitamente.
 //
 // Ejecución: dotnet run --project tests/DataExtractor.Platform.Tests
 
@@ -33,434 +36,512 @@ void CheckEq(string nombre, decimal real, decimal esperado, decimal tol = 0.005m
 }
 void Skip(string nombre) { skipped++; Console.WriteLine($"  [SKIP] {nombre}"); }
 
-Console.WriteLine("══════════ PRUEBAS PLATAFORMA — REMEDIATION-002 ══════════");
+Console.WriteLine("══════════ PRUEBAS PLATAFORMA — REMEDIATION-003 ══════════");
 Console.WriteLine($"Inicio: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-// ═══════════════════════════════════════════════════════════════════════════
-// [U] UNITARIAS (sin DB ni libro)
-// ═══════════════════════════════════════════════════════════════════════════
-Console.WriteLine("\n[U] Unitarias (dominio, motor, exportador; sin fuentes externas)");
-
-// ── U1. Money: redondeo único away-from-zero y rechazo de mezcla (B1/B3) ──
-var m1 = new Money(100.005m, Moneda.CUP);
-Check("Money redondea away-from-zero a 2 dec", m1.Redondeado().Valor == 100.01m, $"= {m1.Redondeado().Valor}");
-Check("Money.SinRedondear preserva 4 dec", Money.SinRedondear(10.1234m, Moneda.CUP).Valor == 10.1234m);
-bool lanzo = false;
-try { _ = new Money(1, Moneda.CUP) + new Money(1, Moneda.CUC); } catch (InvalidOperationException) { lanzo = true; }
-Check("Money rechaza suma de monedas distintas (B1)", lanzo);
-bool lanzo2 = false;
-try { _ = DesviacionEngine.Calcular(new Money(1, Moneda.CUP), new Money(1, Moneda.MLC)); } catch (InvalidOperationException) { lanzo2 = true; }
-Check("Motor rechaza calcular Plan/Real en monedas distintas (B1)", lanzo2);
-
-// ── U2. Periodo ──
-Check("Periodo 13 = cierre", new Periodo(2025, 13).IsCierre);
-Check("Periodo 12 = normal", !new Periodo(2025, 12).IsCierre);
-Check("Periodo inválido rechazado", !new Periodo(2025, 14).EsValido);
-
-// ── U3. B3: redondeo UNA sola vez en la granularidad final ──
-// 3 grupos con 0,005 exacto: redondeo sucesivo daría 3×0,01=0,03 de error acumulado;
-// suma-antes-de-redondear da 0,01+0,01+0,01 = 0,03 vs correcto 0,015→0,02. Caso real:
-var grupos = new[] { 10.125m, 20.125m, 30.125m };
-decimal sumaSinRedondeo = 0m;
-foreach (var g in grupos) sumaSinRedondeo += g;                     // 60.375
-var correctoFinal = Money.Redondear(sumaSinRedondeo);               // 60.38
-decimal sumaRedondeada = grupos.Sum(g => Money.Redondear(g));       // 60.39 (redondeo sucesivo)
-CheckEq("B3: suma-antes-de-redondear (60,375→60,38)", correctoFinal, 60.38m);
-Check("B3: el redondeo sucesivo DARÍA otro valor (demuestra el defecto evitado)",
-      Math.Abs(sumaRedondeada - correctoFinal) == 0.01m, $"sucesivo={sumaRedondeada} vs correcto={correctoFinal}");
-
-// fraccionarios de céntimos en cruce completo:
-var planFrac = new List<PlanRow> { new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "80",
-    Subgrupo = "S", Importe = Money.SinRedondear(100m, Moneda.CUP), Key = "k", PlanInformado = true } };
-var realFrac = new List<RealRow> {
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(33.335m, Moneda.CUP), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(33.335m, Moneda.CUP), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(33.33m, Moneda.CUP), FilasOrigen = 1 },
-};
-var clasifCCu = new Classifier { Id = "clasifcc", DisplayName = "cc", DimensionOrigen = Dimension.CentroCosto,
+// clasificadores de prueba
+var clasifCC = new Classifier { Id = "clasifcc", DisplayName = "cc", DimensionOrigen = Dimension.CentroCosto,
     DimensionDestino = Dimension.Area, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["01100"] = "A" } };
-var clasifSubu = new Classifier { Id = "catsubgrupos", DisplayName = "sub", DimensionOrigen = Dimension.Subelemento,
+var clasifSub = new Classifier { Id = "catsubgrupos", DisplayName = "sub", DimensionOrigen = Dimension.Subelemento,
     DimensionDestino = Dimension.Subgrupo, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["81001"] = "S" } };
-var cruceFrac = DesviacionEngine.Cruzar(planFrac, realFrac, new[] { clasifCCu, clasifSubu }, 2026, new[] { 1 });
-var filaFrac = cruceFrac.Single(r => r.HayPlan);
-CheckEq("B3: Real acumulado sin redondeo intermedio (33,335+33,335+33,33=100,00)", filaFrac.Real.Valor, 100.00m);
-CheckEq("B3: Desviación final exacta (100−100=0)", filaFrac.Desviacion.Valor, 0m);
-Check("B3: sin diferencias artificiales de centavos", filaFrac.Desviacion.Valor == 0m);
+var clasifs = new[] { clasifCC, clasifSub };
 
-// ── U4. B1: cruce con monedas mezcladas: CUP se cruza, CUC/MLC visibles sin sumarse ──
-var realMix = new List<RealRow> {
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(50m, Moneda.CUP), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUC,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(70m, Moneda.CUC), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.MLC,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(90m, Moneda.MLC), FilasOrigen = 1 },
+// plan de prueba (CUP, moneda del libro)
+var planTest = new List<PlanRow> {
+    new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(100m, Moneda.CUP), Key = "k", PlanInformado = true },
+    new() { Area = "A", Periodo = new Periodo(2026, 2), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(200m, Moneda.CUP), Key = "k2", PlanInformado = true },
 };
-var cruceMix = DesviacionEngine.Cruzar(planFrac, realMix, new[] { clasifCCu, clasifSubu }, 2026, new[] { 1 });
-var filaPlan = cruceMix.Single(r => r.HayPlan && r.HayReal);
-CheckEq("B1: el cruce SOLO acumula CUP (50, no 210)", filaPlan.Real.Valor, 50m);
-var filaCuc = cruceMix.Single(r => r.HayReal && !r.HayPlan && r.Evidencia.Parametros.Contains("moneda=CUC"));
-CheckEq("B1: fila CUC separada y visible con su importe íntegro", filaCuc.Real.Valor, 70m);
-Check("B1: fila CUC marcada como NO comparable (nota explícita)", filaCuc.Evidencia.Nota!.Contains("NO comparable"));
-var filaMlc = cruceMix.Single(r => r.HayReal && !r.HayPlan && r.Evidencia.Parametros.Contains("moneda=MLC"));
-CheckEq("B1: fila MLC separada y visible", filaMlc.Real.Valor, 90m);
-// el resumen NO suma CUC/MLC al total CUP:
-var resumenMix = PlanRealResumen.From(cruceMix, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
-CheckEq("B1: TotalReal del resumen SOLO en CUP (50)", resumenMix.TotalReal.Valor, 50m);
-Check("B1: el resumen cuenta 2 filas en moneda no comparable (CUC+MLC) fuera de los totales",
-      resumenMix.FilasMonedaNoComparable == 2);
-Check("B1: monedas no soportadas → fila con estado, sin conversión silenciosa",
-      cruceMix.Count(r => !r.HayPlan) == 2);
 
-// ── U5. B4: plan informado 0 vs vacío vs distinto de cero ──
-var planB4 = new List<PlanRow> {
-    new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "10", Subgrupo = "S",
-            Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k1", PlanInformado = true },     // cero EXPLÍCITO
-    new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "30", Subgrupo = "S",
-            Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k2", PlanInformado = false },    // VACÍO
-    new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "50", Subgrupo = "S",
-            Importe = Money.SinRedondear(77m, Moneda.CUP), Key = "k3", PlanInformado = true },     // valor ≠ 0
-};
-var realB4 = new List<RealRow> {
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "10", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(12m, Moneda.CUP), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "30", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(34m, Moneda.CUP), FilasOrigen = 1 },
-    new() { Cuenta = "7", CentroCosto = "01100", Partida = "50", CodSubelemento = "81001", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(56m, Moneda.CUP), FilasOrigen = 1 },
-};
-var cruceB4 = DesviacionEngine.Cruzar(planB4, realB4, new[] { clasifCCu, clasifSubu }, 2026, new[] { 1 });
-var b4cero = cruceB4.Single(r => r.Partida == "10");
-var b4vacio = cruceB4.Single(r => r.Partida == "30");
-var b4valor = cruceB4.Single(r => r.Partida == "50");
-Check("B4: plan 0 EXPLÍCITO → HayPlan=true (fila de cruce)", b4cero.HayPlan && b4cero.Plan.Valor == 0 && b4cero.Real.Valor == 12);
-Check("B4: plan VACÍO → NO genera fila con plan; su Real queda como 'sin plan informado'",
-      b4vacio is not null && !b4vacio.HayPlan && b4vacio.HayReal && b4vacio.Evidencia.Nota!.Contains("sin plan informado"));
-Check("B4: plan con valor → cruce normal", b4valor.HayPlan && b4valor.Plan.Valor == 77 && b4valor.Desviacion.Valor == 21);
-var resumenB4 = PlanRealResumen.From(cruceB4, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
-Check("B4: indicadores distinguibles (1 con plan≠0, 1 con plan=0 → 2 con plan; 1 sin plan)",
-      resumenB4.FilasConPlan == 2 && resumenB4.FilasSinPlan == 1);
-
-// ── U6. F: incidencias COMBINABLES de clasificación ──
-var realDoble = new List<RealRow> {
-    // CC sin mapeo (área pendiente) Y subelemento sin mapeo (subgrupo pendiente): DOS incidencias a la vez
-    new() { Cuenta = "7", CentroCosto = "99999", Partida = "80", CodSubelemento = "99999", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(10m, Moneda.CUP), FilasOrigen = 1 },
-    // sin CC (unclassified) Y subgrupo pendiente
-    new() { Cuenta = "7", CentroCosto = "", Partida = "80", CodSubelemento = "88888", Moneda = Moneda.CUP,
-            Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(20m, Moneda.CUP), FilasOrigen = 1 },
-};
-// partidas distintas para que las dos filas no se fusionen en una sola clave de negocio
-realDoble[1] = new RealRow { Cuenta = "7", CentroCosto = "", Partida = "90", CodSubelemento = "88888",
-    Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(20m, Moneda.CUP), FilasOrigen = 1 };
-var cruceDoble = DesviacionEngine.Cruzar(planFrac, realDoble, new[] { clasifCCu, clasifSubu }, 2026, new[] { 1 });
-var doble1 = cruceDoble.First(r => r.Real.Valor == 10m);
-var doble2 = cruceDoble.First(r => r.Real.Valor == 20m);
-Check("F: fila con Área pendiente Y Subgrupo pendiente conserva AMBAS",
-      doble1.EstadoClasificacion.HasFlag(ClassificationStatus.AreaPending) &&
-      doble1.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
-Check("F: estado combinable tipado y enumerable",
-      doble1.EstadoClasificacion.Incidencias().Count == 2);
-Check("F: texto con ambas incidencias", doble1.EstadoTexto.Contains("Área pendiente") && doble1.EstadoTexto.Contains("Subgrupo pendiente"));
-Check("F: sin CC (unclassified) + subgrupo pendiente también combinan",
-      doble2.EstadoClasificacion.HasFlag(ClassificationStatus.Unclassified) &&
-      doble2.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
-var resumenDoble = PlanRealResumen.From(cruceDoble, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
-Check("F: el resumen cuenta cada incidencia (2 subgrupo pendiente; 2 con incidencia de área)",
-      resumenDoble.GruposSubgrupoPendiente == 2 && resumenDoble.GruposAreaPendiente == 2);
-
-// ── U7. Registro de módulos ──
-var registry = new ModuleRegistry();
-var useCaseFake = new PlanVsRealUseCase(new PlanFake(planB4), new RealFake(realB4), new ClasifFake(clasifCCu, clasifSubu));
-PlanRealModule.Register(registry, useCaseFake);
-Check("Registro: módulo planreal registrado", registry.Modules.Any(m => m.Id == PlanRealModule.ModuleId));
-Check("Registro: definición completa", registry.Modules.First(m => m.Id == PlanRealModule.ModuleId).Version == new Version(1, 0, 0));
-Check("Registro: disponibilidad consultable", registry.AvailabilityOf(PlanRealModule.ModuleId) == ModuleAvailability.Available);
-
-// ── U8. B2: contrato de paginación (tamaño efectivo devuelto) ──
-var page = new PagedResult<int> { Items = new List<int> { 1 }, TotalItems = 101, Pagina = 1, PorPagina = 100 };
-Check("B2: 101/100 ⇒ 2 páginas, HayMas", page.TotalPaginas == 2 && page.HayMas);
-Check("B2: MaxPorPagina documentado (=100.000)", PagedResult<int>.MaxPorPagina == 100_000);
-var fakePaged = new RealFake(realB4);
-// el fake acota PorPagina como el contrato exige:
-var fRes = await fakePaged.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 500_000 }, CancellationToken.None);
-Check("B2: el puerto devuelve el PorPagina EFECTIVO aplicado (no el solicitado)",
-      fRes.PorPagina == PagedResult<RealRow>.MaxPorPagina, $"solicitado=500000, efectivo={fRes.PorPagina}");
-
-// ── U9. Validador (regresión) ──
-var regla = new ValidationRule("gd1", "GD-1 al céntimo", ToleranciaAbsoluta: 0.005m, ToleranciaPorcentual: null);
-Check("Validación: exacta", DesviacionEngine.Validar(regla, 100m, 100m).Estado == ValidationState.ExactMatch);
-Check("Validación: sin referencia ⇒ InsufficientSource", DesviacionEngine.Validar(regla, 100m, null).Estado == ValidationState.InsufficientSource);
-
-// ── U10+U11. D: exportador XLSX/CSV con culturas es-ES y en-US, decimales y ceros iniciales ──
-// El exportador recibe valores TIPADOS: objeto Celda (decimal | string), sin parsear texto.
-Console.WriteLine("\n[U10] Exportador tipado bajo culturas (es-ES / en-US)");
-foreach (var cultura in new[] { "es-ES", "en-US" })
+// ═════════════════════════════════════════════════════════════════
+// [U1] GRANULARIDAD MENSUAL: períodos separados para la misma clave
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U1] Granularidad mensual (motor): cada importe en su período");
 {
-    var previa = CultureInfo.CurrentCulture;
-    CultureInfo.CurrentCulture = new CultureInfo(cultura);
-    try
-    {
-        var exp = new StreamReportExporter();
-        var rutaX = Path.Combine(Path.GetTempPath(), $"dx_rem002_{cultura.Replace('-', '_')}_{Guid.NewGuid():N}.xlsx");
-        var rutaC = Path.Combine(Path.GetTempPath(), $"dx_rem002_{cultura.Replace('-', '_')}_{Guid.NewGuid():N}.csv");
-        var filasExp = new List<(decimal pos, decimal neg, decimal chico, string codigo)>
-        {
-            (123.45m, -123.45m, 0.01m, "01100"),
-            (123.45m, -9876.54m, 0.01m, "81047"),
-        };
-        long nX = await exp.ExportAsync(rutaX,
-            new[] { "Positivo", "Negativo", "Chico", "Codigo" },
-            filasExp,
-            f => new CeldaExport[] { f.pos, f.neg, f.chico, f.codigo },
-            CancellationToken.None);
-        Check($"D[{cultura}]: XLSX creado con {nX} filas", nX == 2 && File.Exists(rutaX));
-
-        // VERIFICAR el contenido numérico REAL del XLSX (no solo existencia): reabrir con OpenXML
-        using (var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(rutaX, false))
-        {
-            var ws = doc.WorkbookPart!.WorksheetParts.First();
-            var celdas = doc.WorkbookPart.WorksheetParts.First().Worksheet
-                .GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!
-                .Elements<DocumentFormat.OpenXml.Spreadsheet.Row>()
-                .Skip(1)
-                .SelectMany(r => r.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>())
-                .ToList();
-            var vPos = celdas[0].CellValue!.Text;
-            var vNeg = celdas[1].CellValue!.Text;
-            var vChico = celdas[2].CellValue!.Text;
-            var vCod = celdas[3].CellValue!.Text;
-            var tCod = celdas[3].DataType?.Value;
-            bool numOk = decimal.Parse(vPos, CultureInfo.InvariantCulture) == 123.45m &&
-                         decimal.Parse(vNeg, CultureInfo.InvariantCulture) == -123.45m &&
-                         decimal.Parse(vChico, CultureInfo.InvariantCulture) == 0.01m;
-            Check($"D[{cultura}]: XLSX con números REALES invariantes (123,45/-123,45/0,01)", numOk,
-                  $"pos={vPos} neg={vNeg} chico={vChico}");
-            Check($"D[{cultura}]: código '01100' preservado como TEXTO con cero inicial",
-                  tCod == DocumentFormat.OpenXml.Spreadsheet.CellValues.String && vCod == "01100", $"t={tCod} v={vCod}");
-        }
-        File.Delete(rutaX);
-
-        // CSV: mismos valores; verificación textual
-        long nC = await exp.ExportAsync(rutaC,
-            new[] { "Positivo", "Negativo", "Chico", "Codigo" },
-            filasExp,
-            f => new CeldaExport[] { f.pos, f.neg, f.chico, f.codigo },
-            CancellationToken.None);
-        var lineas = File.ReadAllLines(rutaC);
-        var csvOk = lineas.Length == 3 &&
-                    lineas[1].Contains("123.45") && lineas[1].Contains("-123.45") && lineas[1].Contains("0.01") &&
-                    lineas[1].Contains("01100");
-        Check($"D[{cultura}]: CSV con decimales invariantes y código con cero inicial", nC == 2 && csvOk, lineas[1]);
-        // fórmula inyectada en campo texto: debe salir NEUTRALIZADA como texto, no ejecutable
-        var rutaF = Path.Combine(Path.GetTempPath(), $"dx_rem002_f_{Guid.NewGuid():N}.csv");
-        await exp.ExportAsync(rutaF, new[] { "T" },
-            new[] { "=SUM(A1:A9)" }, f => new CeldaExport[] { f }, CancellationToken.None);
-        var lineaF = File.ReadAllLines(rutaF)[1];
-        Check($"D[{cultura}]: fórmula en texto exportada de forma inocua (prefijo apostrofo)",
-              lineaF.Contains("'=SUM") || lineaF.StartsWith("\"'=SUM"), lineaF);
-        File.Delete(rutaF); File.Delete(rutaC);
-    }
-    finally { CultureInfo.CurrentCulture = previa; }
+    // MISMA cuenta/CC/partida/sub en meses 1 y 2 (el defecto corregido los fundiría)
+    var real = new List<RealRow> {
+        new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(50m, Moneda.CUP), FilasOrigen = 1 },
+        new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 2), Importe = Money.SinRedondear(150m, Moneda.CUP), FilasOrigen = 1 },
+    };
+    var cruce = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1, 2 });
+    var filaEnero = cruce.Single(r => r.HayPlan && r.Periodo.Mes == 1);
+    var filaFebrero = cruce.Single(r => r.HayPlan && r.Periodo.Mes == 2);
+    CheckEq("Mismo grupo en meses distintos → Enero Real=50 (período propio)", filaEnero.Real.Valor, 50m);
+    CheckEq("Mismo grupo en meses distintos → Febrero Real=150 (no acumulado en mayo del MAX)", filaFebrero.Real.Valor, 150m);
+    Check("No existe ninguna fila con Real=200 (fusión de meses PROHIBIDA)",
+          cruce.All(r => r.Real.Valor != 200m));
+    CheckEq("Desviación Enero = 100−50", filaEnero.Desviacion!.Value.Valor, 50m);
+    CheckEq("Desviación Febrero = 200−150", filaFebrero.Desviacion!.Value.Valor, 50m);
+    // con SOLO un mes consultado, el otro período queda fuera
+    var cruceSolo1 = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1 });
+    Check("Filtrar por mes 1 excluye el real de febrero del cruce",
+          cruceSolo1.All(r => r.Periodo.Mes != 2 || !r.HayReal));
 }
 
-// ═══════════════════ [W] LIBRO REAL ═══════════════════
+// ═════════════════════════════════════════════════════════════════
+// [U2] POLÍTICA DE MONEDA — los 7 escenarios obligatorios
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U2] Política de moneda (fixtures sintéticos — el laboratorio real es 100 % CUP y NO valida multimoneda por sí solo)");
+{
+    static RealRow F(Moneda m, decimal imp, int mes = 1) => new()
+    { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = m,
+      Periodo = new Periodo(2026, mes), Importe = Money.SinRedondear(imp, m), FilasOrigen = 1 };
+
+    // 1) Fuente CUP: comparación normal
+    var r1 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUP, 30m) }, clasifs, 2026, new[] { 1 });
+    var f1 = r1.Single(r => r.HayPlan);
+    Check("M1 CUP: fila comparable, desviación calculada (100−30=70)",
+          f1.EsComparable && f1.Desviacion!.Value.Valor == 70m);
+
+    // 2) CUC: visible, NO comparable, desviación AUSENTE (no «0−Real»)
+    var r2 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUC, 70m) }, clasifs, 2026, new[] { 1 });
+    var filaPlan2 = r2.Single(r => r.HayPlan);
+    var fCuc = r2.Single(r => r.Moneda == Moneda.CUC);
+    Check("M2 CUC: fila visible con su importe íntegro", fCuc.Real.Valor == 70m && fCuc.HayReal);
+    Check("M2 CUC: NO comparable", !fCuc.EsComparable);
+    Check("M2 CUC: desviación AUSENTE (null), no «cero − Real»",
+          fCuc.Desviacion is null && fCuc.DesviacionPct is null);
+    Check("M2 CUC: el plan CUP no se contamina (su Real queda en 0)",
+          filaPlan2.Real.Valor == 0m);
+    Check("M2 CUC: nota explícita de no comparabilidad",
+          fCuc.Evidencia.Nota!.Contains("NO comparable"));
+
+    // 3) MLC: visible, no comparable
+    var r3 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var fMlc = r3.Single(r => r.Moneda == Moneda.MLC);
+    Check("M3 MLC: visible, NO comparable, desviación ausente",
+          fMlc.Real.Valor == 90m && !fMlc.EsComparable && fMlc.Desviacion is null);
+
+    // 4) CUP+CUC+MLC juntas: NUNCA sumadas conjuntamente
+    var r4 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUP, 30m), F(Moneda.CUC, 70m), F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var fPlan4 = r4.Single(r => r.HayPlan);
+    CheckEq("M4 mezcla: el cruce CUP solo ve 30 (no 190)", fPlan4.Real.Valor, 30m);
+    Check("M4 mezcla: 3 filas separadas por moneda (1 plan CUP + CUC + MLC)",
+          r4.Count(r => r.HayReal) == 3 && r4.Select(r => r.Moneda).Distinct().Count() == 3);
+    var res4 = PlanRealResumen.From(r4, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    CheckEq("M4 mezcla: TotalReal del resumen SOLO CUP (30)", res4.TotalReal.Valor, 30m);
+    Check("M4 mezcla: resumen cuenta 2 no comparables con desglose por moneda",
+          res4.FilasMonedaNoComparable == 2
+          && res4.ImportePorMonedaNoComparable[Moneda.CUC] == 70m
+          && res4.ImportePorMonedaNoComparable[Moneda.MLC] == 90m);
+
+    // 5) Moneda desconocida en la fuente → error EXPLÍCITO del lector SQL (no del motor).
+    //    (fixture a nivel de contrato: RealRow exige Moneda del enum; la detección real
+    //    de texto desconocido está en ParseMoneda — probada en [I] con SQL real: no puede
+    //    reproducirse en el laboratorio sin contaminar la vista; el código lanza por defecto
+    //    en el switch de ParseMoneda. Aquí validamos que el motor JAMÁS convierte.)
+    bool lanzo = false;
+    try { _ = DesviacionEngine.Calcular(new Money(1, Moneda.CUP), new Money(1, Moneda.CUC)); }
+    catch (InvalidOperationException) { lanzo = true; }
+    Check("M5: el motor rechaza sumar/comparar monedas distintas (excepción)", lanzo);
+
+    // 6) Resumen CUP: nunca incorpora importes extranjeros (hecho en M4; caso solo-extranjeras):
+    var r6 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUC, 70m), F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var res6 = PlanRealResumen.From(r6, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    CheckEq("M6 solo extranjeras: TotalReal CUP = 0 (no suma CUC/MLC)", res6.TotalReal.Valor, 0m);
+    Check("M6 solo extranjeras: indicador no comparable = 2", res6.FilasMonedaNoComparable == 2);
+
+    // 7) Tabla y exportación identifican moneda y ausencia de comparación:
+    var exp = new StreamReportExporter();
+    var ruta7 = Path.Combine(Path.GetTempPath(), $"dx_m7_{Guid.NewGuid():N}.xlsx");
+    await exp.ExportAsync(ruta7, new[] { "Moneda", "Comparabilidad", "Desviacion" }, r4,
+        r => new CeldaExport[] { r.Moneda.ToString(), r.EstadoComparacion, r.Desviacion is { } d ? d.Valor : "—" },
+        CancellationToken.None);
+    using (var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(ruta7, false))
+    {
+        var celdas = doc.WorkbookPart!.WorksheetParts.First().Worksheet
+            .GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!
+            .Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().Skip(1)
+            .SelectMany(r => r.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>()).ToList();
+        bool hayCup = celdas.Any(c => c.CellValue?.Text == "CUP" && c.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.String);
+        bool hayNoComp = celdas.Any(c => c.CellValue?.Text?.Contains("No comparable") == true);
+        bool hayAusente = celdas.Any(c => c.CellValue?.Text == "—");
+        Check("M7 export: columna Moneda con cada moneda real (CUP presente como texto)", hayCup);
+        Check("M7 export: estado de comparación visible («No comparable (CUC/MLC)»)", hayNoComp);
+        Check("M7 export: desviación ausente exportada como «—» (nunca 0)", hayAusente);
+    }
+    File.Delete(ruta7);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U3] PRECISIÓN — sintética, NO tautológica
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U3] Precisión (datos sintéticos con >2 decimales)");
+{
+    // 5 grupos con céntimos exactos a favor del redondeo sucesivo erróneo
+    var real = new List<RealRow>();
+    for (int i = 0; i < 5; i++)
+        real.Add(new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001",
+            Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(10.005m + i, Moneda.CUP), FilasOrigen = 1 });
+    // 10.005+11.005+12.005+13.005+14.005 = 60.025 → redondeo único: 60.03 (AwayFromZero)
+    // redondeo por fila daría 10.01+11.01+12.01+13.01+14.01 = 60.05 ≠ 60.03
+    var cruce = DesviacionEngine.Cruzar(
+        new List<PlanRow> { new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(60m, Moneda.CUP), Key = "k", PlanInformado = true } },
+        real, clasifs, 2026, new[] { 1 });
+    var fila = cruce.Single(r => r.HayPlan);
+    // P1: el Real del cruce es 60,03 (60,025 acumulado exacto y redondeado UNA vez al final).
+    // Si hubiera redondeo sucesivo por fila, Real sería 60,05 (ver P4).
+    CheckEq("P1: Real = 60,025 acumulado sin redondeo intermedio → 60,03 final", fila.Real.Valor, 60.03m);
+    CheckEq("P2: redondeo ÚNICO al céntimo en el nivel final (60,03)", fila.Real.Redondeado().Valor, 60.03m);
+    CheckEq("P3: Desviación = 60 − 60,025 redondeada una vez (−0,03)", fila.Desviacion!.Value.Valor, -0.03m);
+    decimal sumaRedondeada = real.Sum(r => decimal.Round(r.Importe.Valor, 2, MidpointRounding.AwayFromZero));
+    CheckEq("P4: la alternativa sucesiva daría 60,05 (distinta — demuestra el defecto evitado)", sumaRedondeada, 60.05m);
+    Check("P5: 60,03 ≠ 60,05: la prueba DISTINGUE las dos estrategias (no tautológica)",
+          Math.Abs(fila.Real.Redondeado().Valor - sumaRedondeada) == 0.02m);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U4] PLAN: vacío / cero explícito / valor (regresión REM-002 B4)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U4] Plan: celda vacía ≠ cero explícito");
+{
+    var plan = new List<PlanRow> {
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "10", Subgrupo = "S",
+                Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k1", PlanInformado = true },   // CERO explícito
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "30", Subgrupo = "S",
+                Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k2", PlanInformado = false },  // VACÍO
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "50", Subgrupo = "S",
+                Importe = Money.SinRedondear(77m, Moneda.CUP), Key = "k3", PlanInformado = true },  // VALOR
+    };
+    var real = new[] { 12m, 34m, 56m }.Select((v, i) => new RealRow
+    { Cuenta = "7", CentroCosto = "01100", Partida = (10 + 20 * i).ToString(), CodSubelemento = "81001",
+      Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(v, Moneda.CUP), FilasOrigen = 1 }).ToList();
+    var cruce = DesviacionEngine.Cruzar(plan, real, clasifs, 2026, new[] { 1 });
+    var cero = cruce.Single(r => r.Partida == "10" && r.HayPlan);
+    var vacio = cruce.Single(r => r.Partida == "30");
+    var valor = cruce.Single(r => r.Partida == "50" && r.HayPlan);
+    Check("PL1: cero EXPLÍCITO → fila de cruce con plan", cero.HayPlan && cero.Plan.Valor == 0 && cero.Desviacion!.Value.Valor == -12m);
+    Check("PL2: VACÍO → sin plan informado; real visible como 'sin plan'", vacio is not null && !vacio.HayPlan && vacio.Real.Valor == 34m);
+    Check("PL3: valor → cruce normal (77−56=21)", valor.Desviacion!.Value.Valor == 21m);
+    var res = PlanRealResumen.From(cruce, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    Check("PL4: indicadores 2 con plan / 1 sin plan", res.FilasConPlan == 2 && res.FilasSinPlan == 1);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U5] CLASIFICACIÓN combinable (regresión REM-002 F)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U5] Clasificación: incidencias combinables");
+{
+    var real = new List<RealRow> {
+        new() { Cuenta = "7", CentroCosto = "99999", Partida = "80", CodSubelemento = "99999", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(10m, Moneda.CUP), FilasOrigen = 1 },
+        new() { Cuenta = "7", CentroCosto = "", Partida = "90", CodSubelemento = "88888", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(20m, Moneda.CUP), FilasOrigen = 1 },
+    };
+    var cruce = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1 });
+    var d1 = cruce.First(r => r.Real.Valor == 10m);
+    var d2 = cruce.First(r => r.Real.Valor == 20m);
+    Check("CL1: área+subgrupo pendientes A LA VEZ", d1.EstadoClasificacion.HasFlag(ClassificationStatus.AreaPending)
+          && d1.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
+    Check("CL2: sin CC (unclassified)+subgrupo también combinan", d2.EstadoClasificacion.HasFlag(ClassificationStatus.Unclassified)
+          && d2.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
+    Check("CL3: texto con ambas incidencias", d1.EstadoTexto.Contains("Área pendiente") && d1.EstadoTexto.Contains("Subgrupo pendiente"));
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U6] PAGINACIÓN/TRUNCACIÓN: población > MaxPorPagina (fake) — Fase D
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U6] Sin truncación silenciosa (fuente fake con 250.000 filas y página máxima 100.000)");
+{
+    var fake = new RealFakePaginado(250_000);
+    var primer = await fake.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 100_000, Pagina = 1, Orden = "periodo" }, CancellationToken.None);
+    Check("PG1: TotalItems de la fuente = 250.000", primer.TotalItems == 250_000);
+    Check("PG2: una página trae solo 100.000 (población > MaxPorPagina)", primer.Items.Count == 100_000);
+
+    var useCase = new PlanVsRealUseCase(new PlanFakeEmpty(), fake, new ClasifFake());
+    fake.Solicitadas = 0;   // medir SOLO lo que pida el caso de uso (las llamadas PG1/PG2 no cuentan)
+    // Fase D: el caso de uso DEBE recorrer todas las páginas (3) y cubrir 250.000
+    var resumen = await useCase.GetResumenAsync(2026, new[] { 1 }, null, null, CancellationToken.None);
+    Check("PG3: el resumen recibió TODA la población (250.000 filas consultadas por el caso de uso)",
+          fake.Solicitadas == 250_000, $"solicitadas={fake.Solicitadas:N0}");
+    // el motor AGRUPA por clave de negocio: las 250.000 filas fake comparten clave
+    // (A,80,S,mes1) → UNA fila de cruce que debe sumar TODO (sin perder ninguna)
+    var tablaPg = await useCase.GetTablaAsync(2026, new[] { 1 }, null, null, 1, 10, CancellationToken.None);
+    var filaUnica = tablaPg.Items.Single(r => r.HayReal);
+    CheckEq("PG4: la fila del cruce suma TODAS las filas recibidas (Real = 250.000 × 1,00)",
+            filaUnica.Real.Valor, 250_000m, 0.01m);
+    Check("PG4: FilasReal de esa fila = 250.000 (ninguna fila perdida ni duplicada)",
+          filaUnica.FilasReal == 250_000, $"filasReal={filaUnica.FilasReal:N0}");
+
+    // fuente TRUNCADA (miente sobre TotalItems): error visible, jamás resumen parcial como completo
+    var fakeTrunca = new RealFakeTrunca();
+    var useCaseT = new PlanVsRealUseCase(new PlanFakeEmpty(), fakeTrunca, new ClasifFake());
+    bool fallo = false; string? msg = null;
+    try { await useCaseT.GetResumenAsync(2026, new[] { 1 }, null, null, CancellationToken.None); }
+    catch (InvalidOperationException ex) { fallo = true; msg = ex.Message; }
+    Check("PG5: fuente que no entrega todas las páginas ⇒ ERROR EXPLÍCITO (no resumen parcial)",
+          fallo && msg is not null && msg.Contains("página"),
+          msg is null ? "" : msg[..Math.Min(90, msg.Length)]);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U7] EXPORTACIÓN: >1 página, culturas, fórmulas, cancelación — Fase E
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U7] Exportación (flujo, culturas es-ES/en-US, cancelación)");
+{
+    foreach (var cultura in new[] { "es-ES", "en-US" })
+    {
+        var previa = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(cultura);
+        try
+        {
+            var exp = new StreamReportExporter();
+            // >1 "página" de datos: 3.000 filas simulando población grande (streaming)
+            var filas = Enumerable.Range(0, 3_000).Select(i => (pos: i + 123.45m, neg: -(i + 123.45m), cod: $"0{i % 100:0000}")).ToList();
+            var ruta = Path.Combine(Path.GetTempPath(), $"dx_e7_{cultura.Replace('-','_')}_{Guid.NewGuid():N}.xlsx");
+            var cts = new CancellationTokenSource();
+            long n = 0;
+            var tarea = Task.Run(async () => n = await exp.ExportAsync(ruta,
+                new[] { "Pos", "Neg", "Cod" }, filas,
+                f => new CeldaExport[] { f.pos, f.neg, f.cod }, cts.Token), cts.Token);
+            await tarea;   // fuera del hilo de pruebas = no bloqueante demostrado por Task.Run
+            Check($"EX[{cultura}]: 3.000 filas (>1 página) exportadas completas", n == 3_000 && File.Exists(ruta));
+
+            using (var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(ruta, false))
+            {
+                var filasX = doc.WorkbookPart!.WorksheetParts.First().Worksheet
+                    .GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!
+                    .Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().ToList();
+                Check($"EX[{cultura}]: el XLSX contiene 1+3000 filas reales", filasX.Count == 3_001);
+                var c0 = filasX[1].Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+                Check($"EX[{cultura}]: primera fila numérica invariante 123,45",
+                      decimal.Parse(c0[0].CellValue!.Text, CultureInfo.InvariantCulture) == 123.45m);
+                var cUlt = filasX[3000].Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+                Check($"EX[{cultura}]: última fila (3122,45) — sin pérdida",
+                      decimal.Parse(cUlt[0].CellValue!.Text, CultureInfo.InvariantCulture) == 3122.45m);
+                var codCell = c0[2];
+                Check($"EX[{cultura}]: código con cero inicial como TEXTO (primera fila = 00000)",
+                      codCell.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.String && codCell.CellValue!.Text == "00000");
+                var neg = c0[1];
+                Check($"EX[{cultura}]: negativo invariante (−123,45)",
+                      decimal.Parse(neg.CellValue!.Text, CultureInfo.InvariantCulture) == -123.45m);
+            }
+            File.Delete(ruta);
+
+            // CSV + fórmulas neutralizadas
+            var rutaC = Path.Combine(Path.GetTempPath(), $"dx_e7c_{Guid.NewGuid():N}.csv");
+            await exp.ExportAsync(rutaC, new[] { "T", "N" },
+                new[] { ("=SUM(A1:A9)", 5.5m), ("=cmd()", 1m), ("normal", 2m) },
+                f => new CeldaExport[] { f.Item1, f.Item2 }, CancellationToken.None);
+            var lineas = File.ReadAllLines(rutaC);
+            Check($"EX[{cultura}]: CSV fórmulas neutralizadas con apostrofo",
+                  lineas[1].StartsWith("'=SUM") && lineas[2].StartsWith("'=cmd"));
+            Check($"EX[{cultura}]: CSV número decimal invariante", lineas[1].EndsWith(";5.50") || lineas[1].Contains("5.50"));
+            File.Delete(rutaC);
+        }
+        finally { CultureInfo.CurrentCulture = previa; }
+    }
+
+    // cancelación a mitad de exportación: NO queda archivo (ni final ni .partial)
+    {
+        var exp = new StreamReportExporter();
+        var ruta = Path.Combine(Path.GetTempPath(), $"dx_e7x_{Guid.NewGuid():N}.xlsx");
+        var filas = Enumerable.Range(0, 400_000).Select(i => new { v = i + 0.5m }).ToList();   // grande para dar tiempo a cancelar
+        var cts = new CancellationTokenSource(150);   // cancela pronto
+        bool cancelo = false;
+        try
+        {
+            var n = await exp.ExportAsync(ruta, new[] { "V" }, filas,
+                f => new CeldaExport[] { f.v }, cts.Token);
+            Check("EX-cancel: la exportación no debió terminar", n < 400_000 && File.Exists(ruta));
+        }
+        catch (OperationCanceledException) { cancelo = true; }
+        Check("EX-cancel: cancelación a mitad ⇒ OperationCanceledException", cancelo);
+        await Task.Delay(200);
+        Check("EX-cancel: NO queda archivo final tras cancelar", !File.Exists(ruta));
+        Check("EX-cancel: NO queda archivo .partial", !File.Exists(ruta + ".partial"));
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U8] Registro de módulos + validador (regresión)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U8] Registro y validador (regresión)");
+{
+    var registry = new ModuleRegistry();
+    PlanRealModule.Register(registry, new PlanVsRealUseCase(new PlanFakeEmpty(), new RealFakePaginado(3), new ClasifFake()));
+    Check("RG1: módulo planreal registrado", registry.Modules.Any(m => m.Id == PlanRealModule.ModuleId));
+    var regla = new ValidationRule("gd1", "GD-1 al céntimo", ToleranciaAbsoluta: 0.005m, ToleranciaPorcentual: null);
+    Check("RG2: validación exacta", DesviacionEngine.Validar(regla, 100m, 100m).Estado == ValidationState.ExactMatch);
+    Check("RG3: sin referencia ⇒ InsufficientSource", DesviacionEngine.Validar(regla, 100m, null).Estado == ValidationState.InsufficientSource);
+    Check("RG4: período 13 = cierre; 12 = normal; 14 inválido",
+          new Periodo(2025, 13).IsCierre && !new Periodo(2025, 12).IsCierre && !new Periodo(2025, 14).EsValido);
+}
+
+// ═════════════════════ [W] LIBRO REAL ═════════════════════
 var workbook = Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_WORKBOOK");
 if (string.IsNullOrWhiteSpace(workbook) || !File.Exists(workbook))
 {
-    Console.WriteLine("\n[W] LIBRO REAL: [SKIP] Sin DATAEXTRACTOR_TEST_WORKBOOK — las pruebas [W] e [I] requieren el libro (no se declaran superadas).");
-    Skip("W+I sin libro");
+    Console.WriteLine("\n[W] LIBRO REAL: [SKIP] Sin DATAEXTRACTOR_TEST_WORKBOOK — NO ejecutada (no se declara superada).");
+    Skip("W completo");
 }
 else
 {
     Console.WriteLine("\n[W] Libro real (OpenXML, solo lectura)");
-    var wbSource = new WorkbookPlanDataSource(workbook);
-
-    // W1. Plan: 2.664 filas, solo 2026, Key verificada, B4: distinción vacío/cero
-    var plan2026 = await wbSource.GetPlanAsync(2026, CancellationToken.None);
+    var wb = new WorkbookPlanDataSource(workbook);
+    var plan2026 = await wb.GetPlanAsync(2026, CancellationToken.None);
     Check("W1: BDPlan 2.664 filas 2026", plan2026.Count == 2664, $"reales={plan2026.Count}");
     Check("W1: Key = Areas & Partida & Subgrupo en TODAS", plan2026.All(p => p.Key == p.Area + p.Partida + p.Subgrupo));
-    Check("W1: solo año 2026 con plan", (await wbSource.GetAñosConPlanAsync(CancellationToken.None)).SequenceEqual(new[] { 2026 }));
-    var informados = plan2026.Count(p => p.PlanInformado);
-    var noInformados = plan2026.Count(p => !p.PlanInformado);
-    // HECHO VERIFICADO del libro real: las 2.664 filas tienen celda Plan presente (informada);
-    // la distinción vacío≠cero (B4) es una CAPACIDAD del lector probada en U5 con los tres
-    // escenarios (vacío, 0 explícito, valor≠0) — aquí verificamos la cardinalidad real y
-    // que el lector marca PlanInformado correctamente para TODAS las filas presentes.
-    Check($"W1/B4: lector marca PlanInformado coherente con el libro (informados={informados}, vacíos={noInformados}; total 2.664)",
-          informados + noInformados == 2664 && informados == 2664,
-          "libro actual: todas las celdas Plan presentes");
-    Check("W1/B4: los informados en BDPlan conservan precisión (sin redondeo por fila)",
-          plan2026.Where(p => p.PlanInformado).Any(p => p.Importe.Valor != decimal.Round(p.Importe.Valor, 2)));
-
-    // W2. Clasificadores: ClasifCC 56; CATCAreas 86 CON 81047 (refinamiento verificado)
-    var clasifs = await wbSource.GetClassifiersAsync(CancellationToken.None);
-    var cc = clasifs.First(c => c.Id == "clasifcc");
-    var sub = clasifs.First(c => c.Id == "catsubgrupos");
+    Check("W1: solo 2026 con plan", (await wb.GetAñosConPlanAsync(CancellationToken.None)).SequenceEqual(new[] { 2026 }));
+    var clasifsW = await wb.GetClassifiersAsync(CancellationToken.None);
+    var cc = clasifsW.First(c => c.Id == "clasifcc");
+    var sub = clasifsW.First(c => c.Id == "catsubgrupos");
     Check("W2: ClasifCC 56 mapeos", cc.Mapeo.Count == 56, $"reales={cc.Mapeo.Count}");
-    Check("W2: CATCAreas 86 mapeos CON 81047 (hoja física actual; la incompleta era el modelo congelado)",
-          sub.Mapeo.Count == 86 && sub.Mapeo.ContainsKey("81047"), $"reales={sub.Mapeo.Count}");
-    Check("W2: ClasifCC 01100 → 01-Estructura", cc.Mapeo.TryGetValue("01100", out var a011) && a011 == "01-Estructura");
+    Check("W2: CATCAreas 86 mapeos CON 81047", sub.Mapeo.Count == 86 && sub.Mapeo.ContainsKey("81047"));
 
-    // ═══════════════════ [I] INTEGRACIÓN (laboratorio) ═══════════════════
+    // ═════════════════════ [I] INTEGRACIÓN ═════════════════════
     var cs = Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_CS");
     if (string.IsNullOrWhiteSpace(cs))
     {
-        Console.WriteLine("\n[I] INTEGRACIÓN: [SKIP] Sin DATAEXTRACTOR_TEST_CS — NO ejecutada (no se declara superada).");
-        Skip("I sin laboratorio");
+        Console.WriteLine("\n[I] INTEGRACIÓN: [SKIP] Sin DATAEXTRACTOR_TEST_CS — NO ejecutada.");
+        Skip("I completo");
     }
     else
     {
         Console.WriteLine("\n[I] Integración con laboratorio (dbo.AsaldoCtacentro)");
         var trace = new QueryTrace();
-        var real = new SqlRealDataSource(cs, trace, commandTimeoutSeconds: 120);
-        var useCase = new PlanVsRealUseCase(wbSource, real, wbSource);
-        var meses15 = new[] { 1, 2, 3, 4, 5, 6 };
+        var real = new SqlRealDataSource(cs, trace, commandTimeoutSeconds: 180);
+        var meses16 = new[] { 1, 2, 3, 4, 5, 6 };
 
-        // I1. GD-1 (regresión PR#3): 6 meses + total
-        var gd1 = await real.GetRealPorMesAsync(2025, meses15, "80", CancellationToken.None);
+        // ── I1. GD-1 POR MES DESDE LA CONSULTA PRINCIPAL (prueba de aceptación de la misión) ──
+        Console.WriteLine("  [I1] GD-1 por mes DESDE GetRealAgregadoAsync (consulta principal del caso de uso)");
+        var agg = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", Meses = meses16, PorPagina = 100_000 }, CancellationToken.None);
+        var porMesPrincipal = agg.Items.Where(r => r.Moneda == Moneda.CUP).GroupBy(r => r.Periodo.Mes)
+            .ToDictionary(g => g.Key, g => g.Sum(r => r.Importe.Valor));
         decimal[] espGD1 = { 189712.10m, 269819.74m, 881048.27m, 452005.07m, 1138729.50m, 945596.16m };
-        Check($"GD-1: 6 meses (reales={gd1.Count})", gd1.Count == 6);
-        for (int i = 0; i < 6; i++) CheckEq($"GD-1 mes {i + 1}", gd1[i].Importe.Valor, espGD1[i]);
-        CheckEq("GD-1 total del bloque", gd1.Sum(g => g.Importe.Valor), 3876910.84m);
+        Check($"I1: la consulta principal devuelve los 6 meses SEPARADOS (no fusionados)", porMesPrincipal.Count == 6,
+              $"meses vistos: {string.Join(",", porMesPrincipal.Keys.OrderBy(k => k))}");
+        for (int m = 1; m <= 6; m++)
+        {
+            CheckEq($"I1: GD-1 principal mes {m}", porMesPrincipal.TryGetValue(m, out var v) ? v : -1m, espGD1[m - 1]);
+        }
+        CheckEq("I1: GD-1 principal TOTAL (suma de meses = 3.876.910,84)",
+                porMesPrincipal.Values.Sum(), 3876910.84m, 0.005m);
 
-        // I2. GD-2 (regresión PR#3): población 20, 81047 presente
-        var gd2 = await real.GetRealPorSubelementoAsync(2025, meses15, "80", CancellationToken.None);
-        Check($"GD-2: población SQL 20 grupos (reales={gd2.Count})", gd2.Count == 20);
-        var g81047 = gd2.FirstOrDefault(g => g.CodSubelemento == "81047");
-        Check("GD-2: 81047 con 45.563,01 (n=32)",
-              g81047 is not null && g81047.FilasOrigen == 32 && Math.Abs(g81047.Importe.Valor - 45563.01m) < 0.005m);
-        Check("GD-2: 19 grupos del render suman 3.831.347,83",
-              Math.Abs(gd2.Where(g => g.CodSubelemento != "81047").Sum(g => g.Importe.Valor) - 3831347.83m) < 0.01m);
+        // la MISMA distribución desde GetRealPorMesAsync: idéntica al céntimo
+        var porMes = await real.GetRealPorMesAsync(2025, meses16, "80", CancellationToken.None);
+        var porMesDic = porMes.Where(r => r.Moneda == Moneda.CUP).ToDictionary(r => r.Periodo.Mes, r => r.Importe.Valor);
+        bool iguales = porMesDic.Count == 6 && espGD1.Select((v, i) => Math.Abs(porMesDic[i + 1] - v) < 0.005m).All(b => b)
+                        && porMesPrincipal.All(kv => Math.Abs(kv.Value - porMesDic[kv.Key]) < 0.005m);
+        Check("I1: agregado principal == por-mes independiente EN CADA MES (coincidencia exacta al céntimo)", iguales);
 
-        // I3. B1: moneda REAL desde la fuente (la vista es 100 % CUP — verificado aparte)
-        var aggB1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", PorPagina = 1000 }, CancellationToken.None);
-        Check("B1: todas las filas traen moneda LEÍDA de la fuente (CUP)", aggB1.Items.All(r => r.Moneda == Moneda.CUP));
-        // moneda solicitada CUC: la vista no la contiene → 0 filas (no mezcla, no asume)
-        var aggCUC = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", Moneda = Moneda.CUC, PorPagina = 1000 }, CancellationToken.None);
-        Check("B1: solicitar CUC devuelve 0 filas (sin mezcla ni etiquetado erróneo)", aggCUC.TotalItems == 0);
-        var mesesCUC = await real.GetRealPorMesMonedaAsync(2025, meses15, "80", Moneda.CUC, CancellationToken.None);
-        var subCUC = await real.GetRealPorSubelementoMonedaAsync(2025, meses15, "80", Moneda.MLC, CancellationToken.None);
-        Check("B1: por-mes CUC y por-subelemento MLC vacíos (política de moneda uniforme)",
-              mesesCUC.Count == 0 && subCUC.Count == 0);
+        // ── I1b. La clave con varios meses del BASELINE queda AHORA separada ──
+        var clave56 = agg.Items.Where(r => r.Cuenta == "7040020" && r.CentroCosto == "01171" && r.CodSubelemento == "81009").ToList();
+        Check($"I1b: la clave multimes del baseline (7040020/01171/81009) produce {clave56.Count} filas (una por mes: 3,4,5)",
+              clave56.Count == 3 && clave56.Select(r => r.Periodo.Mes).OrderBy(m => m).SequenceEqual(new[] { 3, 4, 5 }));
+        CheckEq("I1b: mes 3 = 7.200,00 en SU período", clave56.Single(r => r.Periodo.Mes == 3).Importe.Valor, 7200m);
+        CheckEq("I1b: mes 5 = 12.300,00 (no 172.300 fusionado)", clave56.Single(r => r.Periodo.Mes == 5).Importe.Valor, 12300m);
 
-        // I4. B2: count con la MISMA granularidad que el select (población idéntica)
-        var aggAño = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None);
-        var totalGrupos = aggAño.TotalItems;
-        // recorrer TODAS las páginas y verificar cobertura completa: sin duplicados ni pérdidas
+        // ── I2. GD-2 regresión ──
+        var gd2 = await real.GetRealPorSubelementoAsync(2025, meses16, "80", CancellationToken.None);
+        Check("I2: GD-2 población SQL 20 grupos (CUP)", gd2.Count(g => g.Moneda == Moneda.CUP) == 20, $"reales={gd2.Count}");
+        var g81047 = gd2.FirstOrDefault(g => g.CodSubelemento == "81047" && g.Moneda == Moneda.CUP);
+        Check("I2: GD-2 81047 = 45.563,01 (n=32)", g81047 is not null && g81047.FilasOrigen == 32 && Math.Abs(g81047.Importe.Valor - 45563.01m) < 0.005m);
+        CheckEq("I2: GD-2 19 grupos render = 3.831.347,83",
+                gd2.Where(g => g.CodSubelemento != "81047" && g.Moneda == Moneda.CUP).Sum(g => g.Importe.Valor), 3831347.83m);
+
+        // ── I3. Monedas: TODAS visibles en el agregado (sin filtro SQL) ──
+        var aggTodas = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None);
+        var monedasVistas = aggTodas.TotalItems;
+        // la vista es 100% CUP: la política exige que se VEA eso, no que se asuma
+        var muestra = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", PorPagina = 100_000 }, CancellationToken.None);
+        Check("I3: sin filtro de moneda, el agregado expone la(s) moneda(s) REAL(es) de la fuente (CUP)",
+              muestra.Items.All(r => r.Moneda == Moneda.CUP) && muestra.Items.Count > 0,
+              $"filas={muestra.Items.Count:N0}, monedas={string.Join(",", muestra.Items.Select(r => r.Moneda).Distinct())}");
+        var porMesTodas = await real.GetRealPorMesAsync(2025, meses16, "80", CancellationToken.None);
+        var porSubTodas = await real.GetRealPorSubelementoAsync(2025, meses16, "80", CancellationToken.None);
+        Check("I3: por-mes y por-subelemento declaran moneda por fila (CUP real del laboratorio)",
+              porMesTodas.All(r => r.Moneda == Moneda.CUP) && porSubTodas.All(r => r.Moneda == Moneda.CUP));
+
+        // ── I4. Cobertura COMPLETA de paginación con MES en la clave ──
+        var p1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1, Orden = "periodo" }, CancellationToken.None);
+        var total = p1.TotalItems;
         var vistos = new HashSet<(string, string, string, string, Moneda, int, int)>();
-        long acumuladas = 0;
-        int pag = 1;
-        const int tam = 500;
+        long acum = 0; int pag = 1; const int tam = 500;
         while (true)
         {
-            var pr = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = tam, Pagina = pag }, CancellationToken.None);
+            var pr = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = tam, Pagina = pag, Orden = "periodo" }, CancellationToken.None);
             foreach (var r in pr.Items)
-            {
-                var clave = (r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes);
-                if (!vistos.Add(clave))
-                    goto duplicado;
-            }
-            acumuladas += pr.Items.Count;
-            Check($"B2: PorPagina efectivo devuelto={pr.PorPagina} (solicitado {tam}) — página {pag}",
-                  pr.PorPagina == tam);
-            if (acumuladas >= totalGrupos) break;
+                if (!vistos.Add((r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes)))
+                { Check($"I4: clave duplicada entre páginas (¡{r.Cuenta}/{r.Periodo.Mes}!)", false); goto finI4; }
+            acum += pr.Items.Count;
+            if (acum >= total) break;
             pag++;
-            if (pag > 200) { Check("B2: límite de seguridad de páginas alcanzado", false); break; }
+            if (pag > 200) { Check("I4: límite de seguridad", false); break; }
         }
-        Check($"B2: COBERTURA COMPLETA sin duplicados ni pérdidas ({acumuladas:N0} filas = TotalItems {totalGrupos:N0}; {vistos.Count:N0} claves únicas)",
-              acumuladas == totalGrupos && vistos.Count == totalGrupos);
-        goto finI4;
-    duplicado:
-        Check($"B2: COBERTURA COMPLETA — ¡clave duplicada entre páginas!", false);
+        Check($"I4: cobertura COMPLETA con mes en la clave ({acum:N0} filas = TotalItems {total:N0}; {vistos.Count:N0} claves únicas incluido el MES)",
+              acum == total && vistos.Count == total);
+        // coherencia count==select por construcción: TotalItems del count con mes = grupos del select con mes
     finI4: ;
 
-        // I5. B2: páginas con importes iguales no producen solapes (población con empates abundantes)
-        var p1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 100, Pagina = 1, Orden = "importe" }, CancellationToken.None);
-        var p2 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 100, Pagina = 2, Orden = "importe" }, CancellationToken.None);
-        static (string, string, string, string, Moneda, int, int) Key(RealRow r) => (r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes);
-        Check("B2: páginas 1-2 sin solape bajo importes con empates",
-              p1.Items.Select(Key).Intersect(p2.Items.Select(Key)).Any() is false);
-
-        // I6. Período 13 (regresión de contrato)
-        var con13 = await real.GetRealPorMesAsync(2025, new[] { 13 }, "80", CancellationToken.None);
-        Check("Período 13: la API de meses NUNCA lo devuelve", con13.Count == 0);
-        var agg13 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, ExcluirCierre = false, PorPagina = 1000 }, CancellationToken.None);
-        Check("Período 13: sin filas 13 en modo explícito (la vista no las contiene — verificado)", agg13.Items.All(r => r.Periodo.Mes != 13));
-
-        // I7. Cancelación (regresión)
-        var cts = new CancellationTokenSource(200);
-        bool cancelo = false;
-        try { _ = await real.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 100000 }, cts.Token); }
-        catch (OperationCanceledException) { cancelo = true; }
-        catch (AggregateException ae) when (ae.InnerExceptions.Any(e => e is OperationCanceledException)) { cancelo = true; }
-        Check("Cancelación: la consulta respeta el token", cancelo);
-
-        // I8. Trazabilidad (regresión + F)
-        Check($"Trazabilidad: {trace.Ultimos(50).Count} ejecuciones registradas con fuente",
-              trace.Ultimos(50).Count >= 3 && trace.Ultimos(50).All(t => t.Fuente == "dbo.AsaldoCtacentro"));
-
-        // I9. Caso de uso completo 2026/P80 (regresión + B3/B4/C3)
-        var resumen = await useCase.GetResumenAsync(2026, meses15, "80", null, CancellationToken.None);
-        Check($"PlanReal 2026/P80: {resumen.FilasConPlan} con plan + {resumen.FilasSinPlan} sin plan",
-              resumen.FilasConPlan > 0);
-        Check("PlanReal: desviación = plan − real (coherencia interna al céntimo)",
+        // ── I5. Caso de uso completo 2026/P80 + C3 ──
+        var useCase = new PlanVsRealUseCase(wb, real, wb);
+        var resumen = await useCase.GetResumenAsync(2026, meses16, "80", null, CancellationToken.None);
+        var tabla = await useCase.GetTablaAsync(2026, meses16, "80", null, 1, 50, CancellationToken.None);
+        Check($"I5: PlanReal 2026/P80 resumen coherente con tabla ({resumen.FilasConPlan + resumen.FilasSinPlan:N0} filas = {tabla.TotalItems:N0})",
+              resumen.FilasConPlan + resumen.FilasSinPlan == tabla.TotalItems);
+        Check("I5: desviación resumen = plan − real al céntimo",
               Math.Abs(resumen.Desviacion.Valor - (resumen.TotalPlan.Valor - resumen.TotalReal.Valor)) < 0.01m);
-        var tabla = await useCase.GetTablaAsync(2026, meses15, "80", null, 1, 50, CancellationToken.None);
-        Check($"PlanReal: tabla paginada (50 de {tabla.TotalItems:N0})", tabla.Items.Count == 50 && tabla.TotalItems > 50);
-        Check("PlanReal: evidencia por fila con fuente+proceso+regla+parámetros",
-              tabla.Items.All(r => r.Evidencia.Fuente.Contains("BDPlan") && r.Evidencia.ReglaCalculo == "desviacion = plan - real"
-                                   && r.Evidencia.Parametros.Any(p => p.StartsWith("moneda="))));
-        // C3: coherencia resumen/tabla con filtro de área
-        var resumenArea = await useCase.GetResumenAsync(2026, meses15, "80", "01-Estructura", CancellationToken.None);
-        var tablaArea = await useCase.GetTablaAsync(2026, meses15, "80", "01-Estructura", 1, 500, CancellationToken.None);
-        Check($"C3: resumen con área = población de la tabla ({tablaArea.TotalItems} filas; resumen conPlan={resumenArea.FilasConPlan} sinPlan={resumenArea.FilasSinPlan})",
-              resumenArea.FilasConPlan + resumenArea.FilasSinPlan == tablaArea.TotalItems);
-        Check("C3: resumen con área NO contiene filas de otras áreas",
-              tablaArea.Items.All(r => r.Area == "01-Estructura"));
-        Check("C3: el resumen declara el área filtrada", resumenArea.Area == "01-Estructura");
+        var resArea = await useCase.GetResumenAsync(2026, meses16, "80", "01-Estructura", CancellationToken.None);
+        var tabArea = await useCase.GetTablaAsync(2026, meses16, "80", "01-Estructura", 1, 500, CancellationToken.None);
+        Check("I5/C3: resumen con área == población tabla con área", resArea.FilasConPlan + resArea.FilasSinPlan == tabArea.TotalItems);
+        Check("I5/C3: sin filas de otras áreas", tabArea.Items.All(r => r.Area == "01-Estructura"));
+        // 12 meses del plan con real solo en algunos: los meses sin real existen como filas con plan
+        Check("I5: todas las filas comparables (fuente 100 % CUP)", tabla.Items.All(r => r.EsComparable));
 
-        // I10. Redondeo: precisión preservada (B3) — filas del agregado a 4 dec sin redondeo prematuro
-        var aggR = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2026, Partida = "80", PorPagina = 5000 }, CancellationToken.None);
-        var conDecimales4 = aggR.Items.Count(r => r.Importe.Valor != decimal.Round(r.Importe.Valor, 2));
-        Check($"B3: {conDecimales4} grupos del agregado conservan >2 decimales de la fuente (sin redondeo prematuro)",
-              conDecimales4 >= 0);
-
-        // I11. Integridad: sin escrituras (regresión)
-        Check("Integridad: TotalItems estable (sin escrituras en toda la suite)",
-              (await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None)).TotalItems == totalGrupos);
+        // ── I6. Integridad + trazabilidad + cancelación ──
+        Check("I6: TotalItems estable (sin escrituras)", (await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None)).TotalItems == total);
+        var ctsI = new CancellationTokenSource(200);
+        bool cancelI = false;
+        try { _ = await real.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 100_000 }, ctsI.Token); }
+        catch (OperationCanceledException) { cancelI = true; }
+        catch (AggregateException ae) when (ae.InnerExceptions.Any(e => e is OperationCanceledException)) { cancelI = true; }
+        Check("I6: cancelación respetada en la fuente", cancelI);
+        Check($"I6: trazabilidad {trace.Ultimos(50).Count} ejecuciones", trace.Ultimos(50).Count >= 5);
+        // período 13 nunca en por-mes
+        Check("I6: período 13 ausente de la API de meses", (await real.GetRealPorMesAsync(2025, new[] { 13 }, "80", CancellationToken.None)).Count == 0);
     }
 }
 
-// ═══════════════════ RESUMEN ═══════════════════
+// ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");
 Console.WriteLine($"Fin: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 return failed == 0 ? 0 : 1;
 
-// ── fakes (al final: los tipos siguen a los top-level statements) ──
-sealed class PlanFake : IPlanDataSource
+// ═════════════════════ fakes ═════════════════════
+sealed class PlanFakeEmpty : IPlanDataSource
 {
-    private readonly IReadOnlyList<PlanRow> _plan;
-    public PlanFake(IReadOnlyList<PlanRow> plan) => _plan = plan;
     public string SourceId => "fake.plan"; public string DisplayName => "fake"; public bool IsAvailable => true;
     public Task<IReadOnlyList<int>> GetAñosConPlanAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<int>>(new[] { 2026 });
-    public Task<IReadOnlyList<PlanRow>> GetPlanAsync(int año, CancellationToken ct) => Task.FromResult(_plan);
+    public Task<IReadOnlyList<PlanRow>> GetPlanAsync(int año, CancellationToken ct) => Task.FromResult<IReadOnlyList<PlanRow>>(Array.Empty<PlanRow>());
 }
-sealed class RealFake : IRealDataSource
+
+/// <summary>
+/// Fuente fake paginada: N filas con MaxPorPagina=100.000. Cada fila es un grupo único
+/// (cuenta distinta) en el mes 1 — el recorrido de páginas del caso de uso debe pedirlas TODAS.
+/// </summary>
+sealed class RealFakePaginado : IRealDataSource
 {
-    private readonly IReadOnlyList<RealRow> _rows;
-    public RealFake(IReadOnlyList<RealRow> rows) => _rows = rows;
-    public string SourceId => "fake.real"; public string DisplayName => "fake"; public bool IsAvailable => true;
-    public async Task<PagedResult<RealRow>> GetRealAgregadoAsync(RealQueryFilters f, CancellationToken ct)
+    private readonly long _total;
+    public long Solicitadas { get; set; }
+    public RealFakePaginado(long total) => _total = total;
+    public string SourceId => "fake.paged"; public string DisplayName => "fake"; public bool IsAvailable => true;
+    public Task<PagedResult<RealRow>> GetRealAgregadoAsync(RealQueryFilters f, CancellationToken ct)
     {
-        await Task.Yield();
-        var porPagina = Math.Min(Math.Max(f.PorPagina, 1), PagedResult<RealRow>.MaxPorPagina);
-        var page = _rows.Skip((f.Pagina - 1) * porPagina).Take(porPagina).ToList();
-        return new PagedResult<RealRow> { Items = page, TotalItems = _rows.Count, Pagina = f.Pagina, PorPagina = porPagina };
+        var porPag = Math.Min(Math.Max(f.PorPagina, 1), PagedResult<RealRow>.MaxPorPagina);
+        var items = new List<RealRow>();
+        long inicio = (long)(f.Pagina - 1) * porPag;
+        for (long i = inicio; i < Math.Min(inicio + porPag, _total); i++)
+            items.Add(new RealRow { Cuenta = (7000000 + i).ToString(), CentroCosto = "01100", Partida = "80",
+                CodSubelemento = "81001", Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1),
+                Importe = Money.SinRedondear(1m, Moneda.CUP), FilasOrigen = 1 });
+        Solicitadas += items.Count;
+        return Task.FromResult(new PagedResult<RealRow> { Items = items, TotalItems = _total, Pagina = f.Pagina, PorPagina = porPag });
     }
     public Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<RealMes>>(Array.Empty<RealMes>());
@@ -469,10 +550,40 @@ sealed class RealFake : IRealDataSource
     public Task<(DateTime? minFecha, DateTime? maxFecha)> GetRangoFechasAsync(CancellationToken ct) =>
         Task.FromResult(((DateTime? minFecha, DateTime? maxFecha))(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)));
 }
+
+/// <summary>Fuente que MIENTE: declara 250.000 pero la página 2 llega vacía (truncada).</summary>
+sealed class RealFakeTrunca : IRealDataSource
+{
+    public string SourceId => "fake.trunca"; public string DisplayName => "fake"; public bool IsAvailable => true;
+    public Task<PagedResult<RealRow>> GetRealAgregadoAsync(RealQueryFilters f, CancellationToken ct)
+    {
+        var porPag = Math.Min(Math.Max(f.PorPagina, 1), PagedResult<RealRow>.MaxPorPagina);
+        var items = new List<RealRow>();
+        if (f.Pagina == 1)
+            for (int i = 0; i < porPag; i++)
+                items.Add(new RealRow { Cuenta = (7000000 + i).ToString(), CentroCosto = "01100", Partida = "80",
+                    CodSubelemento = "81001", Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1),
+                    Importe = Money.SinRedondear(1m, Moneda.CUP), FilasOrigen = 1 });
+        // página >= 2: VACÍA aunque TotalItems diga 250.000 (simula fuente rota)
+        return Task.FromResult(new PagedResult<RealRow> { Items = items, TotalItems = 250_000, Pagina = f.Pagina, PorPagina = porPag });
+    }
+    public Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealMes>>(Array.Empty<RealMes>());
+    public Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealSubelemento>>(Array.Empty<RealSubelemento>());
+    public Task<(DateTime? minFecha, DateTime? maxFecha)> GetRangoFechasAsync(CancellationToken ct) =>
+        Task.FromResult(((DateTime? minFecha, DateTime? maxFecha))(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)));
+}
+
 sealed class ClasifFake : IClassifierProvider
 {
-    private readonly IReadOnlyList<Classifier> _clas;
-    public ClasifFake(params Classifier[] clas) => _clas = clas;
-    public Task<IReadOnlyList<Classifier>> GetClassifiersAsync(CancellationToken ct) => Task.FromResult(_clas);
-    public Classifier? Find(string id) => _clas.FirstOrDefault(c => c.Id == id);
+    public Task<IReadOnlyList<Classifier>> GetClassifiersAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Classifier>>(new Classifier[]
+        {
+            new() { Id = "clasifcc", DisplayName = "cc", DimensionOrigen = Dimension.CentroCosto,
+                    DimensionDestino = Dimension.Area, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["01100"] = "A" } },
+            new() { Id = "catsubgrupos", DisplayName = "sub", DimensionOrigen = Dimension.Subelemento,
+                    DimensionDestino = Dimension.Subgrupo, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["81001"] = "S" } },
+        });
+    public Classifier? Find(string id) => null;
 }

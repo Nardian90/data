@@ -178,7 +178,11 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             var partes = new List<string>();
             if (r.GruposSubgrupoPendiente > 0) partes.Add($"{r.GruposSubgrupoPendiente} grupos con subgrupo pendiente");
             if (r.GruposAreaPendiente > 0) partes.Add($"{r.GruposAreaPendiente} con área pendiente/sin CC");
-            if (r.FilasMonedaNoComparable > 0) partes.Add($"{r.FilasMonedaNoComparable} filas en moneda no comparable con el plan (visibles, sin sumar)");
+            if (r.FilasMonedaNoComparable > 0)
+            {
+                var desglose = string.Join(", ", r.ImportePorMonedaNoComparable.Select(kv => $"{kv.Value:N2} {kv.Key}"));
+                partes.Add($"{r.FilasMonedaNoComparable} filas en moneda no comparable con el plan (visibles, sin sumar: {desglose})");
+            }
             MensajePendientes = partes.Count == 0 ? "" : $"ℹ {string.Join(" · ", partes)} (visibles, no ocultos).";
             Estado = $"Consulta completada: {FilasVisibles} filas visibles de {TotalRegistros:N0} (página {PaginaActual} de {tablaTask.Result.TotalPaginas:N0}).";
         }
@@ -218,17 +222,20 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             // C5: TODA la población del filtro (el caso de uso expone el flujo completo)
             var filasExport = await _useCase.GetFilasExportacionAsync(AñoSel, meses, partida, area, ct);
 
-            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
-            // Celdas TIPADAS: importes como decimal (número real de Excel), códigos como texto
+            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Comparabilidad", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
+            // REM-003 C/E: celdas TIPADAS con Moneda y Estado de comparación visibles;
+            // la desviación AUSENTE (fila no comparable) se exporta como texto «—»,
+            // nunca como cero. Escritura en flujo: sin materializar la población.
             long n = await _exporter.ExportAsync(dlg.FileName, cab, filasExport, f => new CeldaExport[]
             {
                 f.Area, f.Partida, f.Subgrupo,
                 f.Periodo.Mes,
-                f.Plan.Moneda.ToString(),
+                f.Moneda.ToString(),
+                f.EstadoComparacion,
                 f.Plan.Valor,
                 f.Real.Valor,
-                f.Desviacion.Valor,
-                f.DesviacionPct ?? decimal.Zero,
+                f.Desviacion is { } d ? d.Valor : "—",
+                f.DesviacionPct is { } pct ? pct : "—",
                 f.EstadoTexto,
                 f.FilasReal,
             }, ct);

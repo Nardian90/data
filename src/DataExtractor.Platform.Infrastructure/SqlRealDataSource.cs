@@ -46,20 +46,23 @@ public sealed class SqlRealDataSource : IRealDataSource
     public bool IsAvailable => true;
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // B2 — CLAVE DEL HECHO REAL (documentación formal):
-    //   (Cuenta, C Costo, Partida, Cod Subelemento, Moneda, Año, MesNum)
-    // La vista ya agrega a esta granularidad con SUM(Importe). Las columnas de
-    // DESCRIPCIÓN ([Desc C Costo], [Desc Subelemento], Mes) son atributos informativos:
-    // se toman con MAX() y NUNCA forman parte de la clave (una descripción distinta no
-    // puede dividir una misma clave de negocio). COUNT y SELECT comparten exactamente
-    // esta granularidad, garantizando TotalItems correcto.
+    // REM-003 Fase B — CLAVE DEL HECHO REAL (corregida):
+    //   (Cuenta, C Costo, Partida, Cod Subelemento, Moneda, Año, MES)
+    // El MES es una DIMENSIÓN de la clave, nunca un atributo agregado: cada importe
+    // pertenece al período contable que realmente le corresponde (REM-003 §principio).
+    // Defecto corregido: el GROUP BY omitía [Mes.] y usaba MAX([Mes.]) como MesNum,
+    // fusionando meses distintos de una misma clave y colgándolos del mes máximo
+    // (56 claves afectadas solo en 2025/P80/meses 1-6 — ver BASELINE_REM_003).
+    // Las DESCRIPCIONES ([Desc C Costo], [Desc Subelemento], Mes) siguen siendo
+    // atributos informativos con MAX() y jamás sustituyen una dimensión de la clave.
+    // COUNT y SELECT comparten EXACTAMENTE esta granularidad (TotalItems correcto).
     // ─────────────────────────────────────────────────────────────────────────────
     private const string RealAgregadoSelect = @"
 SELECT ISNULL(Cuenta, '') AS Cuenta, ISNULL([C Costo], '') AS CC,
        ISNULL(Partida, '') AS Partida, ISNULL([Cod Subelemento], '') AS CodSub,
        Moneda,
        MAX(ISNULL([Desc C Costo], '')) AS DescCC, MAX(ISNULL([Desc Subelemento], '')) AS DescSub,
-       ISNULL(Año, '0') AS Año, MAX(ISNULL([Mes.], 0)) AS MesNum,
+       ISNULL(Año, '0') AS Año, [Mes.] AS MesNum,
        CAST(SUM(CAST(Importe AS decimal(19,4))) AS decimal(19,4)) AS Importe,
        COUNT_BIG(*) AS Filas
 FROM dbo.AsaldoCtacentro
@@ -69,9 +72,8 @@ WHERE (@Año IS NULL OR Año = @Año)
   AND (@CodSub IS NULL OR [Cod Subelemento] = @CodSub)
   AND (@MesCsv IS NULL OR [Mes.] IN (SELECT TRY_CONVERT(int, value) FROM STRING_SPLIT(@MesCsv, ',') WHERE value <> ''))
   AND (@ExcluirCierre = 0 OR [Mes.] <> 13)
-  AND Moneda = @Moneda
 GROUP BY ISNULL(Cuenta, ''), ISNULL([C Costo], ''), ISNULL(Partida, ''),
-         ISNULL([Cod Subelemento], ''), Moneda, ISNULL(Año, '0')";
+         ISNULL([Cod Subelemento], ''), Moneda, ISNULL(Año, '0'), [Mes.]";
 
     private const string RealAgregadoCount = @"
 SELECT COUNT_BIG(*)
@@ -83,23 +85,21 @@ FROM (SELECT 1 AS n
         AND (@CodSub IS NULL OR [Cod Subelemento] = @CodSub)
         AND (@MesCsv IS NULL OR [Mes.] IN (SELECT TRY_CONVERT(int, value) FROM STRING_SPLIT(@MesCsv, ',') WHERE value <> ''))
         AND (@ExcluirCierre = 0 OR [Mes.] <> 13)
-        AND Moneda = @Moneda
       GROUP BY ISNULL(Cuenta, ''), ISNULL([C Costo], ''), ISNULL(Partida, ''),
-               ISNULL([Cod Subelemento], ''), Moneda, ISNULL(Año, '0')) g";
+               ISNULL([Cod Subelemento], ''), Moneda, ISNULL(Año, '0'), [Mes.]) g";
 
     private const string RealPorMesSql = @"
-SELECT [Mes.] AS MesNum,
+SELECT [Mes.] AS MesNum, Moneda,
        CAST(SUM(CAST(Importe AS decimal(19,4))) AS decimal(19,4)) AS Importe,
        COUNT_BIG(*) AS Filas
 FROM dbo.AsaldoCtacentro
 WHERE Año = @Año AND (@Partida IS NULL OR Partida = @Partida)
   AND [Mes.] IN (SELECT TRY_CONVERT(int, value) FROM STRING_SPLIT(@MesCsv, ',') WHERE value <> '')
   AND [Mes.] <> 13
-  AND Moneda = @Moneda
-GROUP BY [Mes.] ORDER BY [Mes.]";
+GROUP BY [Mes.], Moneda ORDER BY [Mes.], Moneda";
 
     private const string RealPorSubelementoSql = @"
-SELECT [Cod Subelemento] AS CodSub, MAX(ISNULL([Desc Subelemento], '')) AS DescSub,
+SELECT [Cod Subelemento] AS CodSub, MAX(ISNULL([Desc Subelemento], '')) AS DescSub, Moneda,
        CAST(SUM(CAST(Importe AS decimal(19,4))) AS decimal(19,4)) AS Importe,
        CASE WHEN COUNT_BIG(*) > 1 THEN STDEV(CAST(Importe AS decimal(19,4))) ELSE NULL END AS StdDev,
        COUNT_BIG(*) AS Filas
@@ -107,8 +107,7 @@ FROM dbo.AsaldoCtacentro
 WHERE Año = @Año AND (@Partida IS NULL OR Partida = @Partida)
   AND [Mes.] IN (SELECT TRY_CONVERT(int, value) FROM STRING_SPLIT(@MesCsv, ',') WHERE value <> '')
   AND [Mes.] <> 13
-  AND Moneda = @Moneda
-GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
+GROUP BY [Cod Subelemento], Moneda ORDER BY [Cod Subelemento], Moneda";
 
     private const string RangoFechasSql = "SELECT MIN(fecha), MAX(fecha) FROM dbo.AsaldoCtacentro";
 
@@ -132,15 +131,17 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
     {
         // B2: whitelist de orden + desempate con TODAS las columnas de la clave del hecho
         var orden = OrdenPermitido.Contains(f.Orden) ? f.Orden : "importe";
+        // REM-003 B: TODAS las ordenaciones terminan en la clave completa CON el mes:
+        // determinismo total para OFFSET/FETCH (sin solapes ni pérdidas entre páginas)
         var ordenSql = orden switch
         {
-            "periodo" => "Año, MesNum, Cuenta, CC, Partida, CodSub",
-            "cuenta" => "Cuenta, CC, Partida, CodSub, Año, MesNum",
-            "cc" => "CC, Cuenta, Partida, CodSub, Año, MesNum",
-            "partida" => "Partida, Cuenta, CC, CodSub, Año, MesNum",
-            "subelem" => "CodSub, Cuenta, CC, Partida, Año, MesNum",
-            _ => "Importe, Cuenta, CC, Partida, CodSub, Año, MesNum",
-        };  // desempate = clave completa del hecho: OFFSET/FETCH determinista, sin solapes ni pérdidas
+            "periodo" => "Año, MesNum, Cuenta, CC, Partida, CodSub, Moneda",
+            "cuenta" => "Cuenta, CC, Partida, CodSub, Moneda, Año, MesNum",
+            "cc" => "CC, Cuenta, Partida, CodSub, Moneda, Año, MesNum",
+            "partida" => "Partida, Cuenta, CC, CodSub, Moneda, Año, MesNum",
+            "subelem" => "CodSub, Cuenta, CC, Partida, Moneda, Año, MesNum",
+            _ => "Importe, Cuenta, CC, Partida, CodSub, Moneda, Año, MesNum",
+        };  // desempate = clave completa del hecho (incluye MES y MONEDA)
         var dir = f.OrdenDesc ? "DESC" : "ASC";
         var sql = RealAgregadoSelect + $" ORDER BY {ordenSql} {dir} OFFSET (@Pagina-1)*@PorPagina ROWS FETCH NEXT @PorPagina ROWS ONLY";
 
@@ -186,11 +187,11 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
         }
     }
 
+    /// <summary>
+    /// Real por mes — REM-003 C: devuelve TODAS las monedas presentes (una fila por (mes, moneda)),
+    /// nunca filtradas ni mezcladas: cada RealMes lleva su moneda real. El consumidor separa por moneda.
+    /// </summary>
     public async Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? partida, CancellationToken ct)
-        => await GetRealPorMesMonedaAsync(año, meses, partida, Moneda.CUP, ct);
-
-    /// <summary>B1: variante explícita de moneda para consultas por mes (nunca mezcla monedas).</summary>
-    public async Task<IReadOnlyList<RealMes>> GetRealPorMesMonedaAsync(int año, IReadOnlyCollection<int> meses, string? partida, Moneda moneda, CancellationToken ct)
     {
         await using var con = new SqlConnection(_connectionString);
         await con.OpenAsync(ct);
@@ -198,7 +199,6 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
         cmd.Parameters.AddWithValue("@Año", año);
         cmd.Parameters.AddWithValue("@Partida", (object?)partida ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@MesCsv", string.Join(",", meses));
-        cmd.Parameters.AddWithValue("@Moneda", MonedaTexto(moneda));
         cmd.CommandTimeout = _commandTimeout;
         var list = new List<RealMes>();
         await using var rd = await cmd.ExecuteReaderAsync(ct);
@@ -206,18 +206,19 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
             list.Add(new RealMes
             {
                 Periodo = new Periodo(año, rd.GetInt32(0)),
+                Moneda = ParseMoneda(rd.GetString(1)),
                 // B3: sin redondeo por fila; redondeo único en el nivel de comparación
-                Importe = Money.SinRedondear(rd.GetDecimal(1), moneda),
-                FilasOrigen = rd.GetInt64(2)
+                Importe = Money.SinRedondear(rd.GetDecimal(2), ParseMoneda(rd.GetString(1))),
+                FilasOrigen = rd.GetInt64(3)
             });
         return list;
     }
 
+    /// <summary>
+    /// Real por subelemento — REM-003 C: TODAS las monedas (una fila por (subelemento, moneda)),
+    /// con su moneda real; nunca filtradas ni mezcladas.
+    /// </summary>
     public async Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoAsync(int año, IReadOnlyCollection<int> meses, string? partida, CancellationToken ct)
-        => await GetRealPorSubelementoMonedaAsync(año, meses, partida, Moneda.CUP, ct);
-
-    /// <summary>B1: variante explícita de moneda para consultas por subelemento (nunca mezcla monedas).</summary>
-    public async Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoMonedaAsync(int año, IReadOnlyCollection<int> meses, string? partida, Moneda moneda, CancellationToken ct)
     {
         await using var con = new SqlConnection(_connectionString);
         await con.OpenAsync(ct);
@@ -225,7 +226,6 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
         cmd.Parameters.AddWithValue("@Año", año);
         cmd.Parameters.AddWithValue("@Partida", (object?)partida ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@MesCsv", string.Join(",", meses));
-        cmd.Parameters.AddWithValue("@Moneda", MonedaTexto(moneda));
         cmd.CommandTimeout = _commandTimeout;
         var list = new List<RealSubelemento>();
         await using var rd = await cmd.ExecuteReaderAsync(ct);
@@ -234,9 +234,10 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
             {
                 CodSubelemento = rd.GetString(0),
                 DescSubelemento = rd.IsDBNull(1) ? null : rd.GetString(1),
-                Importe = Money.SinRedondear(rd.GetDecimal(2), moneda),   // B3
-                StdDev = rd.IsDBNull(3) ? null : rd.GetDouble(3),         // estadístico descriptivo GD-2, nunca contable
-                FilasOrigen = rd.GetInt64(4)
+                Moneda = ParseMoneda(rd.GetString(2)),
+                Importe = Money.SinRedondear(rd.GetDecimal(3), ParseMoneda(rd.GetString(2))),   // B3
+                StdDev = rd.IsDBNull(4) ? null : rd.GetDouble(4),         // estadístico descriptivo GD-2, nunca contable
+                FilasOrigen = rd.GetInt64(5)
             });
         return list;
     }
@@ -261,7 +262,8 @@ GROUP BY [Cod Subelemento] ORDER BY [Cod Subelemento]";
         cmd.Parameters.AddWithValue("@CodSub", (object?)f.CodSubelemento ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@MesCsv", f.Meses.Count == 0 ? (object?)DBNull.Value : string.Join(",", f.Meses));
         cmd.Parameters.AddWithValue("@ExcluirCierre", f.ExcluirCierre ? 1 : 0);
-        cmd.Parameters.AddWithValue("@Moneda", MonedaTexto(f.Moneda));   // B1
+        // REM-003 C: SIN filtro de moneda — la consulta ve TODAS las monedas; el mapeo
+        // (ParseMoneda) detecta desconocidas y el motor separa por moneda. Nunca ocultar.
     }
 
     private static string MonedaTexto(Moneda m) => m switch

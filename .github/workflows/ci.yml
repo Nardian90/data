@@ -1,28 +1,34 @@
-# CI de DataExtractor (REM-002 Fase H)
-# Compila la solución completa en Windows (el runtime real de WPF) y ejecuta las
-# pruebas que NO dependen de bases de datos ni del libro privado (02-GE.xlsm).
-# Las pruebas de integración/libro requieren fuentes privadas y NO se simulan aquí.
+# CI de DataExtractor (REM-003 Fase G)
+# Windows real (runtime de WPF): compila la solución completa y ejecuta las suites
+# que NO dependen de bases de datos ni del libro privado (02-GE.xlsm).
+# Las secciones [W] (libro) e [I] (integración) requieren fuentes privadas y se
+# marcan [SKIP] explícitamente en la suite — nunca se simulan.
 name: ci-windows
+
 on:
   push:
     branches: ['**']
   pull_request:
     branches: [main]
+
 jobs:
   build-and-unit-tests:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: 'Checkout'
+        uses: actions/checkout@v4
+      - name: 'Setup .NET 10'
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build (Debug)
+      - name: 'Build Debug'
         run: dotnet build src/DataExtractor.slnx -c Debug
-      - name: Build (Release)
+      - name: 'Build Release'
         run: dotnet build src/DataExtractor.slnx -c Release
-      - name: Pruebas unitarias (sin DB ni libro: se saltan [W] e [I] con SKIP explícito)
-        # La suite distingue niveles: [U] unitarias corren siempre; [W]/[I] requieren
-        # DATAEXTRACTOR_TEST_WORKBOOK / DATAEXTRACTOR_TEST_CS (nunca presentes en CI).
+      - name: 'Suite de plataforma (unitarias; libro e integración se saltan con SKIP sin fuentes privadas)'
         run: dotnet run --project tests/DataExtractor.Platform.Tests -c Release
-      - name: Regresión Vales (unitaria/estructural sin DATAEXTRACTOR_TEST_CS: la suite original gestiona el modo)
+      - name: 'Regresion Vales (solo si existe conexion; la suite exige laboratorio y devuelve error 2 sin el)'
+        if: env.DATAEXTRACTOR_TEST_CS != ''
         run: dotnet run --project tests/DataExtractor.Tests -c Release
+        env:
+          DATAEXTRACTOR_TEST_CS: ${{ secrets.DATAEXTRACTOR_TEST_CS }}
