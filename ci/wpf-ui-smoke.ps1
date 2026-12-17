@@ -1,151 +1,411 @@
-﻿# Smoke de aceptación WPF con UI Automation real (REPAIR-006, Fase C).
-# Ejecuta el DataExtractor.exe publicado, lo encuentra por PID, inspecciona su
-# árbol UIA y comprueba los controles reales derivados del XAML (Fase B).
-# Sin credenciales SQL, sin libro, perfil limpio LOCALAPPDATA temporal.
-# Diseñado para winapp CLI v0.8.0; cada verificación es independiente y deja
-# evidencia aunque falle (exit code distinto por aserción fallida).
-# NOTA ENCODING: este archivo es UTF-8 CON BOM; PowerShell 5.1 lo requiere para
-# que los literales acentuados lleguen intactos a winapp (run 2: mojibake en 3 aserciones).
-$ErrorActionPreference = 'Continue'
-$exitCode = 0
-function Fail([string]$msg) {
-    Write-Output "ASSERT-FAIL: $msg"
-    Script:exitCode = 1
-}
-function Ok([string]$msg) { Write-Output "ASSERT-OK:   $msg" }
+﻿# Smoke de aceptación WPF con UI Automation real — HARDENING REMOTE-WINDOWS-006A.
+# Ejecuta el DataExtractor.exe publicado, lo encuentra por PID, corrige la geometría
+# de su ventana dentro del escritorio visible (GetWindowRect/SetWindowPos, solo en
+# prueba), inspecciona su árbol UIA y comprueba controles reales derivados del XAML.
+# Navega por UIA a Conexiones y a Plan vs Real SIN credenciales SQL ni libro Excel:
+# PlanRealView debe inicializarse mostrando su estado controlado de conexión pendiente.
+#
+# ENDURECIMIENTO (006A, Fase B/C/D/E):
+#  - Contadores reales en $script:passed/failed/warnings/exitCode (B1: el Fail() anterior
+#    tenía «Script:exitCode = 1» sin $ — token de comando, no asignación; exit era SIEMPRE 0).
+#  - -SelfTestFail: provoca un fallo deliberado y termina con exit 1 ANTES de publicar
+#    nada; el workflow lo invoca como control negativo en cada ejecución (Fase C).
+#  - Todo comando externo se valida con $LASTEXITCODE capturado inmediatamente (Run-Tool),
+#    existencia del resultado y contenido mínimo (B3).
+#  - try/finally: un fallo no impide guardar evidencias ni la limpieza del proceso (B4).
+#  - Cierre clasificado: limpio (exit 0) / forzado (WARN) / ya terminado / imposible (FAIL) (B5).
+#  - Geometría: rectángulo de ventana vs área de trabajo real del monitor; reposicionamiento
+#    calculado (no 1920x1080 a ciegas) y re-verificado (Fase D).
+#  - Capturas PNG validadas: firma, tamaño>0, dimensiones IHDR y completitud respecto a
+#    la ventana; nunca se afirma completa sin verificar (Fase D3).
+#
+# NOTA ENCODING: UTF-8 CON BOM obligatorio; PowerShell 5.1 lo requiere para que los
+# literales acentuados lleguen intactos a winapp (006 run 2: mojibake en 3 aserciones).
 
-# ─────────── 1. Publicar el ejecutable (C2) ───────────
-Write-Output "=== [1] publish win-x64 (Release, config del .csproj) ==="
-dotnet publish src/DataExtractor.App -c Release -r win-x64 -o "$PWD\publish" *> artifacts_publish.log
-if (-not (Test-Path "publish\DataExtractor.exe")) { Fail "publish no produjo DataExtractor.exe"; exit 1 }
-$exe = Get-Item "publish\DataExtractor.exe"
-$sha256 = (Get-FileHash "publish\DataExtractor.exe" -Algorithm SHA256).Hash
-$sizeMB = [math]::Round($exe.Length / 1MB, 1)
-Ok "publish OK: DataExtractor.exe ${sizeMB} MB, SHA-256=$sha256"
-"SHA256=$sha256" | Out-File artifacts_publish.txt -Encoding utf8
-"SizeBytes=$($exe.Length)" | Out-File artifacts_publish.txt -Append -Encoding utf8
-"ExeLastWrite=$($exe.LastWriteTime)" | Out-File artifacts_publish.txt -Append -Encoding utf8
+param(
+    [switch]$SelfTestFail
+)
 
-# ─────────── 2. Perfil limpio aislado (C3) ───────────
-Write-Output "=== [2] perfil limpio LOCALAPPDATA temporal ==="
-$labAppData = "$PWD\_lab_appdata"
-if (Test-Path $labAppData) { Remove-Item $labAppData -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $labAppData | Out-Null
-Ok "LOCALAPPDATA limpio: $labAppData (sin connections.json ni logs previos)"
+$ErrorActionPreference = 'Continue'   # deliberado: un error de cmdlet no debe saltarse el finally;
+                                       # los ejecutables externos se validan SIEMPRE via $LASTEXITCODE.
 
-# ─────────── 3. Arrancar el proceso (C3.1-C3.9) ───────────
-Write-Output "=== [3] arranque del proceso (45s max) ==="
-$psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = "$PWD\publish\DataExtractor.exe"
-$psi.WorkingDirectory = "$PWD\publish"
-$psi.UseShellExecute = $false
-$psi.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
-$proc = [System.Diagnostics.Process]::Start($psi)
-# capturar stdout/stderr del proceso (excepciones no controladas llegan aquí)
-Start-Sleep -Seconds 12
-$proc.Refresh()
-if ($proc.HasExited) { Fail "proceso murió durante el arranque (exit=$($proc.ExitCode))"; exit 1 }
-Ok "proceso vivo: PID=$($proc.Id)"
+# ─────────── Mecanismo de aserciones endurecido (Fase B1/B2) ───────────
+$script:passed    = 0
+$script:failed    = 0
+$script:warnings  = 0
+$script:exitCode  = 0
 
-$hwnd = [IntPtr]::Zero
-for ($i = 0; $i -lt 10; $i++) {
-    $proc.Refresh()
-    if ($proc.MainWindowTitle -and $proc.MainWindowHandle -ne 0) { $hwnd = $proc.MainWindowHandle; break }
-    Start-Sleep -Seconds 2
-}
-$proc.Refresh()
-"pid=$($proc.Id)" | Out-File artifacts_arranque.txt -Encoding utf8
-"hwnd=$($proc.MainWindowHandle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
-"title=$($proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
-if ($hwnd -eq [IntPtr]::Zero) {
-    Fail "MainWindowHandle == 0 tras 20s (proceso vivo pero sin ventana: WPF no dibujó)"
-} else {
-    Ok "MainWindowHandle=$hwnd título='$($proc.MainWindowTitle)'"
-    # aserción C5: el título EXACTO derivado del XAML (MainWindow.xaml Title=...)
-    if ($proc.MainWindowTitle -eq 'DataExtractor — Consultas empresariales Versat') {
-        Ok "título exacto == XAML: 'DataExtractor — Consultas empresariales Versat'"
-    } else { Fail "título no coincide con el XAML: '$($proc.MainWindowTitle)'" }
+function Ok([string]$msg)   { $script:passed++;   Write-Output "ASSERT-OK:   $msg" }
+function Fail([string]$msg) { $script:failed++; $script:exitCode = 1; Write-Output "ASSERT-FAIL: $msg" }
+function Warn([string]$msg) { $script:warnings++; Write-Output "ASSERT-WARN: $msg" }
+
+function Write-Summary {
+    Write-Output ""
+    Write-Output "RESULTADO:"
+    Write-Output "$($script:passed) OK"
+    Write-Output "$($script:failed) FAIL"
+    Write-Output "$($script:warnings) WARN"
+    Write-Output "EXIT CODE: $($script:exitCode)"
 }
 
-# ─────────── 4. Verificación UIA con winapp ui (C4/C5) ───────────
-Write-Output "=== [4] UIA: winapp ui sobre PID $($proc.Id) ==="
-$pid_ = $proc.Id
-$env:WINAPP_UI_WORKFLOW_ID = [guid]::NewGuid().ToString()
-$u8 = [System.Text.Encoding]::UTF8
+# ─────────── Control negativo del mecanismo (Fase C1) ───────────
+# Se ejecuta ANTES de publicar o lanzar WPF. Un fallo deliberado debe producir
+# exit code 1; si el mecanismo no propaga el fallo, el propio script lo delata.
+if ($SelfTestFail) {
+    Write-Output "=== SELF-TEST: provocando un fallo deliberado del mecanismo ==="
+    Fail "SELF-TEST-FAIL-TRIGGERED"
+    if ($script:exitCode -ne 1 -or $script:failed -ne 1) {
+        Write-Output "SELF-TEST-BROKEN: exitCode=$($script:exitCode) failed=$($script:failed) (esperado 1/1)"
+        exit 2
+    }
+    Write-Summary
+    exit $script:exitCode
+}
 
-function AssertSearch([string]$texto, [string]$archivo) {
-    # buscar con winapp ui search; exit 0 si hay match (los search devuelven 0 con matches)
-    $out = & winapp ui search $texto -a $pid_ --quiet 2>&1
+# ─────────── Utilidades (Fase B3) ───────────
+# Run-Tool: ejecuta un externo y captura $LASTEXITCODE INMEDIATAMENTE después del
+# ejecutable, antes de cualquier otro comando. Devuelve código + salida combinada.
+function Run-Tool {
+    param([string]$File, [string[]]$ArgList)
+    $out = & $File @ArgList 2>&1
     $code = $LASTEXITCODE
-    ($out | Out-String) | Out-File $archivo -Append -Encoding utf8
-    if ($code -eq 0) { Ok "UIA search '$texto': presente" }
-    else { Fail "UIA search '$texto': NO encontrado (exit=$code)" }
+    return @{ code = $code; out = ($out | Out-String) }
 }
 
-if (Get-Command winapp -ErrorAction SilentlyContinue) {
-    # 4a. ventana y título por UIA (list-windows + status)
-    & winapp ui list-windows -a $pid_ *> artifacts_uia_list.txt
-    Ok "list-windows ejecutado (ver artefacto)"
-    # 4b. wait-for del elemento raíz con el texto del título (aserción nativa CI)
-    $wf = & winapp ui wait-for "DataExtractor" -a $pid_ --timeout 30000 --quiet 2>&1
-    $wf | Out-File artifacts_uia_waitfor.txt -Encoding utf8
-    if ($LASTEXITCODE -eq 0) { Ok "wait-for 'DataExtractor': ventana presente para UIA" } else { Fail "wait-for 'DataExtractor' falló" }
-    # 4c. árbol completo (evidencia de controles)
-    & winapp ui inspect -a $pid_ --depth 6 *> artifacts_uia_tree.txt
-    Ok "inspect (árbol UIA completo, depth 6) guardado"
-    # 4d. aserciones de controles (Fase B): 7 nav items — texto EXACTO del XAML
+# ConvertTo-Plain: elimina secuencias ANSI y saltos de línea para poder afirmar
+# contenido sobre salidas de winapp (006: árbol con colores y textos troceados).
+function ConvertTo-Plain {
+    param([string]$Text)
+    if ($null -eq $Text) { return '' }
+    $esc = [string][char]27
+    $t = $Text -replace "$esc\[[0-9;]*[A-Za-z]", ''
+    return ($t -replace "`r`n", ' ' -replace "`n", ' ' -replace "`r", ' ')
+}
+
+function Save-Evidence {
+    param([string]$Path, [string]$Content)
+    try { $Content | Out-File $Path -Append -Encoding utf8 } catch { Warn "no se pudo guardar evidencia $Path : $($_.Exception.Message)" }
+}
+
+# ─────────── Flujo principal ───────────
+$script:proc = $null
+
+function Invoke-MainFlow {
+    # ══════════ [1] Publicar el ejecutable ══════════
+    Write-Output "=== [1] publish win-x64 (Release, config del .csproj) ==="
+    $r = Run-Tool dotnet @('publish', 'src/DataExtractor.App', '-c', 'Release', '-r', 'win-x64', '-o', "$PWD\publish")
+    Save-Evidence "artifacts_publish.log" $r.out
+    if ($r.code -ne 0) { Fail "dotnet publish terminó con exit=$($r.code) (ver artifacts_publish.log)"; return }
+    if (-not (Test-Path "publish\DataExtractor.exe")) { Fail "publish exit=0 pero no produjo DataExtractor.exe"; return }
+    $exe = Get-Item "publish\DataExtractor.exe"
+    if ($exe.Length -lt 1MB) { Fail "DataExtractor.exe sospechosamente pequeño: $($exe.Length) bytes"; return }
+    $sha256 = (Get-FileHash "publish\DataExtractor.exe" -Algorithm SHA256).Hash
+    $sizeMB = [math]::Round($exe.Length / 1MB, 1)
+    Ok "publish OK: DataExtractor.exe ${sizeMB} MB, SHA-256=$sha256"
+    "SHA256=$sha256" | Out-File artifacts_publish.txt -Encoding utf8
+    "SizeBytes=$($exe.Length)" | Out-File artifacts_publish.txt -Append -Encoding utf8
+
+    # ══════════ [2] Perfil limpio aislado ══════════
+    Write-Output "=== [2] perfil limpio LOCALAPPDATA temporal ==="
+    $labAppData = "$PWD\_lab_appdata"
+    if (Test-Path $labAppData) { Remove-Item $labAppData -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $labAppData | Out-Null
+    $configDir = Join-Path $labAppData 'DataExtractor'
+    if (Test-Path (Join-Path $configDir 'connections.json')) { Fail "perfil limpio contaminado: existe connections.json"; return }
+    Ok "LOCALAPPDATA limpio: $labAppData (sin connections.json ni planreal_config.json)"
+
+    # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
+    Write-Output "=== [3] arranque del proceso ==="
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "$PWD\publish\DataExtractor.exe"
+    $psi.WorkingDirectory = "$PWD\publish"
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true   # excepciones no controladas quedan como evidencia
+    $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+    $script:proc = [System.Diagnostics.Process]::Start($psi)
+    $deadline = (Get-Date).AddSeconds(45)
+    $script:proc.Refresh()
+    if ($script:proc.HasExited) { Fail "proceso murió durante el arranque (exit=$($script:proc.ExitCode))"; return }
+    Ok "proceso vivo tras el arranque: PID=$($script:proc.Id)"
+    "pid=$($script:proc.Id)" | Out-File artifacts_arranque.txt -Encoding utf8
+
+    $hwnd = [IntPtr]::Zero
+    $titleOk = $false
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 3
+        $script:proc.Refresh()
+        if ($script:proc.HasExited) { Fail "proceso murió esperando la ventana (exit=$($script:proc.ExitCode))"; return }
+        if ($script:proc.MainWindowHandle -ne 0 -and $script:proc.MainWindowTitle) {
+            $hwnd = $script:proc.MainWindowHandle
+            $titleOk = ($script:proc.MainWindowTitle -eq 'DataExtractor — Consultas empresariales Versat')
+            break
+        }
+    }
+    "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
+    "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
+    if ($hwnd -eq [IntPtr]::Zero) { Fail "MainWindowHandle == 0 tras 45 s (proceso vivo pero sin ventana: WPF no dibujó)"; return }
+    Ok "MainWindowHandle=$hwnd, título='$($script:proc.MainWindowTitle)'"
+    if ($titleOk) { Ok "título exacto == XAML: 'DataExtractor — Consultas empresariales Versat'" }
+    else { Fail "título no coincide con el XAML: '$($script:proc.MainWindowTitle)'" }
+
+    $procId = [string]$script:proc.Id
+
+    # ══════════ [4] Geometría de ventana dentro del escritorio visible (Fase D) ══════════
+    Write-Output "=== [4] geometría de ventana (GetWindowRect/SetWindowPos, área de trabajo real) ==="
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class Win32Geom {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+}
+"@
+    Add-Type -AssemblyName System.Windows.Forms
+    $geomLines = @()
+    $rect = New-Object Win32Geom+RECT
+    $null = [Win32Geom]::GetWindowRect($hwnd, [ref]$rect)
+    $geomLines += "ANTES: Left=$($rect.Left) Top=$($rect.Top) Right=$($rect.Right) Bottom=$($rect.Bottom) ($($rect.Right - $rect.Left)x$($rect.Bottom - $rect.Top))"
+    $wa = [System.Windows.Forms.Screen]::FromHandle($hwnd).WorkingArea
+    $geomLines += "WORKAREA: X=$($wa.X) Y=$($wa.Y) W=$($wa.Width) H=$($wa.Height) (no se asume 1920x1080)"
+    $margin = 8
+    $insideBefore = ($rect.Left -ge $wa.X) -and ($rect.Top -ge $wa.Y) -and ($rect.Right -le $wa.Right) -and ($rect.Bottom -le $wa.Bottom)
+    $geometryOk = $false
+    if ($insideBefore) {
+        $geometryOk = $true
+        Ok "ventana ya completamente dentro del área de trabajo"
+    } else {
+        $targetX = $wa.X + $margin
+        $targetY = $wa.Y + $margin
+        $targetW = [math]::Min($rect.Right - $rect.Left, $wa.Width  - 2 * $margin)
+        $targetH = [math]::Min($rect.Bottom - $rect.Top, $wa.Height - 2 * $margin)
+        $moved = [Win32Geom]::SetWindowPos($hwnd, [IntPtr]::Zero, $targetX, $targetY, $targetW, $targetH, 0x0004)  # SWP_NOZORDER
+        Start-Sleep -Seconds 1
+        $rect2 = New-Object Win32Geom+RECT
+        $null = [Win32Geom]::GetWindowRect($hwnd, [ref]$rect2)
+        $geomLines += "DESPUES: Left=$($rect2.Left) Top=$($rect2.Top) Right=$($rect2.Right) Bottom=$($rect2.Bottom) ($($rect2.Right - $rect2.Left)x$($rect2.Bottom - $rect2.Top))"
+        if (-not $moved) {
+            Warn "SCREEN_GEOMETRY_BLOCKED: SetWindowPos devolvió false; no se afirma que la captura estará completa"
+        } elseif (($rect2.Left -ge $wa.X) -and ($rect2.Top -ge $wa.Y) -and ($rect2.Right -le $wa.Right) -and ($rect2.Bottom -le $wa.Bottom)) {
+            $geometryOk = $true
+            Ok "ventana reubicada dentro del área de trabajo: ($($rect2.Left),$($rect2.Top)) $($rect2.Right - $rect2.Left)x$($rect2.Bottom - $rect2.Top)"
+        } else {
+            Fail "SetWindowPos exitoso pero la ventana sigue fuera del área visible: ($($rect2.Left),$($rect2.Top)) $($rect2.Right)x$($rect2.Bottom)"
+        }
+    }
+    $geomLines | Out-File artifacts_geometry.txt -Encoding utf8
+    if ($geometryOk) { "GEOMETRY=PASS" | Out-File artifacts_geometry.txt -Append -Encoding utf8 }
+    else { "GEOMETRY=BLOCKED" | Out-File artifacts_geometry.txt -Append -Encoding utf8 }
+
+    # ══════════ [5] UIA base: wait-for, list-windows, árbol inicial ══════════
+    Write-Output "=== [5] UIA base sobre PID $procId ==="
+    $env:WINAPP_UI_WORKFLOW_ID = [guid]::NewGuid().ToString()
+
+    if (-not (Get-Command winapp -ErrorAction SilentlyContinue)) { Fail "winapp no está en PATH (setup-WinAppCli falló)"; return }
+
+    $r = Run-Tool winapp @('ui', 'wait-for', 'DataExtractor', '-a', $procId, '--timeout', '30000')
+    Save-Evidence "artifacts_uia_waitfor.txt" $r.out
+    if ($r.code -eq 0) { Ok "wait-for 'DataExtractor': ventana presente para UIA (exit=0)" }
+    else { Fail "wait-for 'DataExtractor' falló (exit=$($r.code))" }
+
+    $r = Run-Tool winapp @('ui', 'list-windows', '-a', $procId)
+    Save-Evidence "artifacts_uia_list.txt" $r.out
+    $plain = ConvertTo-Plain $r.out
+    if ($r.code -eq 0 -and $plain -match 'DataExtractor' -and $plain.Length -gt 10) { Ok "list-windows: exit=0 y lista la ventana de DataExtractor" }
+    else { Fail "list-windows inválido (exit=$($r.code), contenido=$($plain.Length) chars)" }
+
+    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
+    Save-Evidence "artifacts_uia_tree_inicio.txt" $r.out
+    $tree1 = ConvertTo-Plain $r.out
+    if ($r.code -eq 0 -and $tree1 -match 'Found \d+ elements?' -and $tree1 -match 'Plan vs Real') { Ok "inspect árbol inicial: exit=0, $($tree1.Length) chars" }
+    else { Fail "inspect árbol inicial inválido (exit=$($r.code))"; return }
+
+    # ══════════ [6] Controles base derivados del XAML (Fase E1) ══════════
+    Write-Output "=== [6] aserciones de controles (search + confirmación en árbol) ==="
     $navs = @('Inicio', 'Conexiones', 'Consultas', 'Plan vs Real', 'Vales de salida', 'Diagnóstico', 'Configuración')
-    foreach ($n in $navs) { AssertSearch $n "artifacts_uia_search.txt" }
-    # 4e. estados controlados sin conexión (Fase B: MainWindowViewModel)
-    AssertSearch 'Sin conexión' "artifacts_uia_estado.txt"
-    AssertSearch 'Configure una conexión en el módulo Conexiones' "artifacts_uia_estado.txt"
-    # contenido inicial (InicioView) también presente
-    AssertSearch 'Resumen del estado de DataExtractor' "artifacts_uia_estado.txt"
-    # 4f. interacción básica headless (UIA invoke): cambiar de sección con el nav
-    #    'Conexiones' (RadioButton) — invoke usa SelectionItemPattern, sin inyección de input.
-    #    Filtro --type RadioButton: el texto "Conexiones" coincide con 6 elementos del árbol
-    #    (run 3, ambiguous_selector); el RadioButton de navegación es único en su tipo.
-    & winapp ui invoke "Conexiones" -a $pid_ --type RadioButton --quiet *> artifacts_uia_invoke.txt
-    if ($LASTEXITCODE -eq 0) {
-        Ok "invoke 'Conexiones' RadioButton (navegación real por UIA)"
-        # verificar que el contenido cambió: ConexionesView tiene el texto 'Perfiles guardados'
-        Start-Sleep -Seconds 2
-        AssertSearch 'Perfiles guardados' "artifacts_uia_invoke.txt"
-    } else {
-        Fail "invoke 'Conexiones' RadioButton falló (exit=$LASTEXITCODE)"
+    foreach ($n in $navs) {
+        $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procId)
+        Save-Evidence "artifacts_uia_search.txt" $r.out
+        if ($r.code -eq 0 -and (ConvertTo-Plain $tree1) -match [regex]::Escape($n)) { Ok "nav '$n': search exit=0 y presente en el árbol" }
+        else { Fail "nav '$n': search exit=$($r.code) o ausente del árbol" }
     }
-    # volver a Inicio para la captura
-    & winapp ui invoke "Inicio" -a $pid_ --type RadioButton --quiet *> $null
+    $estados = @('Sin conexión', 'Configure una conexión en el módulo Conexiones', 'Resumen del estado de DataExtractor')
+    foreach ($e in $estados) {
+        $r = Run-Tool winapp @('ui', 'search', $e, '-a', $procId)
+        Save-Evidence "artifacts_uia_search.txt" $r.out
+        if ($r.code -eq 0 -and $tree1 -match [regex]::Escape($e)) { Ok "estado '$e': search exit=0 y presente en el árbol" }
+        else { Fail "estado '$e': search exit=$($r.code) o ausente del árbol" }
+    }
+
+    # ══════════ [7] Captura inicial (InicioView) validada (Fase D3) ══════════
+    Write-Output "=== [7] captura inicial ==="
+    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procId, '--output', "$PWD\artifacts_screenshot_inicial.png")
+    Save-Evidence "artifacts_screenshot_inicial.txt" $r.out
+    Assert-Screenshot "$PWD\artifacts_screenshot_inicial.png" $rect 'captura inicial' ([ref]$geometryOk)
+
+    # ══════════ [8] Navegación real a Conexiones (nivel 6) ══════════
+    Write-Output "=== [8] navegación UIA a Conexiones ==="
+    $r = Run-Tool winapp @('ui', 'invoke', 'Conexiones', '-a', $procId, '--type', 'RadioButton')
+    Save-Evidence "artifacts_uia_invoke_conexiones.txt" $r.out
+    if ($r.code -ne 0) { Fail "invoke 'Conexiones' RadioButton falló (exit=$($r.code))"; return }
     Start-Sleep -Seconds 2
-    # 4g. captura PNG (best-effort: WGC; puede requerir escritorio utilizable)
-    & winapp ui screenshot -a $pid_ --output "$PWD\artifacts_screenshot.png" *> artifacts_screenshot.txt
-    if (Test-Path "artifacts_screenshot.png") {
-        $png = Get-Item "artifacts_screenshot.png"
-        Ok "captura PNG: $($png.Length) bytes ($($png.Name))"
+    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
+    Save-Evidence "artifacts_uia_tree_conexiones.txt" $r.out
+    $treeC = ConvertTo-Plain $r.out
+    if ($r.code -eq 0 -and $treeC -match 'Perfiles guardados') { Ok "invoke 'Conexiones': exit=0 y contenido cambió a ConexionesView ('Perfiles guardados')" }
+    else { Fail "invoke 'Conexiones': exit=0 pero el contenido no cambió a ConexionesView" }
+
+    # ══════════ [9] Navegación real a Plan vs Real (Fase E2, nivel 7) ══════════
+    Write-Output "=== [9] navegación UIA a Plan vs Real ==="
+    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procId, '--type', 'RadioButton')
+    Save-Evidence "artifacts_uia_invoke_planreal.txt" $r.out
+    if ($r.code -ne 0) { Fail "invoke 'Plan vs Real' RadioButton falló (exit=$($r.code))"; return }
+    Start-Sleep -Seconds 3
+    $script:proc.Refresh()
+    if ($script:proc.HasExited) { Fail "proceso murió al navegar a Plan vs Real (exit=$($script:proc.ExitCode))"; return }
+    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
+    Save-Evidence "artifacts_uia_tree_planreal.txt" $r.out
+    $treeP = ConvertTo-Plain $r.out
+    if ($r.code -ne 0) { Fail "inspect tras navegación a Plan vs Real falló (exit=$($r.code))"; return }
+    Ok "invoke 'Plan vs Real': exit=0, proceso vivo y árbol re-inspeccionado"
+
+    # ══════════ [10] Aserciones de PlanRealView sin SQL ni Excel (Fase E3, nivel 8-9) ══════════
+    Write-Output "=== [10] aserciones de PlanRealView ==="
+    # Estado controlado SIN conexión (PlanRealView.Componer -> MostrarPendiente):
+    # «No hay una conexión activa.» + botón «Reintentar» (REM-002 Fase E).
+    if ($treeP -match 'No hay una conexión activa') { Ok "PlanRealView: panel pendiente 'No hay una conexión activa' presente" }
+    else { Fail "PlanRealView: no se ve el estado controlado sin conexión ('No hay una conexión activa')" }
+    if ($treeP -match 'Reintentar') { Ok "PlanRealView: botón 'Reintentar' presente (estado recuperable)" }
+    else { Fail "PlanRealView: botón 'Reintentar' ausente" }
+    # La navegación fue REAL: el contenido anterior salió del árbol visual.
+    if ($treeP -notmatch 'Perfiles guardados') { Ok "navegación real: ConexionesView ('Perfiles guardados') salió del árbol" }
+    else { Fail "el contenido de ConexionesView sigue visible: la navegación no cambió la vista" }
+    if ($treeP -notmatch 'Resumen del estado de DataExtractor') { Ok "navegación real: InicioView salió del árbol" }
+    else { Fail "el contenido de InicioView sigue visible" }
+    # Sin fuentes NO debe aparecer el dashboard (composición normal exige perfil+libro):
+    # su ausencia demuestra el estado controlado, no un estado roto a medias.
+    if ($treeP -notmatch 'DESVIACIÓN') { Ok "sin SQL ni Excel: dashboard 'DESVIACIÓN' ausente (estado controlado, no composición a medias)" }
+    else { Fail "dashboard presente sin fuentes: estado no controlado" }
+
+    # El botón Reintentar debe ejecutar su acción y la vista seguir controlada.
+    $r = Run-Tool winapp @('ui', 'invoke', 'Reintentar', '-a', $procId, '--type', 'Button')
+    Save-Evidence "artifacts_uia_invoke_reintentar.txt" $r.out
+    if ($r.code -eq 0) { Ok "invoke 'Reintentar' Button: exit=0" } else { Fail "invoke 'Reintentar' falló (exit=$($r.code))" }
+    Start-Sleep -Seconds 2
+    $script:proc.Refresh()
+    if (-not $script:proc.HasExited) {
+        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
+        Save-Evidence "artifacts_uia_tree_planreal_posreintentar.txt" $r.out
+        $treeP2 = ConvertTo-Plain $r.out
+        if ($treeP2 -match 'No hay una conexión activa') { Ok "tras Reintentar: proceso vivo y estado controlado sigue presente" }
+        else { Fail "tras Reintentar: el estado controlado desapareció" }
     } else {
-        Write-Output "ASSERT-WARN: screenshot no disponible (sin escritorio interactivo)"
+        Fail "proceso murió al pulsar Reintentar (exit=$($script:proc.ExitCode))"
     }
-    & winapp ui yield *> $null
-} else {
-    Fail "winapp no está en PATH (setup-WinAppCli falló)"
+
+    # ══════════ [11] Captura de Plan vs Real validada ══════════
+    Write-Output "=== [11] captura Plan vs Real ==="
+    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procId, '--output', "$PWD\artifacts_screenshot_planreal.png")
+    Save-Evidence "artifacts_screenshot_planreal.txt" $r.out
+    Assert-Screenshot "$PWD\artifacts_screenshot_planreal.png" $rect 'captura Plan vs Real' ([ref]$geometryOk)
+
+    # ══════════ [12] Cierre clasificado (Fase B5) ══════════
+    Write-Output "=== [12] cierre controlado ==="
+    $r = Run-Tool winapp @('ui', 'yield')
+    "yield exit=$($r.code)" | Out-File artifacts_cierre.txt -Encoding utf8
+    $script:proc.Refresh()
+    if ($script:proc.HasExited) {
+        Warn "el proceso ya había terminado antes del cierre (exit=$($script:proc.ExitCode))"
+    } else {
+        $null = $script:proc.CloseMainWindow()
+        $closed = $false
+        for ($i = 0; $i -lt 10; $i++) {
+            Start-Sleep -Seconds 1
+            $script:proc.Refresh()
+            if ($script:proc.HasExited) { $closed = $true; break }
+        }
+        if ($closed) {
+            if ($script:proc.ExitCode -eq 0) { Ok "cierre limpio via CloseMainWindow (exit=0)" }
+            else { Fail "cierre via CloseMainWindow con exit=$($script:proc.ExitCode) (se esperaba 0)" }
+        } else {
+            try {
+                $script:proc.Kill()
+                $script:proc.WaitForExit()
+                Warn "cierre FORZADO con Kill tras 10 s sin cerrar: NO es un cierre limpio"
+            } catch { Fail "imposible finalizar el proceso: $($_.Exception.Message)" }
+        }
+    }
+    # stdout/stderr del proceso (excepciones no controladas, si las hubo)
+    try {
+        $script:proc.StandardOutput.ReadToEnd() | Out-File artifacts_app_stdout.log -Encoding utf8
+        $script:proc.StandardError.ReadToEnd()  | Out-File artifacts_app_stderr.log -Encoding utf8
+    } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
+    "cierre exit=$($script:proc.ExitCode)" | Out-File artifacts_cierre.txt -Append -Encoding utf8
+
+    # ══════════ [13] Entorno del runner ══════════
+    [System.Environment]::OSVersion.VersionString | Out-File artifacts_entorno.txt -Encoding utf8
+    $PSVersionTable.PSVersion.ToString() | Out-File artifacts_entorno.txt -Append -Encoding utf8
+    $r = Run-Tool dotnet @('--version')
+    $r.out | Out-File artifacts_entorno.txt -Append -Encoding utf8
+    (Get-CimInstance Win32_OperatingSystem).Caption + ' build ' + (Get-CimInstance Win32_OperatingSystem).BuildNumber | Out-File artifacts_entorno.txt -Append -Encoding utf8
+    $r = Run-Tool winapp @('--version')
+    "winapp: $($r.out.Trim()) (exit=$($r.code))" | Out-File artifacts_entorno.txt -Append -Encoding utf8
 }
 
-# ─────────── 5. Cierre controlado (C3.10) ───────────
-Write-Output "=== [5] cierre controlado ==="
-if (-not $proc.HasExited) {
-    $proc.CloseMainWindow() | Out-Null
-    Start-Sleep -Seconds 5
-    $proc.Refresh()
-    if (-not $proc.HasExited) { $proc.Kill(); Ok "proceso terminado con Kill tras rechazar cierre" }
-    else { Ok "cierre limpio via CloseMainWindow (exit=$($proc.ExitCode))" }
-} else { Ok "el proceso ya había salido" }
+# Validación dura de cada captura (Fase D3): existe, PNG válido, >0 bytes,
+# dimensiones IHDR registradas y comparadas con la ventana; nunca PASS a ciegas.
+function Assert-Screenshot {
+    param([string]$Path, $Rect, [string]$Label, [ref]$GeometryRef)
+    $rectW = $Rect.Right - $Rect.Left
+    $rectH = $Rect.Bottom - $Rect.Top
+    if (-not (Test-Path $Path)) {
+        Fail "$Label : no se generó el archivo PNG"
+        return
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    "$Label : bytes=$($bytes.Length)" | Out-File artifacts_screenshots.txt -Append -Encoding utf8
+    if ($bytes.Length -le 0) { Fail "$Label : PNG de 0 bytes"; return }
+    if (-not (($bytes[0] -band 0xFF) -eq 0x89 -and ($bytes[1] -band 0xFF) -eq 0x50 -and ($bytes[2] -band 0xFF) -eq 0x4E -and ($bytes[3] -band 0xFF) -eq 0x47)) {
+        Fail "$Label : no es un PNG válido (firma incorrecta)"
+        return
+    }
+    # -band 0xFF: ReadAllBytes devuelve bytes CON SIGNO en PS5.1 (0x89 -> -119) y el
+    # desplazamiento corromperia el ancho sin la mascara.
+    $w = (($bytes[16] -band 0xFF) -shl 24) -bor (($bytes[17] -band 0xFF) -shl 16) -bor (($bytes[18] -band 0xFF) -shl 8) -bor ($bytes[19] -band 0xFF)
+    $h = (($bytes[20] -band 0xFF) -shl 24) -bor (($bytes[21] -band 0xFF) -shl 16) -bor (($bytes[22] -band 0xFF) -shl 8) -bor ($bytes[23] -band 0xFF)
+    "$Label : ${w}x${h} (ventana ${rectW}x${rectH}, geometry=$($GeometryRef.Value))" | Out-File artifacts_screenshots.txt -Append -Encoding utf8
+    if ($w -le 0 -or $h -le 0) { Fail "$Label : dimensiones IHDR nulas (${w}x${h})"; return }
+    if (-not $GeometryRef.Value) {
+        Warn "$Label : PNG válido ${w}x${h} pero geometría BLOCKED: NO se afirma que la captura esté completa"
+        return
+    }
+    # La captura de WGC cubre el área cliente (~99% de la ventana en 006); umbral
+    # holgado del 90% para detectar recortes reales sin falsos negativos por bordes.
+    if (($w -ge [math]::Floor($rectW * 0.9)) -and ($h -ge [math]::Floor($rectH * 0.9))) {
+        Ok "$Label : PNG válido ${w}x${h}, >= 90% de la ventana (${rectW}x${rectH}) y ventana dentro del escritorio: COMPLETA"
+    } else {
+        Fail "$Label : PNG ${w}x${h} recortada respecto a la ventana ${rectW}x${rectH}"
+    }
+}
 
-# entorno del runner
-[System.Environment]::OSVersion.VersionString | Out-File artifacts_entorno.txt -Encoding utf8
-$PSVersionTable.PSVersion.ToString() | Out-File artifacts_entorno.txt -Append -Encoding utf8
-(dotnet --version) | Out-File artifacts_entorno.txt -Append -Encoding utf8
-(Get-CimInstance Win32_OperatingSystem).Caption + ' build ' + (Get-CimInstance Win32_OperatingSystem).BuildNumber | Out-File artifacts_entorno.txt -Append -Encoding utf8
-"winapp: " + (& winapp --version) | Out-File artifacts_entorno.txt -Append -Encoding utf8
+# ─────────── Ejecución con try/finally (Fase B4) ───────────
+try {
+    Invoke-MainFlow
+} catch {
+    Fail "excepción no controlada en el smoke: $($_.Exception.GetType().Name): $($_.Exception.Message)"
+} finally {
+    # Limpieza garantizada aunque todo lo anterior falle; nunca sin evidencia.
+    if ($null -ne $script:proc) {
+        try {
+            $script:proc.Refresh()
+            if (-not $script:proc.HasExited) {
+                $script:proc.Kill()
+                "finally: proceso PID=$($script:proc.Id) terminado forzosamente (residual)" | Out-File artifacts_cierre.txt -Append -Encoding utf8
+            }
+        } catch { }
+    }
+}
 
-Write-Output "=== RESULTADO SMOKE: exitCode=$exitCode ==="
-exit $exitCode
+Write-Summary
+exit $script:exitCode

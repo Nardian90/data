@@ -1,10 +1,13 @@
-# Aceptación WPF remota con UI Automation real (REPAIR-006, Fase C/G).
-# Publica el App win-x64, lo arranca SIN credenciales SQL ni libro, con perfil
-# LOCALAPPDATA limpio, y verifica por Windows UI Automation (winapp CLI v0.8.0):
-# ventana principal, título exacto, 7 secciones de navegación, estados controlados
-# sin conexión, navegación real (invoke) y captura PNG. Artefactos SIEMPRE subidos.
-# No sustituye la validación contable de laboratorio (REPAIR-005): sin fuentes privadas
-# la app arranca en estado "Sin conexión", que es exactamente lo que se verifica.
+# Aceptación WPF remota con UI Automation real — HARDENING REMOTE-WINDOWS-006A.
+# 1) Control negativo: el mecanismo de fallos del smoke se prueba en CADA run
+#    (un fallo deliberado debe producir exit 1; si no, el workflow falla).
+# 2) Smoke endurecido: publica win-x64, arranca SIN credenciales SQL ni libro con
+#    perfil LOCALAPPDATA limpio, corrige la geometría de la ventana dentro del
+#    área de trabajo real, verifica por UIA la ventana/árbol/controles, navega
+#    REALMENTE a Conexiones y a Plan vs Real (estado controlado «No hay una
+#    conexión activa» + Reintentar), valida las capturas PNG (firma, dimensiones,
+#    completitud) y clasifica el cierre. Artefactos SIEMPRE subidos (if: always()).
+# No sustituye la validación contable de laboratorio (REPAIR-005).
 name: windows-wpf-ui-smoke
 
 on:
@@ -31,7 +34,28 @@ jobs:
         with:
           version: 'v0.8.0'
 
-      - name: 'Smoke WPF + UIA (publish, arranque, wait-for, inspect, search, invoke, screenshot)'
+      # ── Fase C2: control negativo en proceso hijo independiente ──
+      # El smoke en modo -SelfTestFail debe fallar deliberadamente con exit 1
+      # ANTES de publicar nada. Si el mecanismo no propaga el fallo (defecto B1),
+      # este paso rompe el workflow. No afecta al smoke normal posterior.
+      - name: 'Control negativo: el mecanismo de fallo produce exit 1'
+        shell: powershell
+        run: |
+          $negativeOutput = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./ci/wpf-ui-smoke.ps1 -SelfTestFail 2>&1
+          $negativeExitCode = $LASTEXITCODE
+          $negativeText = $negativeOutput | Out-String
+          $negativeText | Out-File artifacts_negative_control.txt -Encoding utf8
+          "exitCode=$negativeExitCode" | Out-File artifacts_negative_control.txt -Append -Encoding utf8
+          Write-Output $negativeOutput
+          if ($negativeExitCode -ne 1) {
+            throw "La prueba negativa esperaba exitCode=1 y recibió $negativeExitCode"
+          }
+          if ($negativeText -notmatch 'SELF-TEST-FAIL-TRIGGERED') {
+            throw "La prueba negativa no produjo la marca de fallo esperada"
+          }
+          Write-Host "NEGATIVE-CONTROL-PASS"
+
+      - name: 'Smoke WPF endurecido (publish, geometría, UIA, navegación Conexiones + Plan vs Real, capturas validadas, cierre clasificado)'
         shell: powershell
         run: ./ci/wpf-ui-smoke.ps1
 
