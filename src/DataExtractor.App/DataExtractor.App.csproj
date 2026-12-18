@@ -4,6 +4,7 @@
     <ProjectReference Include="..\DataExtractor.Platform.Infrastructure\DataExtractor.Platform.Infrastructure.csproj" />
     <ProjectReference Include="..\DataExtractor.Modules.PlanReal\DataExtractor.Modules.PlanReal.csproj" />
     <ProjectReference Include="..\DataExtractor.Modules.Demo\DataExtractor.Modules.Demo.csproj" />
+    <ProjectReference Include="..\DataExtractor.Platform.Runtime\DataExtractor.Platform.Runtime.csproj" />
   </ItemGroup>
   <!-- PR #5: identidad — icono del ejecutable/ventana/taskbar (maestro art/icon_master.svg) -->
   <ItemGroup>

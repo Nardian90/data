@@ -6,6 +6,7 @@
   <Project Path="DataExtractor.Platform.Infrastructure/DataExtractor.Platform.Infrastructure.csproj" />
   <Project Path="DataExtractor.Modules.PlanReal/DataExtractor.Modules.PlanReal.csproj" />
   <Project Path="DataExtractor.Modules.Demo/DataExtractor.Modules.Demo.csproj" />
+  <Project Path="DataExtractor.Platform.Runtime/DataExtractor.Platform.Runtime.csproj" />
   <Project Path="../tests/DataExtractor.Tests/DataExtractor.Tests.csproj" />
   <Project Path="../tests/DataExtractor.Platform.Tests/DataExtractor.Platform.Tests.csproj" />
 </Solution>
