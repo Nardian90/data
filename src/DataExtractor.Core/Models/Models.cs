@@ -13,7 +13,7 @@ public sealed class ConnectionProfile
     public string? EncryptedPassword { get; set; }   // DPAPI (CurrentUser), nunca texto plano
     public bool TrustServerCertificate { get; set; } // solo para entornos de prueba locales
     public int CommandTimeoutSeconds { get; set; } = 90;
-    public bool IsProtected { get; set; } = true;    // false si DPAPI no está disponible
+    public bool IsProtected { get; set; } = true;    // false SOLO en datos legados antiguos; desde 007/008 ya no se escribe false
 }
 
 /// <summary>Estado/info del motor tras conectar.</summary>

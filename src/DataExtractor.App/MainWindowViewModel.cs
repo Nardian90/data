@@ -14,7 +14,7 @@ public sealed class AppState
 {
     public static AppState Instance { get; } = new();
     public ConnectionProfileStore Store { get; } = new();
-    public List<ConnectionProfile> Perfiles { get; private set; } = new();
+    public List<ConnectionProfile> Perfiles { get; internal set; } = new();
     public ConnectionProfile? PerfilActivo { get; private set; }
     public string? PasswordActiva { get; set; }
     public ValesRepository? Repo { get; private set; }

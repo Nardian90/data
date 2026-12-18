@@ -39,6 +39,48 @@ public sealed class ConnectionProfileStore
         System.IO.File.WriteAllText(File, JsonSerializer.Serialize(profiles, JsonOpts));
     }
 
+    /// <summary>
+    /// REMEDIACIÓN 008 — persistencia transaccional para el guardado de UN perfil.
+    /// Construye la lista resultante ANTES de escribir: si el perfil no encaja (nombre
+    /// repetido con otro servidor/base, por ejemplo) o la escritura falla, se devuelve
+    /// false y <c>connections.json</c> queda EXACTAMENTE como estaba (un perfil
+    /// rechazado jamás sobrescribe el archivo). Sin secretos en el error.
+    /// </summary>
+    /// <param name="actuales">Lista viva de perfiles (AppState).</param>
+    /// <param name="listaNueva">Lista persistida si el resultado es true.</param>
+    /// <param name="error">Mensaje apto para pantalla si el resultado es false.</param>
+    /// <param name="perfil">Perfil validado por la política que se quiere guardar.</param>
+    public bool TrySave(List<ConnectionProfile> actuales, out List<ConnectionProfile> listaNueva, out string error, ConnectionProfile perfil)
+    {
+        listaNueva = new List<ConnectionProfile>(actuales.Count + 1);
+        var reemplazado = false;
+        foreach (var x in actuales)
+        {
+            if (string.Equals(x.Name, perfil.Name, StringComparison.Ordinal) && !ReferenceEquals(x, perfil))
+            {
+                listaNueva.Add(perfil);   // sustituye al existente con el mismo nombre
+                reemplazado = true;
+            }
+            else
+            {
+                listaNueva.Add(x);         // los demás perfiles se conservan intactos
+            }
+        }
+        if (!reemplazado) listaNueva.Add(perfil);
+        try
+        {
+            Save(listaNueva);
+            error = "";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            listaNueva = new List<ConnectionProfile>(actuales);   // sin cambios persistentes
+            error = $"error de escritura ({ex.GetType().Name}); el archivo de perfiles no se modificó";
+            return false;
+        }
+    }
+
     private static List<ConnectionProfile> NewDefault() => new()
     {
         new ConnectionProfile

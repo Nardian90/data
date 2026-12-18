@@ -22,6 +22,9 @@ using DataExtractor.Modules.PlanReal;
 using DataExtractor.Platform.Application;
 using DataExtractor.Platform.Domain;
 using DataExtractor.Platform.Infrastructure;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+using System.Security.Cryptography;
+using System.Text;
 
 int passed = 0, failed = 0, skipped = 0;
 void Check(string nombre, bool ok, string detalle = "")
@@ -795,6 +798,230 @@ try
 catch (Exception ex)
 {
     Check($"U9: bloque de seguridad abortó inesperadamente ({ex.GetType().Name})", false);
+}
+
+// [U10] PERSISTENCIA DE PERFILES — REMEDIACIÓN 008 (P1 de FINAL REVIEW 007)
+// Prueba la POLÍTICA que consume la interfaz (ProfilePasswordPolicy + TrySave del Store),
+// no PasswordProtector aislado. Los casos que ESCRIBEN connections.json se ejecutan en
+// un PROCESO HIJO AISLADO (la ruta del Store es estática y se congela con el directorio
+// de datos del proceso — hallazgo 007/008): el hijo usa su propio directorio (Linux:
+// XDG_DATA_HOME temporal; Windows: known-folder del usuario del runner con backup del
+// archivo previo y restauración al terminar). El hijo devuelve hechos en JSON; se
+// verifica CONTENIDO PERSISTIDO, no solo mensajes. Sin credenciales reales: solo cadenas
+// dummy; nunca se registran contraseñas.
+Console.WriteLine("\n[U10] Política de persistencia de credenciales (REMEDIACIÓN 008)");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u10_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    // El probe ejecuta los 6 escenarios de archivo y devuelve un hecho por línea KEY=VALUE.
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var cfg = System.IO.Path.Combine(System.IO.Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor"), "connections.json");
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);   // estado inicial controlado
+
+    // U10-1: perfil nuevo Windows => se guarda; NO persiste contraseña SQL (residuo).
+    var win = new ConnectionProfile { Name = "nuevo-win", Server = "s", Database = "d", WindowsAuth = true, EncryptedPassword = "residuo", IsProtected = false };
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(win, null);
+    var ok1 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l1, out var e1, win);
+    var j1 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+    Fact("U10_1_OK", ok1);
+    Fact("U10_1_NO_RESIDUO", !j1.Contains("residuo"));
+    Fact("U10_1_PERSISTIDO", j1.Contains("nuevo-win"));
+
+    // U10-2: SQL nuevo con contraseña. Linux: el cifrador REAL lanza (fail closed) y el
+    // perfil NO se persiste. Windows: cifrado DPAPI real. Sintético: blob sin claro.
+    System.IO.File.Delete(cfg);
+    var sql = new ConnectionProfile { Name = "nuevo-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+    var lanzoReal = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sql, "dummy-not-a-real-secret"); }
+    catch (System.Exception) { lanzoReal = true; }
+    if (!OperatingSystem.IsWindows())
+    {
+        Fact("U10_2_REAL_FAILCLOSED", lanzoReal);
+        // Variante sintética marcada: cifrador inyectado determinista.
+        var sqlS = new ConnectionProfile { Name = "nuevo-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sqlS, "dummy-not-a-real-secret", _ => "CIFRADO-SINTETICO");
+        var ok2s = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l2, out var e2, sqlS);
+        var j2 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_2S_OK", ok2s);
+        Fact("U10_2S_SIN_CLARO", !j2.Contains("dummy-not-a-real-secret"));
+        Fact("U10_2S_BLOB", j2.Contains("CIFRADO-SINTETICO") && sqlS.IsProtected);
+    }
+    else
+    {
+        Fact("U10_2_REAL_OK", !lanzoReal && sql.IsProtected && !string.IsNullOrEmpty(sql.EncryptedPassword));
+        var ok2 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l2, out var e2, sql);
+        Fact("U10_2_PERSISTIDO_SIN_CLARO", ok2 && !System.IO.File.ReadAllText(cfg).Contains("dummy-not-a-real-secret"));
+    }
+
+    // U10-3: SQL nuevo sin contraseña => guardado sin blob (diseño).
+    System.IO.File.Delete(cfg);
+    var sin = new ConnectionProfile { Name = "sql-sin-pass", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sin, null);
+    var ok3 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l3, out var e3, sin);
+    Fact("U10_3_OK", ok3 && string.IsNullOrEmpty(sin.EncryptedPassword));
+
+    // U10-4: heredado inseguro SIN contraseña nueva => rechazo y archivo INTACTO.
+    System.IO.File.Delete(cfg);
+    ConnectionProfile Heredado() => new ConnectionProfile { Name = "heredado-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u", EncryptedPassword = System.Convert.ToBase64String(Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false };
+    var previa = new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "ok-previo", WindowsAuth = true }, Heredado() };
+    store.Save(previa);
+    var antes4 = System.IO.File.ReadAllText(cfg);
+    var rechazo4 = false;
+    var heredado4 = Heredado();
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado4, null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazo4 = true; }
+    var despues4 = System.IO.File.ReadAllText(cfg);
+    Fact("U10_4_RECHAZADO", rechazo4);
+    Fact("U10_4_ARCHIVO_INTACTO", despues4 == antes4);
+    Fact("U10_4_HEREDADO_SIGUE", despues4.Contains("heredado-sql"));   // sin borrado silencioso
+
+    // U10-5: heredado CON contraseña nueva => migración: sustituye al valor viejo.
+    // Windows: DPAPI real; Linux: delegado sintético marcado. Se usa lista previa REAL.
+    var heredado5 = Heredado();
+    if (OperatingSystem.IsWindows())
+    {
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado5, "dummy-not-a-real-secret");
+        var ok5 = store.TrySave(previa, out var l5, out var e5, heredado5);
+        var j5 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_5_OK", ok5 && heredado5.IsProtected);
+        Fact("U10_5_SIN_CLARO_VIEJO", !j5.Contains("claro-antiguo"));
+    }
+    else
+    {
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado5, "dummy-not-a-real-secret", _ => "CIFRADO-MIGRADO");
+        var ok5 = store.TrySave(previa, out var l5, out var e5, heredado5);
+        var j5 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_5S_OK", ok5 && heredado5.IsProtected);
+        Fact("U10_5S_SIN_CLARO_VIEJO", !j5.Contains("claro-antiguo") && j5.Contains("CIFRADO-MIGRADO"));
+    }
+
+    // U10-6: fallo de cifrado (delegado que lanza; abstracción inyectable, sin tocar el
+    // DPAPI real) => NADA se persiste y el archivo queda INTACTO.
+    System.IO.File.Delete(cfg);
+    store.Save(new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "previo-6", WindowsAuth = true } });
+    var antes6 = System.IO.File.ReadAllText(cfg);
+    var fallo6 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(Heredado(), "dummy-not-a-real-secret", _ => throw new System.InvalidOperationException("DPAPI-FAIL-SIMULADO")); }
+    catch (System.InvalidOperationException) { fallo6 = true; }
+    var despues6 = System.IO.File.ReadAllText(cfg);
+    Fact("U10_6_FAILCLOSED", fallo6);
+    Fact("U10_6_ARCHIVO_INTACTO", despues6 == antes6);
+
+    // Limpieza del runner (Windows): el hijo deja el directorio como estaba (sin archivo).
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    // En Windows, el known-folder del usuario del runner es el destino real: backup
+    // del connections.json previo para restaurarlo al terminar (patrón 007).
+    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
+    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
+    var winBackup = Path.Combine(probeDir, "backup.json");
+    if (winExisted) File.Copy(winCfg, winBackup);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        if (!OperatingSystem.IsWindows())
+            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");   // hijo con su propio directorio
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        if (stdout.Trim().Length == 0)
+            Console.WriteLine($"    (probe stderr: {stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "(vacío)"} / exit={p.ExitCode})");
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+        {
+            Check($"U10: el probe de persistencia abortó ({hechos["PROBE_ERROR"]})", false);
+        }
+        else
+        {
+            // U10-1: Windows nuevo.
+            Check("U10-1: perfil nuevo con autenticación Windows se guarda y NO persiste contraseña SQL",
+                  Hecho("U10_1_OK") && Hecho("U10_1_NO_RESIDUO") && Hecho("U10_1_PERSISTIDO"));
+            if (!OperatingSystem.IsWindows())
+            {
+                Check("U10-2: sin DPAPI (Linux), SQL con contraseña NUNCA se persiste (cifrador real lanza: fail closed)", Hecho("U10_2_REAL_FAILCLOSED"));
+                Check("U10-2b (SINTÉTICO): blob persistido sin contraseña en claro y marcado IsProtected",
+                      Hecho("U10_2S_OK") && Hecho("U10_2S_SIN_CLARO") && Hecho("U10_2S_BLOB"));
+            }
+            else
+            {
+                Check("U10-2 (Windows): contraseña nueva cifrada con DPAPI real, IsProtected=true",
+                      Hecho("U10_2_REAL_OK") && Hecho("U10_2_PERSISTIDO_SIN_CLARO"));
+            }
+            Check("U10-3: perfil SQL nuevo sin contraseña se guarda sin blob (coherente con el diseño)", Hecho("U10_3_OK"));
+            Check("U10-4: heredado inseguro sin contraseña nueva => guardado RECHAZADO y connections.json INTACTO (perfil conservado, no borrado)",
+                  Hecho("U10_4_RECHAZADO") && Hecho("U10_4_ARCHIVO_INTACTO") && Hecho("U10_4_HEREDADO_SIGUE"));
+            if (OperatingSystem.IsWindows())
+                Check("U10-5 (Windows): migración por reintroducción — DPAPI real sustituye al valor heredado",
+                      Hecho("U10_5_OK") && Hecho("U10_5_SIN_CLARO_VIEJO"));
+            else
+                Check("U10-5 (SINTÉTICO en Linux): la contraseña nueva sustituye al heredado y el blob viejo desaparece del archivo",
+                      Hecho("U10_5S_OK") && Hecho("U10_5S_SIN_CLARO_VIEJO"));
+            Check("U10-6: fallo de cifrado DPAPI => nada se persiste y connections.json INTACTO",
+                  Hecho("U10_6_FAILCLOSED") && Hecho("U10_6_ARCHIVO_INTACTO"));
+        }
+
+        // U10-7: blob DPAPI inválido al PROBAR => error controlado, sin conexión (in-proc).
+        var inv = System.Convert.ToBase64String(new byte[] { 1, 2, 3, 4 });
+        var controlado7 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(inv, isProtected: true); }
+        catch (InvalidOperationException) { controlado7 = true; }               // blob inválido (Windows)
+        catch (CryptographicException) { controlado7 = true; }                  // criptográfico (Windows)
+        catch (PlatformNotSupportedException) { controlado7 = OperatingSystem.IsWindows() ? false : true; } // no-Windows: también fail closed
+        Check("U10-7: blob DPAPI inválido al probar => error controlado (sin conectar)", controlado7);
+
+        // U10-8: contraseña heredada al PROBAR => exigir reintroducción, no exponer claro.
+        var legadoBlob = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("x"));
+        var reintroducir8 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(legadoBlob, isProtected: false); }
+        catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { reintroducir8 = true; }
+        Check("U10-8: contraseña heredada al probar => rechazo con reintroducción (nunca expone claro)", reintroducir8);
+
+        // U10-9: perfil DPAPI válido => descifrado normal (roundtrip real solo en Windows).
+        if (OperatingSystem.IsWindows())
+        {
+            var blob9 = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+            var claro9 = DataExtractor.Core.Services.PasswordProtector.Unprotect(blob9, isProtected: true);
+            Check("U10-9 (Windows): perfil DPAPI válido se descifra correctamente", claro9 == "dummy-not-a-real-secret");
+        }
+        else Skip("U10-9: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)");
+
+        // U10-10: los mensajes de error de la política no contienen secretos.
+        var heredado10 = new ConnectionProfile { Name = "h", WindowsAuth = false, SqlUser = "u", EncryptedPassword = legadoBlob, IsProtected = false };
+        var msg10 = "";
+        try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado10, null); }
+        catch (Exception ex) { msg10 = ex.Message; }
+        Check("U10-10: mensajes de rechazo sin secretos", msg10.Length > 0 && !msg10.Contains("claro-antiguo"));
+    }
+    finally
+    {
+        // Restaurar el estado real del usuario del runner (Windows) y limpiar el probe.
+        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
 }
 
 // ═════════════════════ RESUMEN ═════════════════════

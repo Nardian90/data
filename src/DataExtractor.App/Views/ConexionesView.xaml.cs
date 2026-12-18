@@ -48,14 +48,9 @@ public partial class ConexionesView : UserControl
         p.WindowsAuth = RbWin.IsChecked == true;
         p.SqlUser = TxUsuario.Text.Trim();
         p.TrustServerCertificate = CkTrust.IsChecked == true;
-        if (!p.WindowsAuth && PbPass.Password.Length > 0)
-        {
-            // FINAL REVIEW 007: fail closed — si DPAPI falla, Protect lanza y NO se
-            // guarda la contraseña. El usuario debe ver un error claro (y puede usar
-            // autenticación de Windows). Nunca Base64 de texto claro.
-            p.EncryptedPassword = PasswordProtector.Protect(PbPass.Password);
-            p.IsProtected = true;
-        }
+        // REMEDIACIÓN 008: aquí NO se decide ninguna persistencia de credenciales.
+        // La política (ProfilePasswordPolicy.Apply) es el único punto que determina
+        // qué contraseña puede escribirse en connections.json — ver Guardar()/Probar().
         return p;
     }
 
@@ -70,35 +65,61 @@ public partial class ConexionesView : UserControl
 
     private async void Probar(object sender, RoutedEventArgs e)
     {
-        string? pass;
+        // REMEDIACIÓN 008: async void SIN rutas de excepción no controladas. La
+        // validación de credenciales se hace ANTES de tocar SQL: si falla, no se
+        // conecta. El estado de los controles se restaura siempre (finally).
+        string? pass = null;
+        ConnectionProfile? p = null;
+        var ocupado = false;
         try
         {
+            p = LeerEditor();
+            // Política de credenciales (fail closed): legado inseguro => lanza y pide
+            // reintroducción; blob inválido/DPAPI roto => lanza controlado; DPAPI ok =>
+            // contraseña en claro solo en memoria para esta prueba.
+            ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
             pass = CapturarPasswordTemporal();
+            SetBusy(true, "Probando conexión…");
+            ocupado = true;
+            var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
+            SetBusy(false, "");
+            ocupado = false;
+            Mostrar(ok, ok ? $"Conexión correcta · {msg}" : msg);
+            BtnDesconectar.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+            if (ok)
+            {
+                ConexionCambiada?.Invoke(this, EventArgs.Empty);
+                ((MainWindow)Application.Current.MainWindow).Notificar("Conexión establecida correctamente");
+            }
         }
         catch (PasswordProtector.PasswordLegacyInsecureException)
         {
-            // FINAL REVIEW 007: legado isProtected=false — no se lee en claro; se pide reintroducir.
             Mostrar(false, "La contraseña guardada usa un formato antiguo inseguro. Reintrodúzcala y guarde el perfil para cifrarla con DPAPI.");
-            PbPass.Password = "";
-            return;
         }
-        var p = LeerEditor();
-        SetBusy(true, "Probando conexión…");
-        var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
-        SetBusy(false, "");
-        Mostrar(ok, ok ? $"Conexión correcta · {msg}" : msg);
-        BtnDesconectar.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
-        if (ok)
+        catch (ProfilePasswordPolicy.LegacyPasswordRejectException ex)
         {
-            ConexionCambiada?.Invoke(this, EventArgs.Empty);
-            ((MainWindow)Application.Current.MainWindow).Notificar("Conexión establecida correctamente");
+            Mostrar(false, ex.Message);
+        }
+        catch (InvalidOperationException ex) // DPAPI roto o blob inválido (mensajes sin secretos)
+        {
+            Mostrar(false, ex.Message);
+        }
+        catch (PlatformNotSupportedException ex) // no-Windows: no se simula seguridad
+        {
+            Mostrar(false, ex.Message);
+        }
+        finally
+        {
+            if (ocupado) SetBusy(false, "");
+            PbPass.Password = "";   // nunca queda la contraseña escrita en el editor
         }
     }
 
     /// <summary>
-    /// Contraseña para probar: la escrita, o la guardada (solo si es DPAPI válido).
-    /// FINAL REVIEW 007: los legados isProtected=false lanzan y se manejan arriba;
-    /// el resto de errores de des cifrado también se muestran sin exponer secretos.
+    /// Contraseña para probar: la escrita, o la guardada (solo si es DPAPI válido y la
+    /// política no la ha rechazado). Los legados isProtected=false ya fueron rechazados
+    /// por ProfilePasswordPolicy.Apply antes de llegar aquí; Unprotect solo devuelve
+    /// valores realmente cifrados con DPAPI del usuario actual.
     /// </summary>
     private string? CapturarPasswordTemporal()
     {
@@ -111,20 +132,32 @@ public partial class ConexionesView : UserControl
 
     private void Guardar(object sender, RoutedEventArgs e)
     {
+        // REMEDIACIÓN 008: la política de credenciales decide QUÉ se persiste; si
+        // lanza (legado sin reintroducir, DPAPI roto), NADA se escribe en
+        // connections.json y el mensaje jamás comunica un éxito falso.
         ConnectionProfile p;
         try
         {
-            p = LeerEditor();   // fail closed: lanza si DPAPI falla y no guarda la contraseña
+            p = LeerEditor();
+            ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
         }
-        catch (Exception ex)
+        catch (ProfilePasswordPolicy.LegacyPasswordRejectException ex)
         {
             Mostrar(false, ex.Message);
             return;
         }
-        var lista = AppState.Instance.Perfiles;
-        var ix = lista.FindIndex(x => x.Name == p.Name);
-        if (ix >= 0) lista[ix] = p; else lista.Add(p);
-        AppState.Instance.Store.Save(lista);
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+        {
+            Mostrar(false, ex.Message);   // fallo de cifrado: mensaje sin secretos, guardado abortado
+            return;
+        }
+        if (!AppState.Instance.Store.TrySave(AppState.Instance.Perfiles, out var listaNueva, out var persistError, p))
+        {
+            // El perfil rechazado NUNCA llegó a escribirse: la lista persistida sigue intacta.
+            Mostrar(false, $"No se pudo guardar el perfil: {persistError}");
+            return;
+        }
+        AppState.Instance.Perfiles = listaNueva;
         CargarLista();
         ListaPerfiles.SelectedItem = p;
         ((MainWindow)Application.Current.MainWindow).Notificar(
