@@ -442,7 +442,7 @@ public static class Win32Geom {
     $bootTrace = Join-Path (Join-Path $PWD 'publish') 'boot_trace.txt'
     if (Test-Path -LiteralPath $bootTrace) { Copy-Item -LiteralPath $bootTrace -Destination "artifacts_boot_trace.txt" -Force }
     # PR #5: crash log de arranque de la propia app (si la app lo dejó).
-    $crashLog = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
+    $crashLog = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'crash_log.txt'
     if (Test-Path -LiteralPath $crashLog) {
         Copy-Item -LiteralPath $crashLog -Destination "artifacts_app_crash.txt" -Force
         Warn "la app dejó crash_log.txt (ver artifacts_app_crash.txt)"
@@ -651,7 +651,7 @@ public static class Win32Geom {
                     } else { Fail "D7: invoke 'Configuración' falló en Demo" }
 
                     # D8: aislamiento — el modo Demo NO creó connections.json (perfil limpio).
-                    $cfgPath = Join-Path $script:realAppData 'DataExtractor' 'connections.json'
+                    $cfgPath = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'connections.json'
                     $cfgTrasDemo = Test-Path $cfgPath
                     "cfgTrasDemo=$cfgTrasDemo (cfgExisted=$script:cfgExisted)" | Out-File artifacts_demo.txt -Append -Encoding utf8
                     if (-not $cfgTrasDemo -and -not $script:cfgExisted) { Ok "D8: Demo SIN SQL: no creó connections.json (arranque limpio intacto)" }
