@@ -212,10 +212,9 @@ public static class PasswordProtector
                 "creado para otro usuario o equipo). Reintroduzca la contraseña y guarde el perfil " +
                 "para volver a cifrarla con DPAPI.", ex);
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            // El traductor interno de DPAPI u otro error controlado: se reenvía tal cual
-            // (ya es una excepción controlada con mensaje seguro).
+            // Otro error controlado ya traducido (mensaje seguro): se reenvía tal cual.
             throw;
         }
     }
