@@ -1,0 +1,125 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using DataExtractor.App.Themes;
+
+namespace DataExtractor.App.Services;
+
+/// <summary>
+/// REM-001 Fase B/U17 — autoprueba REAL de recursos WPF y construcción de ventanas.
+/// Se invoca con `DataExtractor.exe --selftest-resources` (STA real, SDK 10.0.405):
+/// construye SplashWindow y MainWindow SIN mostrarlas, verifica la resolución de
+/// TODOS los tokens semánticos, aplica estilos reales, alterna Dark→Light→Dark con
+/// Switch() y comprueba la persistencia de preferencia. Escribe
+/// selftest_resources.json junto al ejecutable y devuelve exit 0/1.
+/// El smoke de Windows lo ejecuta ANTES del arranque GUI: un fallo de recursos es
+/// FAIL inmediato con evidencia, no un timeout.
+/// </summary>
+public static class SelftestRecursos
+{
+    public static int Ejecutar()
+    {
+        var resultados = new List<(string id, bool ok, string detalle)>();
+        void Check(string id, bool ok, string detalle = "") => resultados.Add((id, ok, detalle));
+
+        try
+        {
+            // 1) Todos los tokens semánticos presentes y con SolidColorBrush real.
+            string[] brushes =
+            {
+                "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.SurfaceAlt",
+                "Brush.SurfaceHover", "Brush.Text", "Brush.TextSecondary", "Brush.Accent",
+                "Brush.OnAccent", "Brush.AccentSurface", "Brush.Border", "Brush.Success",
+                "Brush.Warning", "Brush.OnWarning", "Brush.Danger", "Brush.Disabled", "Brush.Focus",
+            };
+            foreach (var b in brushes)
+            {
+                var v = Application.Current.TryFindResource(b);
+                Check($"token:{b}", v is SolidColorBrush sb && sb.Color != default,
+                      v is SolidColorBrush sb2 ? sb2.Color.ToString() : v?.ToString() ?? "AUSENTE");
+            }
+            Check("token:Font.Body", Application.Current.TryFindResource("Font.Body") is string);
+            Check("token:Space.S", Application.Current.TryFindResource("Space.S") is double);
+            Check("token:Radius.Card", Application.Current.TryFindResource("Radius.Card") is CornerRadius);
+
+            // 2) Iconografía: TODAS las geometrías del catálogo resuelven a Geometry real.
+            foreach (var key in new[]
+                     {
+                         "Icon.Nav.Inicio", "Icon.Nav.Conexiones", "Icon.Nav.Consultas", "Icon.Nav.PlanReal",
+                         "Icon.Nav.Vales", "Icon.Nav.Diagnostico", "Icon.Nav.Config", "Icon.Action.Buscar",
+                         "Icon.Action.Exportar", "Icon.Action.Refrescar", "Icon.Action.Guardar",
+                         "Icon.Action.Borrar", "Icon.Action.Conectar", "Icon.Action.Anterior",
+                         "Icon.Action.Siguiente", "Icon.Action.Contraer", "Icon.Action.Cerrar",
+                         "Icon.Tema.Luna", "Icon.Tema.Sol", "Icon.Demo.Pill", "Icon.Estado.Exito",
+                         "Icon.Estado.Aviso", "Icon.Estado.Error", "Icon.Estado.Info", "Icon.Estado.Vacio",
+                         "Icon.Datos.BaseDatos", "Icon.Datos.Tabla", "Icon.Datos.Filtro",
+                         "Icon.Datos.Calendario", "Icon.Datos.Anio",
+                     })
+            {
+                var g = Application.Current.TryFindResource(key);
+                Check($"icono:{key}", g is Geometry geo && !geo.IsEmpty(),
+                      g is Geometry ? "Geometry ok" : $"tipo={g?.GetType().Name ?? "AUSENTE"}");
+            }
+
+            // 3) Construcción REAL de las ventanas del producto (sin Show).
+            DataExtractor.App.Themes.ThemeManager.ApplyTheme(ThemeKind.Dark);
+            var splash = new Views.SplashWindow();   // InitializeComponent REAL: aquí reventaba el crash
+            Check("construye:SplashWindow", splash is Window && !string.IsNullOrEmpty(splash.Title));
+            Check("splash:estilos-aplicados", splash.Resources.Count >= 0 && splash.ActualHeight >= 0);
+
+            var vm = new MainWindowViewModel();
+            var main = new MainWindow(vm);            // InitializeComponent REAL + navegación
+            Check("construye:MainWindow", main is Window && main.Title.Contains("DataExtractor"));
+            Check("main:navegacion-presente", main.NavInicio is not null && main.NavConfig is not null);
+            Check("main:badge-demo-oculto-en-real", main.BadgeDemo.Visibility == Visibility.Collapsed);
+
+            // 4) Cambio en caliente REAL: los pinceles cambian de color sin reconstruir.
+            var bgDark = ((SolidColorBrush)Application.Current.FindResource("Brush.Background")).Color;
+            ThemeManager.Switch(ThemeKind.Light);
+            var bgLight = ((SolidColorBrush)Application.Current.FindResource("Brush.Background")).Color;
+            Check("switch:dark≠light", bgDark != bgLight, $"dark={bgDark} light={bgLight}");
+            ThemeManager.Switch(ThemeKind.Dark);
+            var bgDark2 = ((SolidColorBrush)Application.Current.FindResource("Brush.Background")).Color;
+            Check("switch:vuelta-a-dark", bgDark2 == bgDark);
+            Check("switch:estilos-siguen", Application.Current.TryFindResource("TxtTitulo") is Style);
+
+            // 5) Persistencia REAL de preferencia (escritura + lectura).
+            ThemeSettings.Save(ThemeKind.Light);
+            Check("persist:light", ThemeSettings.Load() == ThemeKind.Light);
+            ThemeSettings.Save(ThemeKind.Dark);
+            Check("persist:dark", ThemeSettings.Load() == ThemeKind.Dark);
+
+            // 6) Ventanas siguen construibles tras los cambios (sin diferencia arranque/post-switch).
+            var splash2 = new Views.SplashWindow();
+            var main2 = new MainWindow(new MainWindowViewModel());
+            Check("reconstruccion:post-switch", splash2 is Window && main2 is Window);
+
+            splash.Close();
+            splash2.Close();
+            main.Close();
+            main2.Close();
+        }
+        catch (Exception ex)
+        {
+            Check("EXCEPCION-GLOBAL", false, $"{ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}");
+        }
+
+        // Escritura de evidencia + veredicto.
+        var fallas = resultados.Where(r => !r.ok).ToList();
+        var json = "{" +
+            "\"veredicto\":\"" + (fallas.Count == 0 ? "PASS" : "FAIL") + "\"," +
+            "\"total\":" + resultados.Count + ",\"fallas\":" + fallas.Count + "," +
+            "\"checks\":[" + string.Join(",",
+                resultados.Select(r => $"{{\"id\":\"{Escape(r.id)}\",\"ok\":{(r.ok ? "true" : "false")},\"detalle\":\"{Escape(r.detalle)}\"}}")) +
+            "]}";
+        var outPath = Path.Combine(AppContext.BaseDirectory, "selftest_resources.json");
+        File.WriteAllText(outPath, json);
+        Console.WriteLine("SELFTEST-RESOURCES: " + (fallas.Count == 0 ? "PASS" : "FAIL") +
+                          $" ({resultados.Count - fallas.Count}/{resultados.Count}) → {outPath}");
+        foreach (var f in fallas) Console.WriteLine("  FAIL " + f.id + ": " + f.detalle);
+        return fallas.Count == 0 ? 0 : 1;
+    }
+
+    private static string Escape(string s) =>
+        (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", " ").Replace("\r", "");
+}

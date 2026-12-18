@@ -76,27 +76,34 @@ public static class ThemeManager
     public static string NameOf(ThemeKind theme) => theme == ThemeKind.Light ? "Claro" : "Oscuro";
 
     /// <summary>
-    /// Carga la estructura Base + el diccionario de valores pedido en la raíz de
-    /// la aplicación. Se llama UNA vez en el arranque (antes de crear ventanas).
+    /// Carga el diccionario de VALORES del tema activo + la FORMA (Base) en la raíz
+    /// de la aplicación, EN ESE ORDEN: [0]=valores, [1]=Base. Se llama UNA vez en el
+    /// arranque (antes de crear cualquier ventana).
+    /// Garantía de coherencia (REM-001 B): los estilos de Theme.Base consumen los
+    /// tokens de color con DynamicResource (resolución en runtime contra esta raíz),
+    /// de modo que ni el orden de parse ni el intercambio pueden dejar UnsetValue;
+    /// cualquier StaticResource de valor que añadiera Base en el futuro resuelve
+    /// contra [0], que SIEMPRE existe antes que [1].
     /// </summary>
     public static void ApplyTheme(ThemeKind theme)
     {
         var res = Application.Current.Resources;
         res.MergedDictionaries.Clear();
-        res.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(BaseUri, UriKind.Relative) });
-        res.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(UriOf(theme), UriKind.Relative) });
+        res.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(UriOf(theme), UriKind.Relative) });  // [0] valores
+        res.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(BaseUri, UriKind.Relative) });       // [1] forma
     }
 
     /// <summary>
-    /// Cambio en caliente: sustituye SOLO el diccionario de valores (índice 1);
-    /// la estructura (Base, índice 0) permanece. Sin fugas: los dos diccionarios
-    /// son inmutables por tema y se reutilizan (la prueba U14 hace 100 cambios).
+    /// Cambio en caliente: sustituye SOLO el diccionario de VALORES (índice 0, la
+    /// posición que ApplyTheme le asigna); la forma (Base, índice 1) permanece y
+    /// sus DynamicResource re-evalúan automáticamente contra el nuevo diccionario.
+    /// Sin fugas: los diccionarios por tema son instancias nuevas, sin estado.
     /// </summary>
     public static void Switch(ThemeKind theme)
     {
         var dicts = Application.Current.Resources.MergedDictionaries;
         if (dicts.Count >= 2)
-            dicts[1] = new ResourceDictionary { Source = new Uri(UriOf(theme), UriKind.Relative) };
+            dicts[0] = new ResourceDictionary { Source = new Uri(UriOf(theme), UriKind.Relative) };
         else
             ApplyTheme(theme);
     }
