@@ -1326,6 +1326,7 @@ try
                 var sw = new StreamWriter(fs, System.Text.Encoding.UTF8);
                 sw.Write(json.Substring(0, System.Math.Min(13, json.Length)));   // PARCIAL: algunos bytes
                 sw.Flush(); fs.Flush(true);
+                sw.Dispose(); fs.Dispose();   // cerrar ANTES de lanzar (fallo real post-escritura, p. ej. disco lleno al cerrar)
                 throw new System.IO.IOException("fallo-parcial-simulado");
 #pragma warning disable CS0162 // destino inalcanzable tras throw: patrón de inyector
                 return null;
