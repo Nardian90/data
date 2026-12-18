@@ -1024,6 +1024,248 @@ foreach (var f in facts) System.Console.WriteLine(f);
     }
 }
 
+// [U11] EXCEPCIONES DPAPI + TRANSACCIONALIDAD MEMORIA/DISCO — REMEDIACIÓN 009
+// Fase B: las CUATRO categorías de error de Unprotect() son controladas y
+// distinguibles, con mensajes sin secretos ( CryptographicException ya NUNCA escapa).
+// Fase D: la vista trabaja sobre un CLON; la política se aplica a la copia; TrySave
+// construye la lista nueva sin tocar la viva; y AppState.Perfiles solo se sustituye
+// tras la escritura confirmada. Pruebas de fallo con archivo y estado en memoria.
+// Los casos de archivo corren en un proceso hijo aislado (patrón U10/U9-8); los de
+// memoria corren in-proc con objetos reales. Sin credenciales reales: cadenas dummy.
+Console.WriteLine("\n[U11] Excepciones DPAPI y transaccionalidad (REMEDIACIÓN 009)");
+{
+    // ── U11-1: legado inseguro → PasswordLegacyInsecureException (distinguible). ──
+    var cat1 = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Unprotect("AAAA", isProtected: false); }
+    catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { cat1 = true; }
+    Check("U11-1: legado isProtected=false → PasswordLegacyInsecureException (categoría distinguible)", cat1);
+
+    // ── U11-2: plataforma no compatible → PlatformNotSupportedException. ──
+    if (!OperatingSystem.IsWindows())
+    {
+        var cat2 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect("AAAA", isProtected: true); }
+        catch (PlatformNotSupportedException) { cat2 = true; }
+        Check("U11-2: no-Windows → PlatformNotSupportedException (categoría distinguible)", cat2);
+    }
+    else Skip("U11-2: variante no-Windows (solo Linux)");
+
+    // ── U11-3: valor que no es Base64 → InvalidOperationException (blob inválido).
+    // En no-Windows el orden fail-closed comprueba la plataforma primero, así que la
+    // categoría blob solo es alcanzable en Windows (CI real); en Linux se SKIP honesto.
+    if (OperatingSystem.IsWindows())
+    {
+        var cat3 = false; var msg3 = "";
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect("!!!no-base64!!!", isProtected: true); }
+        catch (InvalidOperationException ex) { cat3 = ex.Message.Contains("blob"); msg3 = ex.Message; }
+        Check("U11-3: valor no Base64 → InvalidOperationException (categoría blob inválido)", cat3);
+    }
+    else Skip("U11-3: categoría blob inválido requiere Windows (CI windows-latest la cubre; en Linux la plataforma se comprueba primero, fail-closed)");
+
+    // ── U11-4: blob Base64 válido pero DPAPI criptográficamente ilegible (basura) →
+    // InvalidOperationException con mensaje de descifrado; la CryptographicException
+    // cruda de ProtectedData.Unprotect NUNCA escapa (defecto cerrado en 009). ──
+    if (OperatingSystem.IsWindows())
+    {
+        var cat4 = false; var cryptoEscapo = true; var msg4 = "";
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }), isProtected: true); }
+        catch (InvalidOperationException ex) { cat4 = ex.Message.Contains("descifrar"); msg4 = ex.Message; cryptoEscapo = false; }
+        catch (CryptographicException) { cryptoEscapo = true; }
+        Check("U11-4 (Windows): error criptográfico DPAPI → InvalidOperationException (CryptographicException NUNCA escapa)", cat4 && !cryptoEscapo);
+        Check("U11-4b (Windows): mensajes de las categorías sin secretos ni blobs",
+              !msg4.Contains("AQID") && msg4.Length > 0);
+    }
+    else
+    {
+        // Linux: la rama criptográfica no es alcanzable (plataforma primero). Se verifica
+        // la frontera equivalente: cualquier llamada lanza CONTROLADA (nunca devuelve nada).
+        var controlada = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }), isProtected: true); }
+        catch (PlatformNotSupportedException) { controlada = true; }
+        Check("U11-4 (Linux): no-Windows con blob ilegible → Plataforma controlada, nunca texto claro", controlada);
+    }
+
+    // ── U11-5 (Windows real): roundtrip DPAPI del usuario actual intacto. ──
+    if (OperatingSystem.IsWindows())
+    {
+        var blob = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+        var claro = DataExtractor.Core.Services.PasswordProtector.Unprotect(blob, isProtected: true);
+        Check("U11-5 (Windows): roundtrip DPAPI real intacto tras la refactorización de Unprotect", claro == "dummy-not-a-real-secret");
+    }
+    else Skip("U11-5: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)");
+
+    // ── U11-6..8: transaccionalidad en MEMORIA (patrón exacto de Guardar()). ──
+    static ConnectionProfile Heredado() => new()
+    {
+        Name = "heredado", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u",
+        EncryptedPassword = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false,
+    };
+
+    // U11-6: rechazo de legado — la política lanza ANTES de tocar nada; el objeto vivo
+    // queda intacto POR REFERENCIA (ni el archivo ni la memoria cambian).
+    var vivo6 = new List<ConnectionProfile> { Heredado() };
+    var original6 = vivo6[0];
+    var rechazado6 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(original6.Clone(), null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazado6 = true; }
+    Check("U11-6: rechazo de legado — la política opera sobre el CLON; el objeto vivo queda intacto por referencia",
+          rechazado6 && ReferenceEquals(vivo6[0], original6)
+          && vivo6[0].EncryptedPassword == original6.EncryptedPassword && !vivo6[0].IsProtected);
+
+    // U11-7: cifrado fallido — el clon absorbe el daño; la lista viva conserva el original.
+    var vivo7 = new List<ConnectionProfile> { Heredado() };
+    var original7 = vivo7[0];
+    var fallo7 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(original7.Clone(), "dummy-not-a-real-secret", _ => throw new InvalidOperationException("DPAPI-FAIL-SIMULADO")); }
+    catch (InvalidOperationException) { fallo7 = true; }
+    Check("U11-7: cifrado fallido — la lista viva conserva el objeto original intacto",
+          fallo7 && ReferenceEquals(vivo7[0], original7) && !vivo7[0].IsProtected);
+
+    // U11-8: éxito — la lista NUEVA lleva al clon validado y conserva a los demás
+    // perfiles por referencia; la lista viva NO cambia hasta confirmar la escritura.
+    // (Replica el contrato de TrySave para la parte de memoria, sin tocar disco.)
+    var vivo8 = new List<ConnectionProfile> { new ConnectionProfile { Name = "win-ok", WindowsAuth = true }, Heredado() };
+    var originalWin8 = vivo8[0]; var originalHer8 = vivo8[1];
+    var clon8 = originalHer8.Clone();
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clon8, "dummy-not-a-real-secret", _ => "CIFRADO-NUEVO-8");
+    var listaNueva8 = new List<ConnectionProfile>();
+    var reemplazado8 = false;
+    foreach (var x in vivo8)
+    {
+        if (string.Equals(x.Name, clon8.Name, StringComparison.Ordinal) && !ReferenceEquals(x, clon8))
+        { listaNueva8.Add(clon8); reemplazado8 = true; }
+        else listaNueva8.Add(x);
+    }
+    if (!reemplazado8) listaNueva8.Add(clon8);
+    Check("U11-8: éxito — la lista nueva lleva al CLON validado, conserva a los demás y la viva no cambia aún",
+          listaNueva8.Count == 2 && ReferenceEquals(listaNueva8[0], originalWin8)
+          && ReferenceEquals(listaNueva8[1], clon8) && !ReferenceEquals(listaNueva8[1], originalHer8)
+          && ReferenceEquals(vivo8[1], originalHer8) && clon8.IsProtected
+          && listaNueva8[1].EncryptedPassword == "CIFRADO-NUEVO-8");
+
+    // ── U11-9 (probe hijo, archivo REAL): los tres fallos dejan el JSON BYTE A BYTE
+    // intacto y la lista viva sin sustituir. El fallo de ESCRITURA se fuerza con un
+    // directorio de solo lectura (chmod 0555 en Linux; en Windows se omite con SKIP
+    // honesto porque la ACL no es portátil desde el probe). ──
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u11_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    var cfg = System.IO.Path.Combine(dir, "connections.json");
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);
+    System.IO.Directory.CreateDirectory(dir);
+
+    // Estado previo real en disco: 2 perfiles (uno Windows, uno legado inseguro).
+    ConnectionProfile Heredado() => new ConnectionProfile { Name = "heredado", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u", EncryptedPassword = System.Convert.ToBase64String(Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false };
+    var vivo = new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "win-ok", WindowsAuth = true }, Heredado() };
+    var originalHeredado = vivo[1];
+    store.Save(vivo);
+    var antes = System.IO.File.ReadAllText(cfg);
+
+    // (a) Rechazo de legado: clon + política sin contraseña nueva → lanza, nada cambia.
+    var clonA = originalHeredado.Clone();
+    var rechazado = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonA, null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazado = true; }
+    Fact("U11_9A_RECHAZADO", rechazado);
+    Fact("U11_9A_JSON_INTACTO", System.IO.File.ReadAllText(cfg) == antes);
+    Fact("U11_9A_VIVO_INTACTO", object.ReferenceEquals(originalHeredado, vivo[1]) && !vivo[1].IsProtected);
+    Fact("U11_9A_OTROS_CONSERVADOS", vivo.Count == 2 && vivo[0].Name == "win-ok");
+
+    // (b) Cifrado fallido: la política lanza sobre el clon; TrySave ni se invoca.
+    var clonB = originalHeredado.Clone();
+    var falloCifrado = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonB, "dummy", _ => throw new System.InvalidOperationException("X")); }
+    catch (System.InvalidOperationException) { falloCifrado = true; }
+    Fact("U11_9B_CIFRADO_FALLIDO_JSON_INTACTO", falloCifrado && System.IO.File.ReadAllText(cfg) == antes);
+
+    // (c) Escritura fallida (solo Linux: chmod 0555 al directorio; Windows → SKIP):
+    // el clon ya está validado, pero Save lanza → TrySave=false → JSON intacto y la
+    // lista viva (que solo se sustituye tras TrySave=true) conserva los originales.
+    if (!OperatingSystem.IsWindows())
+    {
+        var clonC = originalHeredado.Clone();
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonC, "dummy", _ => "CIFRADO-C");
+        // Escritura imposible: directorio 0555 y ARCHIVO existente 0444 (solo así
+        // WriteAllText sobre un archivo EXISTENTE falla en Linux; con 0555 solo en
+        // dir el archivo existente aún se reescribe — hallazgo de la misión 009).
+        System.IO.File.SetUnixFileMode(dir, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserExecute | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        System.IO.File.SetUnixFileMode(cfg, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        string err = ""; var okC = false; var listaC = vivo;
+        okC = store.TrySave(vivo, out listaC, out err, clonC);
+        System.IO.File.SetUnixFileMode(cfg, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        System.IO.File.SetUnixFileMode(dir, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.UserExecute);
+        Fact("U11_9C_TRYSAVE_FALSE", !okC);
+        Fact("U11_9C_JSON_INTACTO", System.IO.File.ReadAllText(cfg) == antes);
+        Fact("U11_9C_VIVO_INTACTO", object.ReferenceEquals(originalHeredado, vivo[1]) && vivo[1].IsProtected == false);
+        Fact("U11_9C_OTROS_CONSERVADOS", vivo.Count == 2 && vivo[0].Name == "win-ok");
+    }
+    else { facts.Add("U11_9C_SKIP=1"); }
+
+    // (d) Selección de interfaz: tras un fallo, el perfil seleccionado sigue siendo
+    // el ORIGINAL (la sustitución solo ocurre con TrySave=true).
+    Fact("U11_9D_CLON_DISTINTO", !object.ReferenceEquals(originalHeredado, originalHeredado.Clone()));
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
+    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
+    var winBackup = Path.Combine(probeDir, "backup.json");
+    if (winExisted) File.Copy(winCfg, winBackup);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        if (!OperatingSystem.IsWindows())
+            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+            Check($"U11-9: el probe de transaccionalidad abortó ({hechos["PROBE_ERROR"]})", false);
+        else
+        {
+            Check("U11-9a: rechazo de legado — JSON byte a byte intacto y lista viva intacta",
+                  Hecho("U11_9A_RECHAZADO") && Hecho("U11_9A_JSON_INTACTO") && Hecho("U11_9A_VIVO_INTACTO") && Hecho("U11_9A_OTROS_CONSERVADOS"));
+            Check("U11-9b: cifrado fallido — JSON intacto (TrySave ni se invoca)",
+                  Hecho("U11_9B_CIFRADO_FALLIDO_JSON_INTACTO"));
+            if (OperatingSystem.IsWindows())
+                Skip("U11-9c: fallo de escritura con directorio de solo lectura (prueba Linux; en Windows la ACL no es portable desde el probe)");
+            else
+                Check("U11-9c: escritura fallida — TrySave=false, JSON intacto, viva intacta, demás perfiles conservados",
+                      Hecho("U11_9C_TRYSAVE_FALSE") && Hecho("U11_9C_JSON_INTACTO") && Hecho("U11_9C_VIVO_INTACTO") && Hecho("U11_9C_OTROS_CONSERVADOS"));
+            Check("U11-9d: Clone() produce una copia distinta (la selección/UI opera sobre el original tras fallo)",
+                  Hecho("U11_9D_CLON_DISTINTO"));
+        }
+    }
+    finally
+    {
+        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
+}
+
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");

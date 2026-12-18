@@ -169,7 +169,19 @@ public static class PasswordProtector
         }
     }
 
-    /// <summary>Des cifra un valor DPAPI. Rechaza legados sin protección (isProtected=false).</summary>
+    /// <summary>
+    /// Des cifra un valor DPAPI. REMEDIACIÓN 009 — cuatro categorías de error,
+    /// todas controladas y distinguibles, con mensajes aptos para pantalla (sin
+    /// blobs, contraseñas ni datos sensibles) y fail-closed garantizado:
+    ///  1. Legado inseguro (isProtected=false) → <see cref="PasswordLegacyInsecureException"/>.
+    ///  2. Plataforma no compatible (no-Windows) → <see cref="PlatformNotSupportedException"/>.
+    ///  3. Blob inválido (no es Base64) → InvalidOperationException ("no es un blob DPAPI válido").
+    ///  4. Error criptográfico de DPAPI (blob corrupto, ilegible o de OTRO usuario/equipo:
+    ///     ProtectedData.Unprotect lanza CryptographicException) → InvalidOperationException
+    ///     con mensaje propio. Antes (007/008) esta excepción ESCAPABA de Unprotect sin
+    ///     control — cerrado en 009.
+    /// Nunca hay fallback a Base64 ni texto plano: si no se puede descifrar, no se devuelve nada.
+    /// </summary>
     public static string Unprotect(string stored, bool isProtected)
     {
         if (!isProtected)
@@ -177,14 +189,34 @@ public static class PasswordProtector
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException(
                 "Las contraseñas cifradas con DPAPI solo pueden leerse en Windows.");
+        byte[] bytes;
         try
         {
-            return UnprotectWin(Convert.FromBase64String(stored));
+            bytes = Convert.FromBase64String(stored);
         }
         catch (FormatException ex)
         {
             throw new InvalidOperationException(
                 "El valor guardado de la contraseña no es un blob DPAPI válido.", ex);
+        }
+        try
+        {
+            return UnprotectWin(bytes);
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            // Blob DPAPI corrupto, ilegible o cifrado para otro usuario/equipo.
+            // Sin secretos en el mensaje; el blob original nunca se incluye.
+            throw new InvalidOperationException(
+                "No se pudo descifrar la contraseña guardada (blob DPAPI ilegible, corrupto o " +
+                "creado para otro usuario o equipo). Reintroduzca la contraseña y guarde el perfil " +
+                "para volver a cifrarla con DPAPI.", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // El traductor interno de DPAPI u otro error controlado: se reenvía tal cual
+            // (ya es una excepción controlada con mensaje seguro).
+            throw;
         }
     }
 }

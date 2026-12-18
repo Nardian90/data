@@ -41,7 +41,12 @@ public partial class ConexionesView : UserControl
 
     private ConnectionProfile LeerEditor()
     {
-        var p = (ListaPerfiles.SelectedItem as ConnectionProfile) ?? new ConnectionProfile();
+        // REMEDIACIÓN 009: la vista trabaja SOBRE UN CLON del perfil seleccionado.
+        // La política y el cifrado se aplican a la copia; el objeto vivo de
+        // AppState.Perfiles solo se sustituye cuando la escritura en disco se ha
+        // confirmado (consistencia transaccional memoria+disco: un rechazo o un fallo
+        // de escritura deja memoria y archivo con el estado anterior exacto).
+        var p = (ListaPerfiles.SelectedItem as ConnectionProfile)?.Clone() ?? new ConnectionProfile();
         p.Name = string.IsNullOrWhiteSpace(TxNombre.Text) ? "Sin nombre" : TxNombre.Text.Trim();
         p.Server = TxServidor.Text.Trim();
         p.Database = TxBase.Text.Trim();
@@ -65,25 +70,29 @@ public partial class ConexionesView : UserControl
 
     private async void Probar(object sender, RoutedEventArgs e)
     {
-        // REMEDIACIÓN 008: async void SIN rutas de excepción no controladas. La
-        // validación de credenciales se hace ANTES de tocar SQL: si falla, no se
-        // conecta. El estado de los controles se restaura siempre (finally).
+        // REMEDIACIÓN 009: frontera de errores COMPLETA para el async void. Ninguna
+        // excepción de validación, descifrado, conexión o actualización de interfaz
+        // escapa sin control (catch final); los controles se restauran SIEMPRE
+        // (finally); la contraseña escrita no se conserva al terminar; si la
+        // validación de credenciales falla NO se toca SQL; y jamás se comunica una
+        // conexión correcta si la operación falló. Sin capturas vacías.
         string? pass = null;
-        ConnectionProfile? p = null;
         var ocupado = false;
         try
         {
-            p = LeerEditor();
-            // Política de credenciales (fail closed): legado inseguro => lanza y pide
-            // reintroducción; blob inválido/DPAPI roto => lanza controlado; DPAPI ok =>
-            // contraseña en claro solo en memoria para esta prueba.
+            var p = LeerEditor();   // clon: el objeto vivo de AppState nunca se toca aquí
+            // Política de credenciales (fail closed), ANTES de construir cualquier
+            // conexión SQL: legado inseguro => LegacyPasswordRejectException; blob
+            // inválido o DPAPI roto => InvalidOperationException controlada.
             ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
             pass = CapturarPasswordTemporal();
             SetBusy(true, "Probando conexión…");
             ocupado = true;
             var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
-            SetBusy(false, "");
             ocupado = false;
+            SetBusy(false, "");
+            // ok solo puede ser true si la conexión REAL se estableció; cualquier
+            // fallo llega como (false, TraducirError(...)) o excepción capturada abajo.
             Mostrar(ok, ok ? $"Conexión correcta · {msg}" : msg);
             BtnDesconectar.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
             if (ok)
@@ -100,13 +109,18 @@ public partial class ConexionesView : UserControl
         {
             Mostrar(false, ex.Message);
         }
-        catch (InvalidOperationException ex) // DPAPI roto o blob inválido (mensajes sin secretos)
+        catch (InvalidOperationException ex) // blob inválido, DPAPI criptográfico o de cifrado
         {
             Mostrar(false, ex.Message);
         }
         catch (PlatformNotSupportedException ex) // no-Windows: no se simula seguridad
         {
             Mostrar(false, ex.Message);
+        }
+        catch (Exception ex) // frontera final: ningún error de conexión/UI escapa del async void
+        {
+            AppLogger.Error("Probar conexión", ex);
+            Mostrar(false, "No se pudo probar la conexión. Revise el registro para más detalles.");
         }
         finally
         {
@@ -119,7 +133,8 @@ public partial class ConexionesView : UserControl
     /// Contraseña para probar: la escrita, o la guardada (solo si es DPAPI válido y la
     /// política no la ha rechazado). Los legados isProtected=false ya fueron rechazados
     /// por ProfilePasswordPolicy.Apply antes de llegar aquí; Unprotect solo devuelve
-    /// valores realmente cifrados con DPAPI del usuario actual.
+    /// valores realmente cifrados con DPAPI del usuario actual y traduce TODAS sus
+    /// categorías de error (REMEDIACIÓN 009) sin exponer secretos.
     /// </summary>
     private string? CapturarPasswordTemporal()
     {
@@ -132,13 +147,18 @@ public partial class ConexionesView : UserControl
 
     private void Guardar(object sender, RoutedEventArgs e)
     {
-        // REMEDIACIÓN 008: la política de credenciales decide QUÉ se persiste; si
-        // lanza (legado sin reintroducir, DPAPI roto), NADA se escribe en
-        // connections.json y el mensaje jamás comunica un éxito falso.
+        // REMEDIACIÓN 009: transaccionalidad memoria+disco. El editor produce un CLON
+        // (LeerEditor); la política se aplica a la copia; TrySave construye la lista
+        // resultante SIN tocar la lista viva; el archivo se escribe; y SOLO tras
+        // confirmar la escritura se sustituye AppState.Perfiles y la selección de la
+        // interfaz. Cualquier fallo (rechazo de legado, cifrado, escritura) deja el
+        // archivo Y la memoria con el estado anterior exacto; los demás perfiles y los
+        // heredados rechazados se conservan intactos. El mensaje nunca comunica éxito
+        // si no hubo persistencia real.
         ConnectionProfile p;
         try
         {
-            p = LeerEditor();
+            p = LeerEditor();   // clon del perfil seleccionado (o nuevo)
             ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
         }
         catch (ProfilePasswordPolicy.LegacyPasswordRejectException ex)
@@ -153,10 +173,12 @@ public partial class ConexionesView : UserControl
         }
         if (!AppState.Instance.Store.TrySave(AppState.Instance.Perfiles, out var listaNueva, out var persistError, p))
         {
-            // El perfil rechazado NUNCA llegó a escribirse: la lista persistida sigue intacta.
+            // El perfil NUNCA llegó a escribirse: la lista persistida sigue intacta y
+            // AppState.Perfiles NO se toca (sigue siendo la lista anterior).
             Mostrar(false, $"No se pudo guardar el perfil: {persistError}");
             return;
         }
+        // Escritura confirmada: ahora sí se actualiza el estado en memoria y la UI.
         AppState.Instance.Perfiles = listaNueva;
         CargarLista();
         ListaPerfiles.SelectedItem = p;
