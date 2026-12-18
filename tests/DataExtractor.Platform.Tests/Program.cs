@@ -1385,9 +1385,11 @@ try
         && object.ReferenceEquals(vivo6[0], refUno) && object.ReferenceEquals(vivo6[2], refTres)
         && Temporales() == 0);
 
-    // U12-8: FORMATO — el JSON persistido sigue siendo el de siempre:
-    // indentado y sin campos null (DefaultIgnoreCondition se respeta).
-    var json8 = Leer();
+    // U12-8: FORMATO — el JSON persistido sigue siendo el de siempre: INDENTADO y
+    // sin campos null (DefaultIgnoreCondition se respeta). NewLine-agnóstico: en
+    // .NET 8+ System.Text.Json usa Environment.NewLine del sistema (\r\n en
+    // Windows, \n en Linux); lo verificado es el formato, no el EOL concreto.
+    var json8 = Leer().Replace("\r\n", "\n");
     Fact("U12_8_FORMATO", json8.Contains("[\n  {") && !json8.Contains("\"SqlUser\": null"));
 }
 catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name + ":" + ex.Message); }
