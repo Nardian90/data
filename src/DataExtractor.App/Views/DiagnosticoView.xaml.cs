@@ -15,9 +15,17 @@ public partial class DiagnosticoView : UserControl
         DpHasta.SelectedDate = DateTime.Today;
     }
 
+    /// <summary>PR #5: proveedor del entorno; null si no hay (Real sin conexión, Demo sin activar).</summary>
+    private static Core.Data.IValesProvider? Proveedor()
+    {
+        var st = AppState.Instance;
+        if (st.Modo == Services.ModoApp.Demo) return st.RepoDemo;
+        return st.Repo;
+    }
+
     private async void VerificarEsquema(object sender, RoutedEventArgs e)
     {
-        var repo = AppState.Instance.Repo;
+        var repo = Proveedor();
         if (repo is null)
         {
             ((MainWindow)Application.Current.MainWindow).Notificar("No hay conexión activa.", "error");
@@ -34,8 +42,8 @@ public partial class DiagnosticoView : UserControl
             var encontradas = tablas.Select(t => t.Tabla).ToHashSet();
             var faltan = esperadas.Except(encontradas).ToList();
             LbEsquema.Text = faltan.Count == 0
-                ? $"✔ Esquema compatible: {encontradas.Count}/19 tablas presentes."
-                : $"⚠ Faltan tablas: {string.Join(", ", faltan)}";
+                ? $"Esquema compatible: {encontradas.Count}/19 tablas presentes."
+                : $"Faltan tablas: {string.Join(", ", faltan)}";
         }
         catch (Exception ex)
         {
@@ -45,7 +53,7 @@ public partial class DiagnosticoView : UserControl
 
     private async void VerRango(object sender, RoutedEventArgs e)
     {
-        var repo = AppState.Instance.Repo;
+        var repo = Proveedor();
         if (repo is null) return;
         try
         {
@@ -62,7 +70,7 @@ public partial class DiagnosticoView : UserControl
 
     private async void Comparar(object sender, RoutedEventArgs e)
     {
-        var repo = AppState.Instance.Repo;
+        var repo = Proveedor();
         if (repo is null)
         {
             ((MainWindow)Application.Current.MainWindow).Notificar("No hay conexión activa.", "error");
@@ -114,7 +122,7 @@ public partial class DiagnosticoView : UserControl
 
     private async void VerVistaB(object sender, RoutedEventArgs e)
     {
-        var repo = AppState.Instance.Repo;
+        var repo = Proveedor();
         if (repo is null) return;
         var desde = DpDesde.SelectedDate ?? new DateTime(2019, 6, 1);
         var hasta = DpHasta.SelectedDate ?? DateTime.Today;

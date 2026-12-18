@@ -73,7 +73,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Seleccionar conceptos…" Style="{StaticResource BtnSecundario}" Click="AbrirConceptos"/>
                             <TextBlock x:Name="LbConceptos" VerticalAlignment="Center" Margin="10,0,0,0"
-                                       Foreground="{StaticResource BruTextoSuave}" FontSize="12" Text="Todos los conceptos de salida"/>
+                                       Foreground="{StaticResource Brush.TextSuave}" FontSize="12" Text="Todos los conceptos de salida"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -188,8 +188,8 @@
                 </DataGrid>
 
                 <!-- Paginación -->
-                <Border Grid.Row="1" BorderBrush="{StaticResource BruBorde}" BorderThickness="0,1,0,0"
-                        Background="#FAFBFC" Padding="12,8">
+                <Border Grid.Row="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0"
+                        Background="{StaticResource Brush.SurfaceAlt}" Padding="12,8">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -197,16 +197,16 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" x:Name="LbInfoPagina" VerticalAlignment="Center"
-                                   Foreground="{StaticResource BruTextoSuave}" FontSize="12" Text="Sin resultados"/>
+                                   Foreground="{StaticResource Brush.TextSuave}" FontSize="12" Text="Sin resultados"/>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="⏮" Style="{StaticResource BtnSecundario}" Click="PagPrimera" Width="38" Padding="0"/>
                             <Button Content="◀" Style="{StaticResource BtnSecundario}" Click="PagAnterior" Width="38" Padding="0" Margin="6,0,0,0"/>
                             <TextBlock x:Name="LbPagina" VerticalAlignment="Center" Margin="12,0" FontSize="12.5"
-                                       Foreground="{StaticResource BruTexto}">Página 1</TextBlock>
+                                       Foreground="{StaticResource Brush.Text}">Página 1</TextBlock>
                             <Button Content="▶" Style="{StaticResource BtnSecundario}" Click="PagSiguiente" Width="38" Padding="0"/>
                             <Button Content="⏭" Style="{StaticResource BtnSecundario}" Click="PagUltima" Width="38" Padding="0" Margin="6,0,0,0"/>
                             <TextBlock Text="Filas:" VerticalAlignment="Center" Margin="16,0,4,0" FontSize="12"
-                                       Foreground="{StaticResource BruTextoSuave}"/>
+                                       Foreground="{StaticResource Brush.TextSuave}"/>
                             <ComboBox x:Name="CbPorPagina" Width="80" Style="{StaticResource Combo}"
                                       SelectionChanged="PorPaginaCambio" SelectedIndex="1">
                                 <ComboBoxItem Content="100"/>
@@ -226,7 +226,7 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ProgressBar Style="{StaticResource Progreso}" Width="260" Margin="0,0,0,12"/>
                 <TextBlock x:Name="OverlayTxt" Text="Consultando…" FontSize="13"
-                           Foreground="{StaticResource BruTexto}" HorizontalAlignment="Center"/>
+                           Foreground="{StaticResource Brush.Text}" HorizontalAlignment="Center"/>
             </StackPanel>
         </Border>
     </Grid>

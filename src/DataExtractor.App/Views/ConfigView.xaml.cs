@@ -12,6 +12,30 @@ public partial class ConfigView : UserControl
         InitializeComponent();
         TxTimeout.Text = AppSettings.Instance.TimeoutSegundos.ToString();
         TxFilas.Text = AppSettings.Instance.FilasPorPagina.ToString();
+        // PR #5: tema actual (Oscuro por defecto) — los radios disparan el cambio
+        // solo por interacción del usuario (flag para evitar el evento de arranque).
+        _temaActual = Themes.ThemeSettings.Load();
+        _cargando = true;
+        (TemaActual == Themes.ThemeKind.Dark ? RbTemaOscuro : RbTemaClaro).IsChecked = true;
+        _cargando = false;
+    }
+
+    private readonly Themes.ThemeKind _temaActual;
+    private bool _cargando;
+
+    private Themes.ThemeKind TemaActual => _temaActual;
+
+    private void TemaOscuro(object sender, RoutedEventArgs e) => CambiarTema(Themes.ThemeKind.Dark);
+    private void TemaClaro(object sender, RoutedEventArgs e) => CambiarTema(Themes.ThemeKind.Light);
+
+    /// <summary>Cambio en caliente: sustituye el diccionario de valores en la raíz,
+    /// persiste la preferencia y notifica. Sin reinicio (spec §1.1).</summary>
+    private void CambiarTema(Themes.ThemeKind tema)
+    {
+        if (_cargando) return;
+        Themes.ThemeManager.Switch(tema);
+        Themes.ThemeSettings.Save(tema);
+        ((MainWindow)Application.Current.MainWindow).Notificar($"Tema {Themes.ThemeManager.NameOf(tema).ToLower()} aplicado");
     }
 
     private void Guardar(object sender, RoutedEventArgs e)

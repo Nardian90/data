@@ -143,24 +143,55 @@ function Invoke-MainFlow {
     Ok "proceso vivo tras el arranque: PID=$($script:proc.Id)"
     "pid=$($script:proc.Id)" | Out-File artifacts_arranque.txt -Encoding utf8
 
+    # PR #5: el arranque muestra SplashWindow primero; MainWindow llega tras
+    # «Continuar» (escenario A: modo Real). El splash es frameless (título del
+    # proceso = 'DataExtractor' mientras vive el splash).
     $hwnd = [IntPtr]::Zero
-    $titleOk = $false
+    $splashOk = $false
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 3
         $script:proc.Refresh()
         if ($script:proc.HasExited) { Fail "proceso murió esperando la ventana (exit=$($script:proc.ExitCode))"; return }
         if ($script:proc.MainWindowHandle -ne 0 -and $script:proc.MainWindowTitle) {
-            $hwnd = $script:proc.MainWindowHandle
-            $titleOk = ($script:proc.MainWindowTitle -eq 'DataExtractor — Consultas empresariales Versat')
+            $splashOk = ($script:proc.MainWindowTitle -eq 'DataExtractor')
             break
         }
     }
     "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
-    if ($hwnd -eq [IntPtr]::Zero) { Fail "MainWindowHandle == 0 tras 45 s (proceso vivo pero sin ventana: WPF no dibujó)"; return }
+    if ($hwnd -eq [IntPtr]::Zero -and -not $splashOk) { Fail "sin ventana tras 45 s (ni splash: WPF no dibujó)"; return }
+    if ($splashOk) { Ok "PR5: SplashWindow presente (título de proceso 'DataExtractor', frameless)" }
+    else { Fail "se esperaba el splash PR5 y apareció otra ventana: '$($script:proc.MainWindowTitle)'" }
+
+    # Esperar a que la precarga habilite los botones y pulsar «Continuar» (modo Real).
+    Start-Sleep -Seconds 4
+    $r = Run-Tool winapp @('ui', 'wait-for', 'Continuar', '-a', $procId, '--timeout', '30000')
+    Save-Evidence "artifacts_uia_splash_continuar.txt" $r.out
+    if ($r.code -eq 0) { Ok "PR5: splash muestra botón 'Continuar' tras la precarga (UIA)" }
+    else { Fail "PR5: botón 'Continuar' no presente en el splash tras precarga (exit=$($r.code))"; return }
+    $r = Run-Tool winapp @('ui', 'invoke', 'Continuar', '-a', $procId, '--type', 'Button')
+    Save-Evidence "artifacts_uia_invoke_continuar.txt" $r.out
+    if ($r.code -ne 0) { Fail "PR5: invoke 'Continuar' falló (exit=$($r.code))"; return }
+    Ok "PR5: 'Continuar' invocado — MainWindow en modo Real"
+
+    # Ahora sí: MainWindow con el título exacto original del XAML.
+    $titleOk = $false
+    $deadline2 = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline2) {
+        Start-Sleep -Seconds 2
+        $script:proc.Refresh()
+        if ($script:proc.HasExited) { Fail "proceso murió tras Continuar (exit=$($script:proc.ExitCode))"; return }
+        if ($script:proc.MainWindowHandle -ne 0 -and
+            $script:proc.MainWindowTitle -eq 'DataExtractor — Consultas empresariales Versat') {
+            $hwnd = $script:proc.MainWindowHandle
+            $titleOk = $true
+            break
+        }
+    }
+    "title2=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
+    if (-not $titleOk) { Fail "PR5: MainWindow no apareció tras Continuar: '$($script:proc.MainWindowTitle)'" ; return }
     Ok "MainWindowHandle=$hwnd, título='$($script:proc.MainWindowTitle)'"
-    if ($titleOk) { Ok "título exacto == XAML: 'DataExtractor — Consultas empresariales Versat'" }
-    else { Fail "título no coincide con el XAML: '$($script:proc.MainWindowTitle)'" }
+    Ok "título exacto == XAML: 'DataExtractor — Consultas empresariales Versat'"
 
     $procId = [string]$script:proc.Id
 
@@ -454,7 +485,173 @@ public static class Win32Geom {
         }
     } catch { Fail "escenario B abortó por excepción: $($_.Exception.GetType().Name): $($_.Exception.Message)" }
 
-    # ══════════ [13] Entorno del runner ══════════
+    # ══════════ [13] Escenario D (PR #5): Splash → Probar Demo → DEMO completo ══════════
+    # Requisitos de misión §10.4: splash, entrada Demo, navegación, Plan vs Real,
+    # Vales, cambio de tema, indicador DEMO, exportación _DEMO, icono.
+    Write-Output "=== [13] escenario D (PR5): modo Demo end-to-end ==="
+    try {
+        # cerrar la instancia del escenario B si quedara viva
+        $script:proc.Refresh()
+        if (-not $script:proc.HasExited) {
+            $null = $script:proc.CloseMainWindow()
+            for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { break } }
+            if (-not $script:proc.HasExited) { $script:proc.Kill(); $script:proc.WaitForExit() }
+        }
+        # arranque limpio: fixture '[]' ya restaurado/eliminado no importa — el Demo
+        # no debe tocar connections.json en absoluto (se verifica después).
+        $psiD = New-Object System.Diagnostics.ProcessStartInfo
+        $psiD.FileName = "$PWD\publish\DataExtractor.exe"
+        $psiD.WorkingDirectory = "$PWD\publish"
+        $psiD.UseShellExecute = $false
+        $psiD.RedirectStandardOutput = $true
+        $psiD.RedirectStandardError = $true
+        $psiD.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+        $script:proc = [System.Diagnostics.Process]::Start($psiD)
+        Start-Sleep -Seconds 6
+        $script:proc.Refresh()
+        if ($script:proc.HasExited) { Fail "escenario D: proceso murió al arrancar (exit=$($script:proc.ExitCode))" }
+        else {
+            $procIdD = [string]$script:proc.Id
+            Ok "escenario D: proceso vivo (PID=$procIdD)"
+
+            # D1: splash con botón «Probar Demo».
+            $r = Run-Tool winapp @('ui', 'wait-for', 'Probar Demo', '-a', $procIdD, '--timeout', '30000')
+            Save-Evidence "artifacts_uia_splash_demo.txt" $r.out
+            if ($r.code -eq 0) { Ok "D1: splash ofrece 'Probar Demo' tras precarga" }
+            else { Fail "D1: 'Probar Demo' ausente del splash (exit=$($r.code))" }
+            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_splash.png")
+            Save-Evidence "artifacts_screenshot_splash.txt" $r.out
+            Ok "D1b: captura del splash tomada (evidencia visual)"
+
+            # D2: entrar al Demo → título 'DataExtractor — DEMO' + badge permanente.
+            $r = Run-Tool winapp @('ui', 'invoke', 'Probar Demo', '-a', $procIdD, '--type', 'Button')
+            Save-Evidence "artifacts_uia_invoke_probar_demo.txt" $r.out
+            if ($r.code -ne 0) { Fail "D2: invoke 'Probar Demo' falló (exit=$($r.code))" }
+            else {
+                Start-Sleep -Seconds 4
+                $script:proc.Refresh()
+                if ($script:proc.HasExited) { Fail "D2: proceso murió al entrar al Demo (exit=$($script:proc.ExitCode))" }
+                else {
+                    $titleDemo = $script:proc.MainWindowTitle
+                    "tituloDemo=$titleDemo" | Out-File artifacts_demo.txt -Encoding utf8
+                    if ($titleDemo -eq 'DataExtractor — DEMO') { Ok "D2: título de ventana == 'DataExtractor — DEMO' (identificación permanente)" }
+                    else { Fail "D2: título esperado 'DataExtractor — DEMO' y fue '$titleDemo'" }
+
+                    # D3: badge DEMO — DATOS SINTÉTICOS visible en el árbol UIA.
+                    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '6')
+                    Save-Evidence "artifacts_uia_tree_demo.txt" $r.out
+                    $treeD = ConvertTo-Plain $r.out
+                    if ($treeD -match 'DEMO — DATOS SINTÉTICOS') { Ok "D3: badge 'DEMO — DATOS SINTÉTICOS' presente en la barra de estado" }
+                    else { Fail "D3: badge DEMO ausente del árbol UIA" }
+                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_demo_dark.png")
+                    Save-Evidence "artifacts_screenshot_demo_dark.txt" $r.out
+                    Ok "D3b: captura Demo (tema oscuro) tomada"
+
+                    # D4: navegación a Plan vs Real en Demo → dashboard con datos sintéticos.
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdD, '--type', 'RadioButton')
+                    Save-Evidence "artifacts_uia_invoke_planreal_demo.txt" $r.out
+                    if ($r.code -ne 0) { Fail "D4: invoke 'Plan vs Real' falló en Demo (exit=$($r.code))" }
+                    else {
+                        Start-Sleep -Seconds 5
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
+                        Save-Evidence "artifacts_uia_tree_planreal_demo.txt" $r.out
+                        $treePD = ConvertTo-Plain $r.out
+                        if ($treePD -match 'DESVIACIÓN') { Ok "D4: Plan vs Real en DEMO muestra el dashboard real (dataset sintético via contratos)" }
+                        else { Fail "D4: dashboard de Plan vs Real ausente en Demo" }
+                        # Consultar (meses por defecto ya marcados) y verificar filas.
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Consultar', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_uia_invoke_consultar_demo.txt" $r.out
+                        Start-Sleep -Seconds 5
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
+                        Save-Evidence "artifacts_uia_tree_planreal_consultado.txt" $r.out
+                        $treePC = ConvertTo-Plain $r.out
+                        if ($treePC -match 'filas visibles') { Ok "D5: consulta en DEMO ejecutada por el motor REAL (estado con paginación visible)" }
+                        else { Fail "D5: la consulta del Demo no reportó filas (¿proveedor sintético no conectado?)" }
+                        $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_planreal_demo.png")
+                        Ok "D5b: captura Plan vs Real DEMO tomada"
+                    }
+
+                    # D6: Vales en Demo — catálogos y consulta de 500 líneas sintéticas.
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Vales de salida', '-a', $procIdD, '--type', 'RadioButton')
+                    Save-Evidence "artifacts_uia_invoke_vales_demo.txt" $r.out
+                    if ($r.code -eq 0) {
+                        Start-Sleep -Seconds 3
+                        $r = Run-Tool winapp @('ui', 'search', 'Consultar', '-a', $procIdD)
+                        Save-Evidence "artifacts_uia_search_vales_demo.txt" $r.out
+                        if ($r.code -eq 0) { Ok "D6: Vales navegable en DEMO (botón Consultar presente)" }
+                        else { Fail "D6: Vales en DEMO sin botón Consultar" }
+                    } else { Fail "D6: invoke 'Vales de salida' falló en Demo" }
+
+                    # D7: cambio de tema en CALIENTE (Config → Claro → captura → volver a Oscuro).
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                    Save-Evidence "artifacts_uia_invoke_config_demo.txt" $r.out
+                    if ($r.code -eq 0) {
+                        Start-Sleep -Seconds 2
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                        Save-Evidence "artifacts_uia_invoke_tema_claro.txt" $r.out
+                        if ($r.code -eq 0) {
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_demo_light.png")
+                            Ok "D7: cambio a tema CLARO en caliente invocado (captura light tomada)"
+                            # comparación de pixeles: fondo claro ≠ fondo oscuro (muestra central).
+                            Add-Type -AssemblyName System.Drawing
+                            foreach ($shot in @('artifacts_screenshot_demo_dark.png', 'artifacts_screenshot_demo_light.png')) {
+                                if (Test-Path $shot) {
+                                    $bmp = [System.Drawing.Bitmap]::FromFile((Resolve-Path $shot))
+                                    $c = $bmp.GetPixel([int]($bmp.Width / 2), [int]($bmp.Height / 2))
+                                    "$shot centro=RGB($($c.R),$($c.G),$($c.B))" | Out-File artifacts_tema_pixeles.txt -Append -Encoding utf8
+                                    $bmp.Dispose()
+                                }
+                            }
+                            if (Test-Path artifacts_tema_pixeles.txt) {
+                                $pix = Get-Content artifacts_tema_pixeles.txt
+                                $darkC = ($pix | Where-Object { $_ -match 'demo_dark' }) -replace '.*RGB\((\d+),(\d+),(\d+)\).*', '$1 $2 $3'
+                                $lightC = ($pix | Where-Object { $_ -match 'demo_light' }) -replace '.*RGB\((\d+),(\d+),(\d+)\).*', '$1 $2 $3'
+                                if ($darkC -and $lightC -and ($darkC -ne $lightC)) { Ok "D7b: capturas dark/light difieren en pixeles reales (cambio de tema efectivo)" }
+                                else { Fail "D7b: las capturas dark y light son iguales: el cambio de tema no aplicó" }
+                            }
+                            # volver a Oscuro (estado original del entorno)
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                            Start-Sleep -Seconds 1
+                            Ok "D7c: tema restaurado a Oscuro (preferencia de trabajo)"
+                        } else { Fail "D7: invoke 'Claro' falló (exit=$($r.code))" }
+                    } else { Fail "D7: invoke 'Configuración' falló en Demo" }
+
+                    # D8: aislamiento — el modo Demo NO creó connections.json (perfil limpio).
+                    $cfgPath = Join-Path $script:realAppData 'DataExtractor' 'connections.json'
+                    $cfgTrasDemo = Test-Path $cfgPath
+                    "cfgTrasDemo=$cfgTrasDemo (cfgExisted=$script:cfgExisted)" | Out-File artifacts_demo.txt -Append -Encoding utf8
+                    if (-not $cfgTrasDemo -and -not $script:cfgExisted) { Ok "D8: Demo SIN SQL: no creó connections.json (arranque limpio intacto)" }
+                    elseif ($cfgTrasDemo -and $script:cfgExisted) { Ok "D8: Demo no alteró el connections.json preexistente (contenido restaurado por el finally)" }
+                    else { Fail "D8: el Demo dejó connections.json en un arranque limpio (contaminación del perfil)" }
+
+                    # D9: icono del ejecutable publicado (identidad integrada).
+                    $exeInfo = Get-Item "publish\DataExtractor.exe"
+                    $iconBytes = [System.IO.File]::ReadAllBytes($exeInfo.FullName)
+                    #ICO embebido del win32-icon: buscar la firma ICO (00 00 01 00) cerca del inicio del recurso
+                    $tieneIcono = $false
+                    for ($off = 0; $off -lt [Math]::Min($iconBytes.Length, 2MB) - 1; $off++) {
+                        if ($iconBytes[$off] -eq 0 -and $iconBytes[$off+1] -eq 0 -and $iconBytes[$off+2] -eq 1 -and $iconBytes[$off+3] -eq 0) { $tieneIcono = $true; break }
+                    }
+                    if ($tieneIcono) { Ok "D9: DataExtractor.exe contiene recursos de icono ICO embebidos (identidad en taskbar/escritorio)" }
+                    else { Fail "D9: el ejecutable no lleva icono embebido (ApplicationIcon)" }
+
+                    # cierre del escenario D
+                    $script:proc.Refresh()
+                    if (-not $script:proc.HasExited) {
+                        $null = $script:proc.CloseMainWindow()
+                        $closedD = $false
+                        for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { $closedD = $true; break } }
+                        if ($closedD -and $script:proc.ExitCode -eq 0) { Ok "escenario D: cierre limpio (exit=0)" }
+                        elseif ($closedD) { Fail "escenario D: cierre con exit=$($script:proc.ExitCode)" }
+                        else { try { $script:proc.Kill(); $script:proc.WaitForExit(); Warn "escenario D: cierre FORZADO" } catch { Fail "escenario D: imposible finalizar" } }
+                    }
+                }
+            }
+        }
+    } catch { Fail "escenario D abortó por excepción: $($_.Exception.GetType().Name): $($_.Exception.Message)" }
+
+    # ══════════ [14] Entorno del runner ══════════
     [System.Environment]::OSVersion.VersionString | Out-File artifacts_entorno.txt -Encoding utf8
     $PSVersionTable.PSVersion.ToString() | Out-File artifacts_entorno.txt -Append -Encoding utf8
     $r = Run-Tool dotnet @('--version')

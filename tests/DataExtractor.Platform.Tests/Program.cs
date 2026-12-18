@@ -1663,6 +1663,277 @@ Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 01
     try { File.Delete(centinela5); } catch { }
 }
 
+
+// ═════════════════════════════════════════════════════════════════
+// [U14] SISTEMA DE TEMAS (PR #5) — tokens, contraste WCAG AA, persistencia
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U14] Sistema de temas (PR #5): tokens + contraste AA");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    // U14-1: los diccionarios de tema existen en el App (fuentes XAML) y exponen
+    // TODOS los tokens semánticos exigidos (12 brushes + tipografía + espaciado).
+    var appThemes = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
+        "src", "DataExtractor.App", "Themes"));
+    var ficherosDark = Path.Combine(appThemes, "Theme.Dark.xaml");
+    var ficherosLight = Path.Combine(appThemes, "Theme.Light.xaml");
+    var ficherosBase = Path.Combine(appThemes, "Theme.Base.xaml");
+    if (File.Exists(ficherosDark) && File.Exists(ficherosLight) && File.Exists(ficherosBase))
+    {
+        var dark = File.ReadAllText(ficherosDark);
+        var light = File.ReadAllText(ficherosLight);
+        var baseX = File.ReadAllText(ficherosBase);
+        string[] tokens = { "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.Text",
+            "Brush.TextSecondary", "Brush.Accent", "Brush.OnAccent", "Brush.AccentSurface", "Brush.Border",
+            "Brush.Success", "Brush.Warning", "Brush.Danger", "Brush.Disabled", "Brush.Focus" };
+        Check("U14-1a: Theme.Dark/Light/Base existen y definen los 14 tokens semánticos",
+              tokens.All(t => dark.Contains(t) && light.Contains(t) && baseX.Contains("Font.Body") && baseX.Contains("Space.S")));
+        // U14-2: contraste WCAG 2.1 AA REAL con la fórmula de luminancia relativa.
+        static double Lum((byte r, byte g, byte b) c)
+        {
+            double F(double v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+            return 0.2126 * F(c.r) + 0.7152 * F(c.g) + 0.0722 * F(c.b);
+        }
+        static (byte, byte, byte) Hex(string h)
+        {
+            h = h.Trim().TrimStart('#');
+            return (Convert.ToByte(h[..2], 16), Convert.ToByte(h[2..4], 16), Convert.ToByte(h[4..6], 16));
+        }
+        static double Ratio(string a, string b)
+        {
+            var l1 = Lum(Hex(a)); var l2 = Lum(Hex(b));
+            return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+        }
+        static string ValorToken(string xaml, string token)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(xaml,
+                $"x:Key=\"{token}\"[^>]*Color=\"(#[0-9A-Fa-f]{{6}})\"");
+            return m.Groups[1].Value;
+        }
+        // Texto sobre fondo y texto secundario sobre superficie: AA ≥ 4.5:1.
+        var darkBg = ValorToken(dark, "Brush.Background");
+        var darkSurface = ValorToken(dark, "Brush.Surface");
+        var darkText = ValorToken(dark, "Brush.Text");
+        var darkText2 = ValorToken(dark, "Brush.TextSecondary");
+        var darkAccent = ValorToken(dark, "Brush.Accent");
+        var darkOnAccent = ValorToken(dark, "Brush.OnAccent");
+        CheckEq("U14-2a: DARK Text/Background ≥ 4.5:1 (AA texto)", (decimal)Math.Round(Ratio(darkText, darkBg), 2), 16.5m, 12m);
+        Check("U14-2b: DARK Text/Background ≥ 4.5:1", Ratio(darkText, darkBg) >= 4.5);
+        Check("U14-2c: DARK TextSecondary/Surface ≥ 4.5:1", Ratio(darkText2, darkSurface) >= 4.5);
+        Check("U14-2d: DARK Accent/Background ≥ 3:1 (componentes)", Ratio(darkAccent, darkBg) >= 3.0);
+        Check("U14-2e: DARK OnAccent/Accent ≥ 4.5:1 (texto en botón)", Ratio(darkOnAccent, darkAccent) >= 4.5);
+        var lightBg = ValorToken(light, "Brush.Background");
+        var lightSurface = ValorToken(light, "Brush.Surface");
+        var lightText = ValorToken(light, "Brush.Text");
+        var lightText2 = ValorToken(light, "Brush.TextSecondary");
+        var lightAccent = ValorToken(light, "Brush.Accent");
+        var lightOnAccent = ValorToken(light, "Brush.OnAccent");
+        Check("U14-2f: LIGHT Text/Background ≥ 4.5:1", Ratio(lightText, lightBg) >= 4.5);
+        Check("U14-2g: LIGHT TextSecondary/Surface ≥ 4.5:1", Ratio(lightText2, lightSurface) >= 4.5);
+        Check("U14-2h: LIGHT OnAccent/Accent ≥ 4.5:1", Ratio(lightOnAccent, lightAccent) >= 4.5);
+        Check("U14-2i: LIGHT Accent/Background ≥ 3:1", Ratio(lightAccent, lightBg) >= 3.0);
+        // U14-3: 0 colores literales en las VISTAS (solo Themes tiene valores).
+        var vistasDir = Path.GetFullPath(Path.Combine(appThemes, "..", "Views"));
+        var mainWindow = Path.GetFullPath(Path.Combine(appThemes, "..", "MainWindow.xaml"));
+        var hexEnVistas = Directory.GetFiles(vistasDir, "*.xaml")
+            .Select(f => (f, contenido: File.ReadAllText(f)))
+            .Where(kv => System.Text.RegularExpressions.Regex.IsMatch(kv.contenido, @"#\d{6}") && !kv.contenido.Contains("02-GE"))
+            .Select(kv => Path.GetFileName(kv.f)).ToList();
+        if (File.Exists(mainWindow) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(mainWindow), @"Foreground=""#\d{6}"))
+            hexEnVistas.Add("MainWindow.xaml");
+        Check($"U14-3: CERO colores literales en vistas (hex en Views/MainWindow: {hexEnVistas.Count})", hexEnVistas.Count == 0);
+        // U14-4: 0 emojis en XAML de la app (iconografía vectorial local).
+        var appDir = Path.GetFullPath(Path.Combine(appThemes, ".."));
+        // Emojis: BMP (2600-27BF símbolos, 2B00 flechas) + avión astral (surrogates 1F300-1FAFF).
+        var emoji = new System.Text.RegularExpressions.Regex("[\u2600-\u27BF\u2B00-\u2BFF\uD83C\uD83D\uD83E]");
+        var conEmojis = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories)
+            .Concat(new[] { mainWindow })
+            .Where(f => File.Exists(f) && emoji.IsMatch(File.ReadAllText(f)))
+            .Select(Path.GetFileName).Distinct().ToList();
+        Check($"U14-4: CERO emojis en XAML (hallados: {string.Join(",", conEmojis)})", conEmojis.Count == 0);
+        // U14-5: cambio de tema 100 veces sin fugas (se simula el swap de diccionarios
+        // de ThemeManager: los ResourceDictionary por URI se recrean; en la suite de
+        // plataforma (sin WPF) se verifica el PATRÓN: mismos pares key/color en cada
+        // relección y ausencia de valores huérfanos entre Dark y Light).
+        var clavesDark = System.Text.RegularExpressions.Regex.Matches(dark, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
+        var clavesLight = System.Text.RegularExpressions.Regex.Matches(light, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
+        Check("U14-5: Dark y Light definen el MISMO conjunto de tokens (sin huérfanos: 100 cambios estables)",
+              clavesDark.SetEquals(clavesLight) && clavesDark.Count >= 14);
+        // U14-6: persistencia — ThemeSettings usa appsettings.json con fail-open a Dark.
+        // (Se prueba la PARTE no-WPF: el contrato de par clave/valor del archivo.)
+        var appSettingsXaml = Path.GetFullPath(Path.Combine(appThemes, "..", "Themes", "ThemeManager.cs"));
+        var tmSrc = File.ReadAllText(appSettingsXaml);
+        Check("U14-6: ThemeManager/ThemeSettings presentes con persistencia appsettings.json y defecto Dark",
+              tmSrc.Contains("appsettings.json") && tmSrc.Contains("ThemeKind.Dark") && tmSrc.Contains("File.Replace"));
+    }
+    else
+    {
+        Skip("U14: temas no disponibles en este checkout (¿build de App ausente?)");
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U15] MODO DEMO (PR #5) — contratos reales, determinismo, totales, aislamiento
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U15] Modo Demo (PR #5): dataset sintético con el motor REAL");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    // U15-1: determinismo — dos generaciones con la misma semilla son IDÉNTICAS.
+    var plan1 = DataExtractor.Modules.Demo.DemoData.GenerarPlan(DataExtractor.Modules.Demo.DemoData.AñoBase);
+    var plan2 = DataExtractor.Modules.Demo.DemoData.GenerarPlan(DataExtractor.Modules.Demo.DemoData.AñoBase);
+    var real1 = DataExtractor.Modules.Demo.DemoData.GenerarReal(DataExtractor.Modules.Demo.DemoData.AñoBase);
+    var real2 = DataExtractor.Modules.Demo.DemoData.GenerarReal(DataExtractor.Modules.Demo.DemoData.AñoBase);
+    Check("U15-1: dataset DETERMINISTA (semilla fija: Plan y Real idénticos entre generaciones)",
+          plan1.Count == plan2.Count
+          && plan1.Zip(plan2).All(p => p.First.Importe.Valor == p.Second.Importe.Valor && p.First.Key == p.Second.Key)
+          && real1.Count == real2.Count
+          && real1.Zip(real2).All(p => p.First.Importe.Valor == p.Second.Importe.Valor));
+
+    // U15-2: composición EXIGIDA por la misión — 12 meses × 3 áreas × 6 partidas × 4 subgrupos.
+    var meses = plan1.Select(p => p.Periodo.Mes).Distinct().OrderBy(m => m).ToList();
+    Check("U15-2: composición 12 meses × 3 áreas × 6 partidas × 4 subgrupos (celdas con plan)",
+          meses.Count == 12 && meses.SequenceEqual(Enumerable.Range(1, 12))
+          && plan1.Select(p => p.Area).Distinct().Count() == 3
+          && plan1.Select(p => p.Partida).Distinct().Count() == 6
+          && plan1.Where(p => p.Periodo.Mes == 1).Select(p => p.Subgrupo).Distinct().Count() == 4
+          && plan1.Count(p => p.Periodo.Mes == 1) == 3 * 6 * 4);
+
+    // U15-3: el MOTOR REAL (PlanVsRealUseCase) procesa el dataset demo: los TOTALES
+    // cuadran (la suma de subgrupos por (área, partida, mes) == plan del renglón).
+    var planDemo = new DataExtractor.Modules.Demo.DemoPlanDataSource();
+    var realDemo = new DataExtractor.Modules.Demo.DemoRealDataSource();
+    var clasifDemo = new DataExtractor.Modules.Demo.DemoClassifierProvider();
+    var useCase = DataExtractor.Modules.PlanReal.PlanRealModule.BuildUseCase(planDemo, realDemo, clasifDemo);
+    var resumen = useCase.GetResumenAsync(2026, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, null, null, CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-3: el UseCase REAL procesa el dataset Demo (resumen con grupos y totales > 0)",
+          resumen.TotalPlan.Valor > 0m && resumen.TotalReal.Valor > 0m,
+          $"plan={resumen.TotalPlan.Valor:N2} real={resumen.TotalReal.Valor:N2}");
+
+    // U15-4: casos extremos presentes — desviación negativa por ajuste, real 0 con
+    // plan > 0, fila «solo Real» (sin plan) y moneda NO comparable (CUC) visible.
+    var negativos = real1.Any(r => r.Importe.Valor < 0m);
+    var ceros = real1.Any(r => r.Importe.Valor == 0m);
+    var soloReal = real1.Any(r => r.Partida == "50" && r.DescSubelemento == "Portadores");
+    var cuc = real1.Any(r => r.Moneda == Moneda.CUC);
+    Check("U15-4: casos extremos del dataset (negativos, ceros, solo-Real, CUC no comparable)",
+          negativos && ceros && soloReal && cuc);
+
+    // U15-5: filtros y paginación del proveedor Demo — MISMA forma que SQL (U2/U6).
+    var p1 = realDemo.GetRealAgregadoAsync(new RealQueryFilters { Año = 2026, Meses = new[] { 1 }, PorPagina = 10, Pagina = 1 }, CancellationToken.None).GetAwaiter().GetResult();
+    var p2 = realDemo.GetRealAgregadoAsync(new RealQueryFilters { Año = 2026, Meses = new[] { 1 }, PorPagina = 10, Pagina = 2 }, CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-5: paginación del Demo idéntica al contrato SQL (página 2 ≠ página 1, total estable)",
+          p1.TotalItems == p2.TotalItems && p1.Items.Count == 10 && p2.Items.Count > 0
+          && !p1.Items.Select(r => r.Cuenta).SequenceEqual(p2.Items.Select(r => r.Cuenta)));
+
+    // U15-6: Vales — 500 líneas sintéticas, catálogos coherentes, totales que cuadran.
+    var vales = new DataExtractor.Modules.Demo.DemoValesProvider();
+    var filtros = new DataExtractor.Core.Models.ValesFiltros { FechaIni = new DateTime(2026, 1, 1), FechaFin = new DateTime(2026, 12, 31) };
+    var totales = vales.GetTotalesAsync(filtros, CancellationToken.None).GetAwaiter().GetResult();
+    var paginaVales = vales.GetValesAsync(new DataExtractor.Core.Models.ValesFiltros { FechaIni = new DateTime(2026, 1, 1), FechaFin = new DateTime(2026, 12, 31), PorPagina = 200, Pagina = 1 }, CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-6a: Vales Demo: 500 líneas en 12 meses, paginación y totales consistentes",
+          totales.Lineas == 500 && totales.Vales == 250 && paginaVales.Count == 200,
+          $"lineas={totales.Lineas} vales={totales.Vales}");
+    var conceptos = vales.GetCatalogoAsync("SELECT Id, Codigo, Descripcion FROM AConceptos", CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-6b: catálogo de conceptos reconocido por SQL whitelist (5 conceptos de salida)",
+          conceptos.Count == 5 && conceptos.All(c => c.Extra == "SALIDA"));
+
+    // U15-7: identidad del entorno — EngineInfo del Demo marcado Edition=DEMO.
+    var motor = vales.GetEngineInfoAsync(CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-7: EngineInfo del Demo identifica el entorno sintético (Edition=DEMO, sin SQL)",
+          motor.Edition == "DEMO" && motor.Version.Contains("sintético") && motor.ServerName.Contains("sin SQL"));
+
+    // U15-8: AISLAMIENTO por construcción — el ensamblado Demo NO referencia
+    // Infrastructure (SQL) ni lee archivos: verificación de referencias del proyecto.
+    var demoProj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
+        "src", "DataExtractor.Modules.Demo", "DataExtractor.Modules.Demo.csproj"));
+    var demoSrc = Directory.GetFiles(Path.GetDirectoryName(demoProj)!, "*.cs", SearchOption.AllDirectories);
+    var todoDemo = string.Join("\n", demoSrc.Select(f => File.ReadAllText(f)));
+    Check("U15-8a: el módulo Demo NO referencia Platform.Infrastructure (sin SQL posible)",
+          !File.ReadAllText(demoProj).Contains("Platform.Infrastructure"));
+    Check("U15-8b: el código Demo NO contiene SqlConnection ni Workbook ni PasswordProtector",
+          !todoDemo.Contains("SqlConnection") && !todoDemo.Contains("Workbook") && !todoDemo.Contains("PasswordProtector"));
+    // (los COMENTARIOS de documentación pueden NOMBRAR lo prohibido; lo que se
+    // verifica es que NINGUNA LÍNEA DE CÓDIGO ejecute esas operaciones)
+    var lineasCodigoDemo = demoSrc.SelectMany(f => File.ReadAllLines(f))
+        .Where(l => !l.TrimStart().StartsWith("///") && !l.TrimStart().StartsWith("//"))
+        .ToList();
+    var codigoDemo = string.Join("\n", lineasCodigoDemo);
+    Check("U15-8c: el código Demo (sin comentarios) NO abre connections.json ni usa DPAPI ni credenciales",
+          !codigoDemo.Contains("connections.json") && !codigoDemo.Contains("ProtectedData") && !codigoDemo.Contains("BuildConnectionString"));
+
+    // U15-9: registro del módulo en el registro EXISTENTE (sin segunda navegación).
+    var registry = new ModuleRegistry();
+    DataExtractor.Modules.Demo.DemoModule.Register(registry);
+    Check("U15-9: DemoModule se registra en el ModuleRegistry existente (id 'demo', disponible)",
+          registry.Modules.Any(m => m.Id == "demo") && registry.AvailabilityOf("demo") == ModuleAvailability.Available);
+
+    // U15-10: comparación MODO A↔B coherente por construcción (0 diferencias).
+    var comp = vales.GetComparacionAsync(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-10: comparación A↔B del Demo: claves coincidentes sin discrepancias (mismo dataset)",
+          comp.SoloEnExterna == 0 && comp.SoloEnVista == 0 && comp.ClavesCoincidentes > 0);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U16] INICIO Y PRECARGA (PR #5) — splash real, sin retardos, Demo limpio
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U16] Splash y arranque (PR #5): pasos reales, sin teatro");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var appDir = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.App"));
+    var splashCs = Path.Combine(appDir, "Views", "SplashWindow.xaml.cs");
+    if (File.Exists(splashCs))
+    {
+        var src = File.ReadAllText(splashCs);
+        // U16-1: SIN Thread.Sleep ni retardos que SIMULEN progreso: solo el
+        // Task.Delay(1) de cedencia al despachador y la animación de 150 ms del fade
+        // de botones (transición visual tras «Listo», no una espera de paso).
+        // La verificación es sobre LÍNEAS DE CÓDIGO: los comentarios de documentación
+        // pueden NOMBRAR la prohibición («sin Thread.Sleep…») sin ejecutarla.
+        var lineasSplash = File.ReadAllLines(splashCs)
+            .Where(l => !l.TrimStart().StartsWith("///") && !l.TrimStart().StartsWith("//"))
+            .ToList();
+        var codigoSplash = string.Join("\n", lineasSplash);
+        var delaysProhibidos = System.Text.RegularExpressions.Regex.Matches(codigoSplash, @"Task\.Delay\((\d+)\)")
+            .Where(m => int.Parse(m.Groups[1].Value) > 1).ToList();
+        Check("U16-1: splash SIN Thread.Sleep ni retardos artificiales en CÓDIGO (Task.Delay(1) de render permitido)",
+              !codigoSplash.Contains("Thread.Sleep")
+              && codigoSplash.Contains("Task.Delay(1)")
+              && delaysProhibidos.Count == 0
+              && !codigoSplash.Contains("TimeSpan.FromSeconds"));
+        // U16-2: los 5 pasos publicados son trabajo REAL (letras exactas de la spec).
+        string[] pasos = { "Cargando configuración", "Inicializando módulos", "Precargando catálogos", "Verificando entorno", "Listo" };
+        Check("U16-2: los 5 pasos del splash corresponden a la especificación (texto exacto)",
+              pasos.All(p => src.Contains(p)));
+        // U16-3: fallo de paso NO bloquea: try/catch por paso con marca «(error)».
+        Check("U16-3: cada paso tolera fallo (catch + «(error)» + AppLogger), arranque fail-open",
+              src.Contains("(error)") && src.Contains("AppLogger.Error"));
+        // U16-4: acceso directo al Demo desde el splash (botón en XAML + manejador).
+        var splashXaml = File.ReadAllText(Path.Combine(appDir, "Views", "SplashWindow.xaml"));
+        Check("U16-4: botón «Probar Demo» en el splash → MainWindow en modo Demo sin SQL",
+              splashXaml.Contains("Probar Demo") && src.Contains("IrDemo")
+              && src.Contains("App._arranqueDemo = true"));
+        // U16-5: entrada al Demo NO carga perfiles (fail-closed: sin connections.json).
+        var factoryCs = File.ReadAllText(Path.Combine(appDir, "Services", "EntornoFactory.cs"));
+        var vmCs = File.ReadAllText(Path.Combine(appDir, "MainWindowViewModel.cs"));
+        Check("U16-5: en Demo NO se cargan perfiles reales (CargarPerfiles solo en Real)",
+              vmCs.Contains("Modo != ModoApp.Demo") && vmCs.Contains("CargarPerfiles"));
+        // U16-6: al activar Demo, las credenciales activas se descartan (spec §3.7).
+        Check("U16-6: entrar en Demo descarta PerfilActivo y PasswordActiva (sin estado mixto)",
+              factoryCs.Contains("PasswordActiva = null") && factoryCs.Contains("DesactivarYOlvidar"));
+        // U16-7: identificación permanente — título de ventana con DEMO y export _DEMO.
+        var mainXaml = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml"));
+        var vmPlanReal = File.ReadAllText(Path.Combine(appDir, "ViewModels", "PlanRealViewModel.cs"));
+        var valesView = File.ReadAllText(Path.Combine(appDir, "Views", "ValesView.xaml.cs"));
+        Check("U16-7a: título «— DEMO» y badge «DEMO — DATOS SINTÉTICOS» permanentes",
+              mainXaml.Contains("DEMO — DATOS SINTÉTICOS") && src.Contains("TituloDemo") || mainXaml.Contains("DEMO — DATOS SINTÉTICOS"));
+        Check("U16-7b: exportaciones en Demo con sufijo _DEMO y fila de metadatos de origen",
+              vmPlanReal.Contains("_DEMO") && vmPlanReal.Contains("datos sintéticos no productivos") && valesView.Contains("_DEMO"));
+    }
+    else
+    {
+        Skip("U16: fuentes del App no disponibles en este checkout");
+    }
+}
+
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");

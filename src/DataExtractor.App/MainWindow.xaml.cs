@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using DataExtractor.App.Services;
 using DataExtractor.App.Views;
 
 namespace DataExtractor.App;
@@ -16,6 +17,10 @@ public partial class MainWindow : Window
     private readonly Views.PlanRealView _planReal = new();
 
     private System.Windows.Threading.DispatcherTimer? _notifTimer;
+    private bool _sidebarExpandida = true;
+
+    private const string TituloReal = "DataExtractor — Consultas empresariales Versat";
+    private const string TituloDemo = "DataExtractor — DEMO";
 
     public MainWindow(MainWindowViewModel vm)
     {
@@ -27,7 +32,48 @@ public partial class MainWindow : Window
         _conexiones.ConexionCambiada += (_, _) => { _ = _vm.RefrescarEstadoAsync(); };
         Contenido.Content = _inicio;
 
+        // PR #5: identidad de entorno (badge + título) y estado inicial de barra.
+        AplicarEntorno();
+        AppState.Instance.EstadoCambio += () => Dispatcher.Invoke(AplicarEntorno);
+        StatusVersion.Text = $"v{SplashWindow.VersionProducto}";
+
+        // Navegación por teclado (Ctrl+1..7) — foco visible en cada item.
+        PreviewKeyDown += NavegacionTeclado;
+
         _ = _vm.RefrescarEstadoAsync();
+    }
+
+    /// <summary>Identidad del entorno activo: título de ventana + badge DEMO permanente.</summary>
+    private void AplicarEntorno()
+    {
+        var demo = AppState.Instance.Modo == ModoApp.Demo;
+        Title = demo ? TituloDemo : TituloReal;
+        BadgeDemo.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        if (demo)
+        {
+            _vm.FijarEstadoDemo();
+            NavegarConEstado();
+        }
+    }
+
+    private void NavegacionTeclado(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e is not { Key: >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D7 }
+            || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) == 0)
+            return;
+        var destino = e.Key switch
+        {
+            System.Windows.Input.Key.D1 => NavInicio,
+            System.Windows.Input.Key.D2 => NavConexiones,
+            System.Windows.Input.Key.D3 => NavConsultas,
+            System.Windows.Input.Key.D4 => NavPlanReal,
+            System.Windows.Input.Key.D5 => NavVales,
+            System.Windows.Input.Key.D6 => NavDiagnostico,
+            _ => NavConfig,
+        };
+        destino.IsChecked = true;
+        destino.Focus();
+        e.Handled = true;
     }
 
     private void Nav_Inicio(object sender, RoutedEventArgs e) => NavA(Contenido, _inicio);
@@ -47,22 +93,54 @@ public partial class MainWindow : Window
         if (cc is not null) cc.Content = v;
     }
 
+    /// <summary>Al entrar/salir del Demo las vistas se re-componen: refresco del contenido.</summary>
+    private void NavegarConEstado()
+    {
+        // El contenido actual se recarga para que consuma el proveedor del entorno.
+        var actual = Contenido.Content;
+        Contenido.Content = null;
+        Contenido.Content = actual;
+    }
+
+    /// <summary>Contrae/expande la sidebar (Zen compact mode): 232 ↔ 56 px.</summary>
+    private void ContraerSidebar(object sender, RoutedEventArgs e)
+    {
+        _sidebarExpandida = !_sidebarExpandida;
+        Sidebar.Width = _sidebarExpandida ? 232 : 56;
+        MarcaTexto.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
+        DetalleEstado.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
+        // Ocultar el TEXTO de cada item (el icono permanece centrado).
+        foreach (var child in ((StackPanel)NavInicio.Parent).Children.OfType<RadioButton>())
+        {
+            var tx = FindTextBlock(child);
+            if (tx is not null) tx.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
+            if (child.Tag is Controls.Icon ic)
+                ic.Margin = _sidebarExpandida ? new Thickness(0) : new Thickness(6, 0, 6, 0);
+        }
+    }
+
+    private static TextBlock? FindTextBlock(RadioButton nav)
+    {
+        if (nav.Template?.FindName("tx", nav) is TextBlock tx) return tx;
+        return null;
+    }
+
     public void Notificar(string mensaje, string tipo = "ok")
     {
         Dispatcher.Invoke(() =>
         {
             NotifTexto.Text = mensaje;
-            NotifIcono.Text = tipo switch
+            NotifIcono.Geometry = tipo switch
             {
-                "error" => "⚠",
-                "aviso" => "ℹ",
-                _ => "✔",
+                "error" => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Error"),
+                "aviso" => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Aviso"),
+                _ => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Exito"),
             };
             NotifIcono.Foreground = tipo switch
             {
-                "error" => System.Windows.Media.Brushes.OrangeRed,
-                "aviso" => System.Windows.Media.Brushes.Gold,
-                _ => System.Windows.Media.Brushes.MediumSeaGreen,
+                "error" => (System.Windows.Media.Brush)FindResource("Brush.Danger"),
+                "aviso" => (System.Windows.Media.Brush)FindResource("Brush.Warning"),
+                _ => (System.Windows.Media.Brush)FindResource("Brush.Success"),
             };
             NotifBorder.Visibility = Visibility.Visible;
             _notifTimer?.Stop();

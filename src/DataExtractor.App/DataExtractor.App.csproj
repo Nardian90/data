@@ -3,6 +3,13 @@
     <ProjectReference Include="..\DataExtractor.Core\DataExtractor.Core.csproj" />
     <ProjectReference Include="..\DataExtractor.Platform.Infrastructure\DataExtractor.Platform.Infrastructure.csproj" />
     <ProjectReference Include="..\DataExtractor.Modules.PlanReal\DataExtractor.Modules.PlanReal.csproj" />
+    <ProjectReference Include="..\DataExtractor.Modules.Demo\DataExtractor.Modules.Demo.csproj" />
+  </ItemGroup>
+  <!-- PR #5: identidad — icono del ejecutable/ventana/taskbar (maestro art/icon_master.svg) -->
+  <ItemGroup>
+    <Resource Include="Assets\dataextractor.ico" />
+    <Resource Include="Assets\icon_256.png" />
+    <Resource Include="Assets\Icons.xaml" />
   </ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -11,6 +18,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DataExtractor</AssemblyName>
+    <!-- PR #5: icono propio del ejecutable/ventana/taskbar (maestro art/icon_master.svg) -->
+    <ApplicationIcon>Assets\dataextractor.ico</ApplicationIcon>
     <RootNamespace>DataExtractor.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
