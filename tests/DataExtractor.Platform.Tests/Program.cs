@@ -671,11 +671,20 @@ else
 Console.WriteLine("\n[U9] Seguridad PasswordProtector (fail-closed, FINAL REVIEW 007)");
 try
 {
-    var thrown = false;
-    try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
-    catch (PlatformNotSupportedException) { thrown = true; }
-    catch (InvalidOperationException) { thrown = true; } // DPAPI presente pero falló -> fail closed
-    Check("U9-1: Protect en no-Windows (o con DPAPI roto) lanza y NO devuelve Base64 en claro", thrown);
+    if (!OperatingSystem.IsWindows())
+    {
+        var thrown = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
+        catch (PlatformNotSupportedException) { thrown = true; }
+        Check("U9-1: Protect en no-Windows lanza (fail closed, sin Base64 de texto claro)", thrown);
+    }
+    else
+    {
+        // En Windows con DPAPI sano, Protect tiene ÉXITO (lo acredita U9-2); la variante
+        // «DPAPI roto» no es simulable sin romper el sistema: fail-closed queda cubierto
+        // por el contrato del código (lanza; jamás devuelve Base64 de texto claro).
+        Skip("U9-1: variante no-Windows (en Windows DPAPI real funciona — ver U9-2)");
+    }
 
     // U9-2: en Windows, el roundtrip DPAPI debe funcionar y devolver el mismo valor.
     if (OperatingSystem.IsWindows())
