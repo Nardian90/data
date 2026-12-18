@@ -120,11 +120,18 @@ public static class SelftestRecursos
             "\"checks\":[" + string.Join(",",
                 resultados.Select(r => $"{{\"id\":\"{Escape(r.id)}\",\"ok\":{(r.ok ? "true" : "false")},\"detalle\":\"{Escape(r.detalle)}\"}}")) +
             "]}";
-        var outPath = Path.Combine(AppContext.BaseDirectory, "selftest_resources.json");
+        // REM-001: con PublishSingleFile, AppContext.BaseDirectory es el directorio de
+        // EXTRACCIÓN temporal, no el del exe: la evidencia se escribe en la RUTA que el
+        // smoke pasa por argumento (fallback: junto al proceso real, luego BaseDirectory).
+        var outPath = Environment.GetCommandLineArgs()
+            .SkipWhile(a => a != "--selftest-resources-evidencia")
+            .Skip(1).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(outPath))
+            outPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory, "selftest_resources.json");
         try { File.WriteAllText(outPath, json); }
         catch (Exception exw)
         {
-            Console.WriteLine("SELFTEST-RESOURCES: no se pudo escribir evidencia: " + exw.Message);
+            Console.WriteLine("SELFTEST-RESOURCES: no se pudo escribir evidencia en " + outPath + ": " + exw.Message);
         }
         Console.WriteLine("SELFTEST-RESOURCES: " + (fallas.Count == 0 ? "PASS" : "FAIL") +
                           $" ({resultados.Count - fallas.Count}/{resultados.Count}) → {outPath}");

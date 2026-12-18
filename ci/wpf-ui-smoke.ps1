@@ -140,19 +140,30 @@ function Invoke-MainFlow {
     # con Switch() y valida la persistencia. FAIL inmediato con evidencia JSON si un
     # recurso no resuelve (el defecto histórico del PR #5: UnsetValue en Foreground).
     Write-Output "=== [2b] selftest de recursos WPF (--selftest-resources, STA real) ==="
-    $r = Run-Tool "$PWD\publish\DataExtractor.exe" @('--selftest-resources')
-    Save-Evidence "artifacts_selftest_recursos.txt" $r.out
-    if (Test-Path "$PWD\publish\selftest_resources.json") { Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force }
-    if (-not (Test-Path "$PWD\publish\selftest_resources.json")) {
-        Fail "U17 REAL: el selftest no produjo evidencia JSON (exit=$($r.code))"
+    $evidenciaSelftest = "$PWD\publish\selftest_resources.json"
+    # REM-001: con single-file, AppContext.BaseDirectory es la EXTRACCIÓN temporal —
+    # la ruta de la evidencia se pasa EXPLÍCITA (y se usa Start-Process para exit fiable).
+    $psiSelf = New-Object System.Diagnostics.ProcessStartInfo
+    $psiSelf.FileName = "$PWD\publish\DataExtractor.exe"
+    $psiSelf.Arguments = "--selftest-resources --selftest-resources-evidencia `"$evidenciaSelftest`""
+    $psiSelf.UseShellExecute = $false
+    $psiSelf.RedirectStandardOutput = $true
+    $psiSelf.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+    $selfProc = [System.Diagnostics.Process]::Start($psiSelf)
+    $selfOut = $selfProc.StandardOutput.ReadToEnd()
+    $selfProc.WaitForExit(120000) | Out-Null
+    Save-Evidence "artifacts_selftest_recursos.txt" $selfOut
+    if (Test-Path -LiteralPath $evidenciaSelftest) { Copy-Item -LiteralPath $evidenciaSelftest "artifacts_selftest_resources.json" -Force }
+    if (-not (Test-Path -LiteralPath $evidenciaSelftest)) {
+        Fail "U17 REAL: el selftest no produjo evidencia JSON (exit=$($selfProc.ExitCode))"
         return
     }
-    $st = (Get-Content "$PWD\publish\selftest_resources.json" -Raw) | ConvertFrom-Json
+    $st = (Get-Content -LiteralPath $evidenciaSelftest -Raw) | ConvertFrom-Json
     if ($st.verdict -ne 'PASS' -or [int]$st.fallas -ne 0) {
         Fail "U17 REAL: selftest veredicto=$($st.verdict) fallas=$($st.fallas) de $($st.total) checks"
         return
     }
-    if ($r.code -ne 0) { Fail "U17 REAL: JSON PASS pero exit=$($r.code) (inconsistencia del proceso)"; return }
+    if ($selfProc.ExitCode -ne 0) { Fail "U17 REAL: JSON PASS pero exit=$($selfProc.ExitCode) (inconsistencia del proceso)"; return }
     Ok "U17 REAL: recursos WPF resueltos y ventanas construidas en STA ($($st.total) checks, 0 fallas)"
 
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
