@@ -84,3 +84,12 @@ Borre el ejecutable (o la carpeta de compilación) y, si desea eliminar preferen
 | «No se puede abrir la base indicada» | La base no se restauró o tiene otro nombre — ver [RESTAURACION_BASE.md](RESTAURACION_BASE.md) |
 | La solución no se abre en Visual Studio | Actualizar a VS 2022 17.14+ (soporte de `.slnx`) o usar la CLI `dotnet` |
 | Error de SDK al compilar | El proyecto destina `net10.0` / `net10.0-windows`: instalar el SDK 10 y comprobar `dotnet --list-sdks` |
+
+
+## Novedades de instalación (PR #5)
+
+- Icono propio integrado (`dataextractor.ico` 16-256) en exe/ventana/taskbar.
+- **Modo Demo sin requisitos**: «Probar Demo» en el splash explora el producto sin
+  SQL Server ni libro del plan.
+- `dotnet publish src/DataExtractor.App -c Release` → `DataExtractor.exe`
+  autocontenido (win-x64, single-file).
