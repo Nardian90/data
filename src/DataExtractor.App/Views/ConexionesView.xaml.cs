@@ -210,12 +210,26 @@ public partial class ConexionesView : UserControl
 
     private void BorrarPerfil(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: ConnectionProfile p })
+        // REMEDIACIÓN 010 — eliminación TRANSACCIONAL memoria+disco: primero se
+        // persiste (vía TryDelete, que construye la lista nueva SIN tocar la viva y
+        // usa la sustitución atómica del Store); SOLO tras confirmar el reemplazo
+        // del archivo se actualizan AppState.Perfiles y la interfaz. Ante cualquier
+        // fallo: perfil intacto en memoria Y en disco, mensaje controlado y NUNCA
+        // se comunica éxito. (Antes: RemoveAll mutaba la lista viva ANTES de
+        // guardar → un fallo de Save dejaba memoria y disco divergentes.)
+        if (sender is not Button { Tag: ConnectionProfile p }) return;
+        if (!AppState.Instance.Store.TryDelete(AppState.Instance.Perfiles, out var listaNueva, out var error, p.Name))
         {
-            AppState.Instance.Perfiles.RemoveAll(x => x.Name == p.Name);
-            AppState.Instance.Store.Save(AppState.Instance.Perfiles);
-            CargarLista();
+            Mostrar(false, $"No se pudo eliminar el perfil «{p.Name}»: {error}. Inténtelo de nuevo.");
+            return;
         }
+        // Reemplazo del archivo confirmado: ahora sí se actualiza el estado vivo.
+        AppState.Instance.Perfiles = listaNueva;
+        if (ReferenceEquals(AppState.Instance.PerfilActivo, p))
+            AppState.Instance.DesactivarYOlvidar();   // el eliminado ya no puede seguir activo
+        CargarLista();
+        CargarEnEditor(listaNueva.FirstOrDefault());
+        ((MainWindow)Application.Current.MainWindow).Notificar($"Perfil «{p.Name}» eliminado");
     }
 
     private void Lista_SelectionChanged(object sender, SelectionChangedEventArgs e)

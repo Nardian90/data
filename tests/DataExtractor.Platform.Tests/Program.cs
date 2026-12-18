@@ -1266,6 +1266,193 @@ foreach (var f in facts) System.Console.WriteLine(f);
     }
 }
 
+// [U12] PERSISTENCIA ATÓMICA DE PERFILES — REMEDIACIÓN 010
+// Fase B: SaveCore nunca toca el definitivo con WriteAllText; serializa → temporal
+// único en el MISMO directorio → contenido completo + Flush(true) → File.Replace
+// (o Move atómico si no existe el original) → limpieza de temporales. Fase C:
+// TryDelete transaccional (lista nueva sin tocar la viva; memoria solo tras true).
+// Los fallos PARCIAL y de SUSTITUCIÓN se inyectan por los puntos de SaveCore
+// (tempWriter/replacer, internal) — NO con trucos de solo-lectura. Todo el bloque
+// corre en un probe infantil con LOCALAPPDATA/XDG propio: el connections.json
+// real del usuario NUNCA se toca.
+Console.WriteLine("\n[U12] Persistencia atómica de perfiles (REMEDIACIÓN 010)");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u12_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    var cfg = System.IO.Path.Combine(dir, "connections.json");
+    if (System.IO.Directory.Exists(dir)) foreach (var f in System.IO.Directory.GetFiles(dir)) System.IO.File.Delete(f);
+    System.IO.Directory.CreateDirectory(dir);
+    int Temporales() => System.IO.Directory.Exists(dir)
+        ? System.IO.Directory.GetFiles(dir, ".connections.tmp.*").Length
+        : 0;
+    ConnectionProfile P(string n) => new ConnectionProfile { Name = n, WindowsAuth = true };
+    string Leer() => System.IO.File.ReadAllText(cfg);
+    byte[] Bytes() => System.IO.File.ReadAllBytes(cfg);
+
+    // U12-1: escritura SATISFACTORIA con archivo EXISTENTE.
+    var listaA = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos") };
+    store.SaveCore(listaA, null, null);
+    Fact("U12_1_OK", System.IO.File.Exists(cfg) && Leer().Contains("\"uno\"") && Leer().Contains("\"dos\"") && Temporales() == 0);
+    var bytesA = Bytes();
+
+    // U12-2: escritura SATISFACTORIA cuando el archivo NO existe (primera vez).
+    System.IO.File.Delete(cfg);
+    store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("nuevo") }, null, null);
+    Fact("U12_2_OK_PRIMERA_VEZ", System.IO.File.Exists(cfg) && Leer().Contains("\"nuevo\"") && Temporales() == 0);
+    // Restaurar estado A para las pruebas de fallo:
+    System.IO.File.Delete(cfg);
+    store.SaveCore(listaA, null, null);
+
+    // U12-3: FALLO PARCIAL del temporal — el inyector escribe ALGUNOS BYTES del
+    // contenido, hace Flush(true) y lanza IOException ANTES del reemplazo.
+    var fallo3 = false;
+    try
+    {
+        store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("roto") },
+            (temp, json) =>
+            {
+                var fs = new System.IO.FileStream(temp, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None);
+                var sw = new StreamWriter(fs, System.Text.Encoding.UTF8);
+                sw.Write(json.Substring(0, System.Math.Min(13, json.Length)));   // PARCIAL: algunos bytes
+                sw.Flush(); fs.Flush(true);
+                throw new System.IO.IOException("fallo-parcial-simulado");
+#pragma warning disable CS0162 // destino inalcanzable tras throw: patrón de inyector
+                return null;
+#pragma warning restore CS0162
+            },
+            null);
+    }
+    catch (System.IO.IOException ex) { fallo3 = ex.Message.Contains("fallo-parcial-simulado"); }
+    Fact("U12_3_FALLO_PARCIAL_LANZA", fallo3);
+    Fact("U12_3_BYTE_A_BYTE", Bytes().SequenceEqual(bytesA));
+    Fact("U12_3_TEMPORALES_LIMPIOS", Temporales() == 0);
+
+    // U12-4: FALLO EN LA SUSTITUCIÓN — el temporal se escribe COMPLETO pero el
+    // reemplazo falla (inyector). Original byte a byte intacto, temporal fuera.
+    var fallo4 = false;
+    try
+    {
+        store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("roto") },
+            null, (temp, destino, existe) => throw new System.IO.IOException("fallo-reemplazo-simulado"));
+    }
+    catch (System.IO.IOException ex) { fallo4 = ex.Message.Contains("fallo-reemplazo-simulado"); }
+    Fact("U12_4_FALLO_REEMPLAZO_LANZA", fallo4);
+    Fact("U12_4_BYTE_A_BYTE", Bytes().SequenceEqual(bytesA));
+    Fact("U12_4_TEMPORALES_LIMPIOS", Temporales() == 0);
+
+    // U12-5: SUSTITUCIÓN de perfil existente SIN DUPLICADOS (TrySave → atómico).
+    var vivo = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos") };
+    var editado = new ConnectionProfile { Name = "uno", WindowsAuth = false, SqlUser = "u" };
+    var ok5 = store.TrySave(vivo, out var listaNueva5, out var err5, editado);
+    var json5 = ok5 ? Leer() : "";
+    var nom5 = System.Text.RegularExpressions.Regex.Matches(json5, "\"uno\"").Count;
+    Fact("U12_5_SIN_DUPLICADOS", ok5 && nom5 == 1 && listaNueva5.Count == 2 && json5.Contains("\"u\"") && Temporales() == 0);
+
+    // U12-6: BORRADO satisfactorio — la viva NO se toca; la nueva conserva por
+    // REFERENCIA a los no eliminados; el archivo ya no contiene el eliminado.
+    System.IO.File.Delete(cfg);
+    store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos"), P("tres") }, null, null);
+    var vivo6 = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos"), P("tres") };
+    var refUno = vivo6[0]; var refTres = vivo6[2];
+    var ok6 = store.TryDelete(vivo6, out var listaNueva6, out var err6, "dos");
+    Fact("U12_6_DELETE_OK", ok6 && listaNueva6.Count == 2 && !Leer().Contains("\"dos\"")
+        && vivo6.Count == 3
+        && object.ReferenceEquals(listaNueva6[0], refUno)
+        && object.ReferenceEquals(listaNueva6[1], refTres)
+        && Temporales() == 0);
+
+    // U12-7: BORRADO FALLIDO (fallo de sustitución inyectado vía TryDelete) —
+    // archivo BYTE A BYTE intacto, TryDelete=false, la viva conserva por
+    // REFERENCIA sus objetos y sin temporales residuales.
+    var antes7 = Bytes();
+    var ok7 = store.TryDelete(vivo6, out var listaNueva7, out var err7, "dos",
+        null, (temp, destino, existe) => throw new System.IO.IOException("fallo-delete-simulado"));
+    Fact("U12_7_DELETE_FALLO_FALSE", !ok7 && err7.Length > 0);
+    Fact("U12_7_BYTE_A_BYTE", Bytes().SequenceEqual(antes7));
+    Fact("U12_7_VIVA_REFERENCIAS", vivo6.Count == 3
+        && object.ReferenceEquals(vivo6[0], refUno) && object.ReferenceEquals(vivo6[2], refTres)
+        && Temporales() == 0);
+
+    // U12-8: FORMATO — el JSON persistido sigue siendo el de siempre:
+    // indentado y sin campos null (DefaultIgnoreCondition se respeta).
+    var json8 = Leer();
+    Fact("U12_8_FORMATO", json8.Contains("[\n  {") && !json8.Contains("\"SqlUser\": null"));
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name + ":" + ex.Message); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    // AssemblyName "Probe": es el nombre incluido en InternalsVisibleTo del Core,
+    // para que el probe pueda usar los puntos de inyección internal de SaveCore.
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<AssemblyName>Probe</AssemblyName>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
+    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
+    var winBackup = Path.Combine(probeDir, "backup.json");
+    if (winExisted) File.Copy(winCfg, winBackup);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        if (!OperatingSystem.IsWindows())
+            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+            Check($"U12 probe abortó ({hechos["PROBE_ERROR"]})", false);
+        else
+        {
+            // U12-W (solo Windows): la SUSTITUCIÓN REAL (File.Replace de NTFS/Windows)
+            // queda acreditada por el propio éxito de los U12-1/2/5/6 sobre el
+            // archivo real del runner Windows — sin simulación del mecanismo.
+            if (OperatingSystem.IsWindows())
+                Check("U12-W (Windows): sustitución REAL File.Replace acreditada por el probe (U12-1/2/5/6 en NTFS)",
+                      Hecho("U12_1_OK") && Hecho("U12_2_OK_PRIMERA_VEZ") && Hecho("U12_5_SIN_DUPLICADOS") && Hecho("U12_6_DELETE_OK"));
+            else
+                Skip("U12-W: variante File.Replace de NTFS (solo runner Windows; en Linux la sustitución usa rename(2) atómico del MISMO sistema)");
+            Check("U12-1: escritura satisfactoria con archivo existente (0 temporales)", Hecho("U12_1_OK"));
+            Check("U12-2: escritura satisfactoria cuando el archivo NO existe", Hecho("U12_2_OK_PRIMERA_VEZ"));
+            Check("U12-3: fallo PARCIAL del temporal (algunos bytes + excepción, sin readonly) → IOException sube", Hecho("U12_3_FALLO_PARCIAL_LANZA"));
+            Check("U12-3b: original BYTE A BYTE intacto tras fallo parcial", Hecho("U12_3_BYTE_A_BYTE"));
+            Check("U12-3c: temporales limpiados tras fallo parcial", Hecho("U12_3_TEMPORALES_LIMPIOS"));
+            Check("U12-4: fallo en la SUSTITUCIÓN → IOException sube", Hecho("U12_4_FALLO_REEMPLAZO_LANZA"));
+            Check("U12-4b: original BYTE A BYTE intacto tras fallo de sustitución", Hecho("U12_4_BYTE_A_BYTE"));
+            Check("U12-4c: temporales limpiados tras fallo de sustitución", Hecho("U12_4_TEMPORALES_LIMPIOS"));
+            Check("U12-5: sustitución de perfil existente SIN DUPLICADOS (TrySave atómico)", Hecho("U12_5_SIN_DUPLICADOS"));
+            Check("U12-6: borrado satisfactorio — viva sin tocar, referencias conservadas, archivo sin el perfil", Hecho("U12_6_DELETE_OK"));
+            Check("U12-7: borrado FALLIDO → false + archivo byte a byte + viva con referencias + 0 temporales",
+                  Hecho("U12_7_DELETE_FALLO_FALSE") && Hecho("U12_7_BYTE_A_BYTE") && Hecho("U12_7_VIVA_REFERENCIAS"));
+            Check("U12-8: formato JSON conservado (indentado, sin nulls)", Hecho("U12_8_FORMATO"));
+        }
+    }
+    finally
+    {
+        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
+}
+
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");

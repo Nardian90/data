@@ -32,6 +32,20 @@ public sealed class AppState
         PerfilActivo ??= Perfiles.FirstOrDefault();
     }
 
+    /// <summary>
+    /// REMEDIACIÓN 010 — desactiva el perfil activo y lo OLVIDA (PerfilActivo=null).
+    /// Se usa al eliminar de forma transaccional el perfil que estaba activo: tras
+    /// el borrado confirmado en disco, el objeto eliminado ya no puede seguir
+    /// referenciado como activo (ni por la barra de estado ni por PlanRealView).
+    /// </summary>
+    public void DesactivarYOlvidar()
+    {
+        PerfilActivo = null;
+        Repo = null;
+        Motor = null;
+        EstadoCambio?.Invoke();
+    }
+
     public void Activar(ConnectionProfile p, string? plainPassword)
     {
         PerfilActivo = p;

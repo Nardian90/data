@@ -35,8 +35,130 @@ public sealed class ConnectionProfileStore
 
     public void Save(List<ConnectionProfile> profiles)
     {
+        SaveCore(profiles, null, null);
+    }
+
+    /// <summary>
+    /// REMEDIACIÓN 010 — procedimiento de escritura ATÓMICA del archivo de perfiles.
+    /// Ningún guardado escribe directamente sobre <c>connections.json</c>:
+    ///  1. Serializa el contenido nuevo (mismas opciones de formato que siempre).
+    ///  2. Crea un temporal ÚNICO en el MISMO directorio (mismo volumen → el reemplazo
+    ///     es atómico; un directorio distinto rompería la atomicidad).
+    ///  3. Escribe el contenido COMPLETO y vacía los buffers con Flush(true)
+    ///     (sincronización física; en Windows también el metadata del stream).
+    ///  4. Sustituye el definitivo con una operación de reemplazo atómica:
+    ///     File.Replace si el original existe (conserva incluso los atributos del
+    ///     original y deja el .bak limpiado al final), File.Move(atómico) si no
+    ///     existe. NUNCA borrar-renombrar: File.Delete+Rename tendría una ventana
+    ///     sin archivo y perdería el original si el rename falla.
+    ///  5. Ante cualquier fallo (temporal incompleto, sustitución fallida) el
+    ///     ORIGINAL queda BYTE A BYTE intacto y los temporales se eliminan.
+    /// Sin dependencias externas; formato JSON idéntico al existente.
+    /// </summary>
+    /// <param name="profiles">Lista a persistir.</param>
+    /// <param name="tempWriter">
+    /// Punto de inyección de pruebas (REMEDIACIÓN 010, Fase D): sustituye la
+    /// creación+escritura del temporal. Producción pasa null (escritura real).
+    /// Permite simular un fallo PARCIAL (algunos bytes escritos y excepción) sin
+    /// recurrir a trucos de solo-lectura.
+    /// </param>
+    /// <param name="replacer">
+    /// Punto de inyección de pruebas para la operación de sustitución (paso 4).
+    /// Producción pasa null (File.Replace/File.Move reales).
+    /// </param>
+    internal void SaveCore(List<ConnectionProfile> profiles,
+        Func<string, string, Stream>? tempWriter,
+        Action<string, string, bool>? replacer)
+    {
+        // Paso 1: serializar TODO el contenido nuevo en memoria.
+        var json = JsonSerializer.Serialize(profiles, JsonOpts);
+
         Directory.CreateDirectory(Dir);
-        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(profiles, JsonOpts));
+        var temp = Path.Combine(Dir, ".connections.tmp." + Guid.NewGuid().ToString("N"));
+        var backup = temp + ".bak";
+        try
+        {
+            // Pasos 2-3: temporal único en el mismo directorio + contenido completo
+            // + Flush(true). Con inyector de pruebas (solo pruebas): el delegado
+            // recibe (rutaTemporal, contenido) y es responsable de abrir el stream.
+            if (tempWriter is null)
+            {
+                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var w = new StreamWriter(fs, System.Text.Encoding.UTF8))
+                {
+                    w.Write(json);
+                    w.Flush();
+                    fs.Flush(true);   // vacía buffers OS y solicita sincronización física
+                }
+            }
+            else
+            {
+                using var s = tempWriter(temp, json);
+                // el inyector de pruebas decide cuánto escribe antes de lanzar
+            }
+
+            // Paso 4: sustitución atómica del archivo definitivo.
+            var existe = System.IO.File.Exists(File);
+            if (replacer is null)
+            {
+                if (existe)
+                    System.IO.File.Replace(temp, File, backup);   // atómico: NTFS/Windows 10, mismo volumen
+                else
+                    System.IO.File.Move(temp, File);              // atómico cuando el destino no existe
+            }
+            else
+            {
+                replacer(temp, File, existe);   // solo pruebas
+            }
+        }
+        catch
+        {
+            // Paso 5: ante cualquier fallo el original queda intacto; temporales fuera.
+            try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+            try { if (System.IO.File.Exists(backup)) System.IO.File.Delete(backup); } catch { }
+            throw;   // el fallo sube: los llamadores transaccionales deciden el mensaje
+        }
+        finally
+        {
+            // Éxito: limpiar el .bak que dejó File.Replace (el temporal ya fue movido).
+            try { if (System.IO.File.Exists(backup)) System.IO.File.Delete(backup); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// REMEDIACIÓN 010 — eliminación transaccional de UN perfil por nombre.
+    /// Devuelve false si la persistencia falla, SIN tocar la lista viva ni el
+    /// archivo (el Store no conoce AppState: la vista actualiza memoria/UI solo
+    /// tras confirmar con este true). Sin secretos en el mensaje de error.
+    /// </summary>
+    public bool TryDelete(List<ConnectionProfile> actuales, out List<ConnectionProfile> listaNueva, out string error, string name)
+        => TryDeleteCore(actuales, out listaNueva, out error, name, null, null);
+
+    /// <summary>Variante INTERNAL con puntos de inyección de pruebas (REMEDIACIÓN 010, Fase D).</summary>
+    internal bool TryDelete(List<ConnectionProfile> actuales, out List<ConnectionProfile> listaNueva, out string error, string name,
+        Func<string, string, Stream>? tempWriter, Action<string, string, bool>? replacer)
+        => TryDeleteCore(actuales, out listaNueva, out error, name, tempWriter, replacer);
+
+    private bool TryDeleteCore(List<ConnectionProfile> actuales, out List<ConnectionProfile> listaNueva, out string error, string name,
+        Func<string, string, Stream>? tempWriter, Action<string, string, bool>? replacer)
+    {
+        // Lista nueva SIN modificar la viva (nada de RemoveAll sobre 'actuales').
+        listaNueva = new List<ConnectionProfile>(actuales.Count);
+        foreach (var x in actuales)
+            if (!string.Equals(x.Name, name, StringComparison.Ordinal))
+                listaNueva.Add(x);
+        try
+        {
+            SaveCore(listaNueva, tempWriter, replacer);   // atómico
+            error = "";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            listaNueva = new List<ConnectionProfile>(actuales);   // fallo: la 'nueva' se descarta
+            error = $"no se pudo actualizar el archivo de perfiles ({ex.GetType().Name}); el perfil y el archivo permanecen intactos";
+            return false;
+        }
     }
 
     /// <summary>
@@ -69,7 +191,7 @@ public sealed class ConnectionProfileStore
         if (!reemplazado) listaNueva.Add(perfil);
         try
         {
-            Save(listaNueva);
+            SaveCore(listaNueva, null, null);   // REMEDIACIÓN 010: sustitución atómica
             error = "";
             return true;
         }
