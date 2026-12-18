@@ -30,11 +30,24 @@ public sealed class DemoValesProvider : IValesProvider
     public Task<List<ValeSalida>> GetValesAsync(ValesFiltros f, CancellationToken ct)
     {
         var q = Filtrar(f);
-        IEnumerable<ValeSalida> ordenadas = f.Orden switch
+        // REM-001/C2: orden equivalente al OrdenMap real (claves exactas que envía la
+        // vista) con los mismos desempates del SQL (fecha+numero / iddocumento).
+        IEnumerable<ValeSalida> ordenadas = (f.Orden ?? "fecha").ToLowerInvariant() switch
         {
-            "numero" => f.OrdenDesc ? q.OrderByDescending(v => v.NumeroVale) : q.OrderBy(v => v.NumeroVale),
-            "recurso" => f.OrdenDesc ? q.OrderByDescending(v => v.Recurso) : q.OrderBy(v => v.Recurso),
-            "importe" => f.OrdenDesc ? q.OrderByDescending(v => v.ImporteCUP) : q.OrderBy(v => v.ImporteCUP),
+            "numero" => f.OrdenDesc ? q.OrderByDescending(v => v.NumeroVale).ThenBy(v => v.IdDocumento)
+                                    : q.OrderBy(v => v.NumeroVale).ThenBy(v => v.IdDocumento),
+            "recurso" => f.OrdenDesc ? q.OrderByDescending(v => v.CodRecurso).ThenBy(v => v.IdDocumento)
+                                     : q.OrderBy(v => v.CodRecurso).ThenBy(v => v.IdDocumento),
+            "cantidad" => f.OrdenDesc ? q.OrderByDescending(v => v.Cantidad).ThenBy(v => v.IdDocumento)
+                                      : q.OrderBy(v => v.Cantidad).ThenBy(v => v.IdDocumento),
+            "importecup" or "importe" => f.OrdenDesc ? q.OrderByDescending(v => v.ImporteCUP).ThenBy(v => v.IdDocumento)
+                                                     : q.OrderBy(v => v.ImporteCUP).ThenBy(v => v.IdDocumento),
+            "almacen" => f.OrdenDesc ? q.OrderByDescending(v => v.CodAlmacen).ThenBy(v => v.IdDocumento)
+                                     : q.OrderBy(v => v.CodAlmacen).ThenBy(v => v.IdDocumento),
+            "concepto" => f.OrdenDesc ? q.OrderByDescending(v => v.CodConcepto).ThenBy(v => v.IdDocumento)
+                                      : q.OrderBy(v => v.CodConcepto).ThenBy(v => v.IdDocumento),
+            "area" => f.OrdenDesc ? q.OrderByDescending(v => v.CodAreaDestino).ThenBy(v => v.IdDocumento)
+                                  : q.OrderBy(v => v.CodAreaDestino).ThenBy(v => v.IdDocumento),
             _ => f.OrdenDesc ? q.OrderByDescending(v => v.Fecha).ThenBy(v => v.NumeroVale)
                              : q.OrderBy(v => v.Fecha).ThenBy(v => v.NumeroVale),
         };
@@ -81,23 +94,23 @@ public sealed class DemoValesProvider : IValesProvider
     {
         // El repo real recibe las consultas fijas de SqlQueries; el demo resuelve
         // por contenido de la cadena (sin ejecutar SQL). Reconocimiento por claves.
+        // REM-001/C10: whitelist EXACTA por referencia (no por Contains) — una SQL
+        // no reconocida FALLA VISIBLE en Demo (como el SqlException del repo real),
+        // jamás una colección vacía silenciosa.
         var s = sql ?? "";
-        // REM-001 Fase F: TODOS los catálogos que consumen las vistas devuelven datos
-        // sintéticos coherentes (nunca vacíos con datos existentes) con IDs que
-        // corresponden a los registros del dataset (DemoData.Id*De).
         List<CatalogoItem> items;
-        if (s.Contains("inv_documentoestado"))
+        if (string.Equals(s, SqlQueries.Estados, StringComparison.Ordinal))
             items = DemoData.CatalogoEstados();
-        else if (s.Contains("cos_centro"))
+        else if (string.Equals(s, SqlQueries.Centros, StringComparison.Ordinal))
             items = DemoData.CatalogoCentros();
-        else if (s.Contains("gen_usuario"))
+        else if (string.Equals(s, SqlQueries.Usuarios, StringComparison.Ordinal))
             items = DemoData.CatalogoUsuarios();
-        else if (s.Contains("Almacen") || s.Contains("almacen"))
+        else if (string.Equals(s, SqlQueries.Almacenes, StringComparison.Ordinal))
             items = DemoData.CatalogoAlmacenes();
-        else if (s.Contains("Concepto") || s.Contains("concepto") || s.Contains("AConceptos"))
+        else if (string.Equals(s, SqlQueries.ConceptosSalida, StringComparison.Ordinal))
             items = DemoData.CatalogoConceptos();
         else
-            items = new List<CatalogoItem>();
+            throw new InvalidOperationException("Consulta de catálogo no reconocida en Demo (SQL whitelist): " + s[..Math.Min(60, s.Length)]);
         return Task.FromResult(items);
     }
 
@@ -142,7 +155,8 @@ public sealed class DemoValesProvider : IValesProvider
         // La «vista original» del demo es el MISMO dataset visto con la forma de
         // AInvGastoCCostoAlmacen (filas por recurso): coherente por construcción.
         var filas = Filtrar(new ValesFiltros { FechaIni = fechaIni, FechaFin = fechaFin })
-            .Skip(Math.Max(0, skip)).Take(Math.Max(1, take))
+            .OrderBy(v => v.Fecha).ThenBy(v => v.NumeroVale).ThenBy(v => v.CodRecurso)
+            .Skip(Math.Max(0, skip)).Take(Math.Clamp(Math.Max(0, take), 0, 5000))
             .Select(v => new VistaBRow
             {
                 Fecha = v.Fecha,
@@ -193,7 +207,9 @@ public sealed class DemoValesProvider : IValesProvider
         IEnumerable<ValeSalida> q = _vales.Where(v => v.Fecha >= f.FechaIni && v.Fecha <= f.FechaFin);
         if (!string.IsNullOrWhiteSpace(f.RecursoCodigo)) q = q.Where(v => v.CodRecurso.Contains(f.RecursoCodigo.Trim(), StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(f.RecursoDescripcion)) q = q.Where(v => v.Recurso.Contains(f.RecursoDescripcion.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(f.AlmacenCodigo)) q = q.Where(v => v.CodAlmacen == f.AlmacenCodigo.Trim());
+        if (!string.IsNullOrWhiteSpace(f.AlmacenCodigo))
+            // REM-001/C1: case-insensitive como el SQL real (collation CI).
+            q = q.Where(v => string.Equals(v.CodAlmacen, f.AlmacenCodigo.Trim(), StringComparison.OrdinalIgnoreCase));
         if (f.IdEstado is { } est) q = q.Where(v => DemoData.IdEstadoDe(v) == est);
         if (f.IdCentro is { } cen) q = q.Where(v => DemoData.IdCentroDe(v) == cen);
         if (f.IdUsuario is { } usr) q = q.Where(v => DemoData.IdUsuarioDe(v) == usr);

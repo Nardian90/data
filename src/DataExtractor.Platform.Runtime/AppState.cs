@@ -57,8 +57,17 @@ public sealed class AppState
         EstadoCambio?.Invoke();
     }
 
+    /// <summary>REM-001/B2: el Real NUNCA se activa desde el modo Demo (aislamiento
+    /// por construcción; la transición la hace EntornoFactory.ActivarDesdeSplash).</summary>
+    private void GarantizarModoReal()
+    {
+        if (Modo == ModoApp.Demo)
+            throw new InvalidOperationException("Operación de Real denegada en modo Demo (aislamiento fail-closed).");
+    }
+
     public void Activar(ConnectionProfile p, string? plainPassword)
     {
+        GarantizarModoReal();
         PerfilActivo = p;
         PasswordActiva = plainPassword;
         var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
@@ -78,6 +87,7 @@ public sealed class AppState
 
     public async Task<(bool ok, string msg)> ProbarYActivarAsync(ConnectionProfile p, string? plainPassword)
     {
+        GarantizarModoReal();
         try
         {
             var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);

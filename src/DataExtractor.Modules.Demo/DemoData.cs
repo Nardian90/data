@@ -104,10 +104,14 @@ public static class DemoData
                 // Variación mensual estacional determinista (sin ruido aleatorio:
                 // el Real será quien se desvíe del Plan).
                 var estacional = 1m + (mes % 3) * 0.05m;
-                // Caso especial: el subgrupo «Otros Gastos» de la partida 80 NO se
-                // planifica en el segundo semestre (celdas vacías reales ⇒ ausencia
-                // de plan, no cero).
-                var noInformado = subgrupo == "Otros Gastos" && partida == "80" && mes >= 7;
+                // REM-001/A2: dos grupos SIN plan para los casos extremos del cruce:
+                // (a) «Otros Gastos»/80 sin planificar en el 2º semestre (celdas vacías
+                //     reales ⇒ ausencia de plan, no cero);
+                // (b) «Portadores»/50 en 03-Comercial sin plan NUNCA — las filas «solo
+                //     Real» de GenerarReal usan esa clave: si el plan la contuviera,
+                //     al emparejar el cruce sumarían duplicadas (REM-002 B4 roto).
+                var noInformado = (subgrupo == "Otros Gastos" && partida == "80" && mes >= 7)
+                               || (subgrupo == "Portadores" && partida == "50" && area == "03-Comercial");
                 if (noInformado) continue;
                 filas.Add(new PlanRow
                 {
@@ -182,17 +186,19 @@ public static class DemoData
             });
         }
 
-        // Caso «solo Real» (sin plan): el subgrupo «Portadores» de la partida 50 en el
-        // área 03-Comercial NO está planificado pero TIENE real (REM-002 B4: ausencia
-        // de plan ≠ cero; el motor lo reporta como pendiente, no lo inventa).
+        // Caso «solo Real» (sin plan): Portadores/50/03-Comercial NO está planificado
+        // (excluido en GenerarPlan) pero TIENE real (REM-002 B4). Con CuentaSubDe el
+        // clasificador catsubgrupos lo clasifica y el cruce lo reporta como «Real sin
+        // plan», no como pendiente de clasificación.
+        var (cuentaSR, codSubSR) = CuentaSubDe("50", "Portadores");
         foreach (var mes in Enumerable.Range(1, 12))
             filas.Add(new RealRow
             {
-                Cuenta = "81004",
+                Cuenta = cuentaSR,
                 CentroCosto = CcDe("03-Comercial"),
                 DescCentroCosto = DescCc(CcDe("03-Comercial")),
                 Partida = "50",
-                CodSubelemento = "81004",
+                CodSubelemento = codSubSR,
                 DescSubelemento = "Portadores",
                 Moneda = Moneda.CUP,
                 Periodo = new Periodo(año, mes),
@@ -201,13 +207,14 @@ public static class DemoData
             });
 
         // Moneda NO comparable (REM-003 C): una fila en CUC (visible, jamás sumada al plan).
+        var (cuentaCuc, codSubCuc) = CuentaSubDe("30", "Mano de Obra");
         filas.Add(new RealRow
         {
-            Cuenta = "81005",
+            Cuenta = cuentaCuc,
             CentroCosto = CcDe("02-Producción"),
             DescCentroCosto = DescCc(CcDe("02-Producción")),
             Partida = "30",
-            CodSubelemento = "81005",
+            CodSubelemento = codSubCuc,
             DescSubelemento = "Mano de Obra",
             Moneda = Moneda.CUC,
             Periodo = new Periodo(año, 6),
@@ -366,13 +373,42 @@ public static class DemoData
         _ => "Comercial y Ventas",
     };
 
-    /// <summary>Cuenta contable y código de subelemento por (partida, subgrupo).</summary>
+    /// <summary>
+    /// Cuenta contable y código de subelemento por (partida, subgrupo) — únicos por
+    /// combinación (REM-001/C5): índice de tabla explícito del subgrupo (0..3) con
+    /// desplazamiento ×4 en la codificación, sin colisiones entre subgrupos (el
+    /// anterior Idx()%4 fusionaba Materias Primas y Portadores).
+    /// </summary>
     public static (string cuenta, string codSub) CuentaSubDe(string partida, string subgrupo)
     {
         var p = int.Parse(partida);
-        var s = Idx(subgrupo) % 4;
-        var cuenta = $"{p * 100 + 10 + s:00000}";
+        var idxSub = Array.IndexOf(Subgrupos, subgrupo);
+        if (idxSub < 0) idxSub = 0;
+        var cuenta = $"{p * 100 + 10 + idxSub * 4:00000}";
         return (cuenta, cuenta);
+    }
+
+    /// <summary>
+    /// Clasificador SUBGRUPOS (REM-001/A1): CodSubelemento → Subgrupo con la MISMA
+    /// función que generó los renglones. Sin él el cruce Plan↔Real no empareja
+    /// (todas las filas Real quedan «Sin clasificar» y el plan muestra Real=0).
+    /// </summary>
+    public static Classifier ClasificadorSubgrupos()
+    {
+        var mapeo = new Dictionary<string, string>();
+        foreach (var partida in Partidas)
+        foreach (var subgrupo in Subgrupos)
+            mapeo[CuentaSubDe(partida, subgrupo).codSub] = subgrupo;
+        return new Classifier
+        {
+            Id = "catsubgrupos",
+            DisplayName = "Subelemento → Subgrupo",
+            DimensionOrigen = new Dimension("subelemento", "Subelemento"),
+            DimensionDestino = new Dimension("subgrupo", "Subgrupo"),
+            OrigenFuente = "demo://catsubgrupos",
+            Mapeo = mapeo,
+            ValorSinClasificar = "Sin clasificar",
+        };
     }
 
     /// <summary>Clasificador CC→Área (contrato IClassifierProvider del módulo).</summary>

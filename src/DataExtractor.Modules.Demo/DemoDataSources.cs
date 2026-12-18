@@ -112,7 +112,12 @@ public sealed class DemoRealDataSource : IRealDataSource
         // Filtro por área: el clasificador CC→Área se aplica tras el cruce en el motor;
         // aquí pre-filtramos con el mismo clasificador del dataset.
         if (f.Area is not null)
-            q = q.Where(r => DemoData.CcDe(f.Area) == r.CentroCosto);
+        {
+            // REM-001/C4: área desconocida ⇒ sin resultados (como el SQL real), no un
+            // recaer silencioso en 03-Comercial.
+            var cc = DemoData.Areas.Contains(f.Area) ? DemoData.CcDe(f.Area) : null;
+            q = cc is null ? Enumerable.Empty<RealRow>() : q.Where(r => r.CentroCosto == cc);
+        }
         return q.ToList();
     }
 
@@ -156,7 +161,11 @@ public sealed class DemoPlanDataSource : IPlanDataSource
 /// </summary>
 public sealed class DemoClassifierProvider : IClassifierProvider
 {
-    private readonly List<Classifier> _clasificadores = new() { DemoData.ClasificadorAreas() };
+    private readonly List<Classifier> _clasificadores = new()
+    {
+        DemoData.ClasificadorAreas(),
+        DemoData.ClasificadorSubgrupos(),   // REM-001/A1: el cruce Plan↔Real lo NECESITA
+    };
 
     public Task<IReadOnlyList<Classifier>> GetClassifiersAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Classifier>>(_clasificadores);
