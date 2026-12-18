@@ -24,6 +24,12 @@ public static class SelftestRecursos
 
         try
         {
+            // REM-001/A3: el tema DEBE aplicarse aquí — la rama --selftest-resources no
+            // pasa por Arrancar(), y App.xaml solo carga la FORMA (Theme.Base sin pinceles).
+            ThemeManager.ApplyTheme(ThemeSettings.Load());
+            Check("tema:aplicado-antes-de-ventanas", true,
+                  Application.Current.FindResource("Brush.Background").ToString());
+
             // 1) Todos los tokens semánticos presentes y con SolidColorBrush real.
             string[] brushes =
             {
@@ -65,7 +71,9 @@ public static class SelftestRecursos
             DataExtractor.App.Themes.ThemeManager.ApplyTheme(ThemeKind.Dark);
             var splash = new Views.SplashWindow();   // InitializeComponent REAL: aquí reventaba el crash
             Check("construye:SplashWindow", splash is Window && !string.IsNullOrEmpty(splash.Title));
-            Check("splash:estilos-aplicados", splash.Resources.Count >= 0 && splash.ActualHeight >= 0);
+            Check("splash:estilos-aplicados",
+                  splash.FontSize > 0
+                  && ((SolidColorBrush)Application.Current.FindResource("Brush.Background")).Color != default);
 
             var vm = new MainWindowViewModel();
             var main = new MainWindow(vm);            // InitializeComponent REAL + navegación
@@ -113,7 +121,11 @@ public static class SelftestRecursos
                 resultados.Select(r => $"{{\"id\":\"{Escape(r.id)}\",\"ok\":{(r.ok ? "true" : "false")},\"detalle\":\"{Escape(r.detalle)}\"}}")) +
             "]}";
         var outPath = Path.Combine(AppContext.BaseDirectory, "selftest_resources.json");
-        File.WriteAllText(outPath, json);
+        try { File.WriteAllText(outPath, json); }
+        catch (Exception exw)
+        {
+            Console.WriteLine("SELFTEST-RESOURCES: no se pudo escribir evidencia: " + exw.Message);
+        }
         Console.WriteLine("SELFTEST-RESOURCES: " + (fallas.Count == 0 ? "PASS" : "FAIL") +
                           $" ({resultados.Count - fallas.Count}/{resultados.Count}) → {outPath}");
         foreach (var f in fallas) Console.WriteLine("  FAIL " + f.id + ": " + f.detalle);

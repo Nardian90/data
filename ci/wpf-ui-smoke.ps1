@@ -91,6 +91,13 @@ function Save-Evidence {
 $script:proc = $null
 
 function Invoke-MainFlow {
+    # REM-001/B1: comprobar winapp ANTES de publicar (un $LASTEXITCODE rancio de
+    # publish no debe producir Ok falsos en UIA).
+    if (-not (Get-Command winapp -ErrorAction SilentlyContinue)) {
+        Fail "winapp no está en PATH (setup-WinAppCli falló) — se comprueba al inicio del flujo"
+        return
+    }
+
     # ══════════ [1] Publicar el ejecutable ══════════
     Write-Output "=== [1] publish win-x64 (Release, config del .csproj) ==="
     $r = Run-Tool dotnet @('publish', 'src/DataExtractor.App', '-c', 'Release', '-r', 'win-x64', '-o', "$PWD\publish")
@@ -135,15 +142,18 @@ function Invoke-MainFlow {
     Write-Output "=== [2b] selftest de recursos WPF (--selftest-resources, STA real) ==="
     $r = Run-Tool "$PWD\publish\DataExtractor.exe" @('--selftest-resources')
     Save-Evidence "artifacts_selftest_recursos.txt" $r.out
-    if ($r.code -eq 0 -and (Test-Path "$PWD\publish\selftest_resources.json")) {
-        Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force
-        $st = (Get-Content "$PWD\publish\selftest_resources.json" -Raw) | ConvertFrom-Json
-        Ok "U17 REAL: recursos WPF resueltos y ventanas construidas en STA ($($st.total) checks, 0 fallas)"
-    } else {
-        Fail "U17 REAL: el selftest de recursos WPF falló (exit=$($r.code)); ver artifacts_selftest_resources.json"
-        if (Test-Path "$PWD\publish\selftest_resources.json") { Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force }
+    if (Test-Path "$PWD\publish\selftest_resources.json") { Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force }
+    if (-not (Test-Path "$PWD\publish\selftest_resources.json")) {
+        Fail "U17 REAL: el selftest no produjo evidencia JSON (exit=$($r.code))"
         return
     }
+    $st = (Get-Content "$PWD\publish\selftest_resources.json" -Raw) | ConvertFrom-Json
+    if ($st.verdict -ne 'PASS' -or [int]$st.fallas -ne 0) {
+        Fail "U17 REAL: selftest veredicto=$($st.verdict) fallas=$($st.fallas) de $($st.total) checks"
+        return
+    }
+    if ($r.code -ne 0) { Fail "U17 REAL: JSON PASS pero exit=$($r.code) (inconsistencia del proceso)"; return }
+    Ok "U17 REAL: recursos WPF resueltos y ventanas construidas en STA ($($st.total) checks, 0 fallas)"
 
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
@@ -155,6 +165,7 @@ function Invoke-MainFlow {
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
     $script:proc = [System.Diagnostics.Process]::Start($psi)
+    $procId = [string]$script:proc.Id   # REM-001/B1: asignado ANTES de cualquier uso en UIA
     # PR #5: el exe single-file creció (62 MB con identidad WPF completa); la
     # extracción inicial + análisis de Defender en un runner frío puede superar
     # los 45 s históricos. Deadline ampliado a 150 s.
@@ -724,16 +735,14 @@ public static class Win32Geom {
                     elseif ($cfgTrasDemo -and $script:cfgExisted) { Ok "D8: Demo no alteró el connections.json preexistente (contenido restaurado por el finally)" }
                     else { Fail "D8: el Demo dejó connections.json en un arranque limpio (contaminación del perfil)" }
 
-                    # D9: icono del ejecutable publicado (identidad integrada).
-                    $exeInfo = Get-Item "publish\DataExtractor.exe"
-                    $iconBytes = [System.IO.File]::ReadAllBytes($exeInfo.FullName)
-                    #ICO embebido del win32-icon: buscar la firma ICO (00 00 01 00) cerca del inicio del recurso
-                    $tieneIcono = $false
-                    for ($off = 0; $off -lt [Math]::Min($iconBytes.Length, 2MB) - 1; $off++) {
-                        if ($iconBytes[$off] -eq 0 -and $iconBytes[$off+1] -eq 0 -and $iconBytes[$off+2] -eq 1 -and $iconBytes[$off+3] -eq 0) { $tieneIcono = $true; break }
-                    }
-                    if ($tieneIcono) { Ok "D9: DataExtractor.exe contiene recursos de icono ICO embebidos (identidad en taskbar/escritorio)" }
-                    else { Fail "D9: el ejecutable no lleva icono embebido (ApplicationIcon)" }
+                    # D9 (REM-001/C7): icono REAL del ejecutable via ExtractAssociatedIcon
+                    # (la firma de bytes 00 00 01 00 era trivialmente común en binarios).
+                    try {
+                        Add-Type -AssemblyName System.Drawing
+                        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\publish\DataExtractor.exe")
+                        if ($null -ne $ico -and $ico.Width -gt 0) { Ok "D9: icono REAL extraído del exe ($($ico.Width)x$($ico.Height) px — identidad en taskbar/escritorio)" }
+                        else { Fail "D9: ExtractAssociatedIcon devolvió un icono vacío" }
+                    } catch { Fail "D9: el ejecutable no lleva icono asociado: $($_.Exception.Message)" }
 
                     # cierre del escenario D
                     $script:proc.Refresh()
