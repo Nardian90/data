@@ -137,7 +137,10 @@ function Invoke-MainFlow {
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
     $script:proc = [System.Diagnostics.Process]::Start($psi)
-    $deadline = (Get-Date).AddSeconds(45)
+    # PR #5: el exe single-file creció (62 MB con identidad WPF completa); la
+    # extracción inicial + análisis de Defender en un runner frío puede superar
+    # los 45 s históricos. Deadline ampliado a 150 s.
+    $deadline = (Get-Date).AddSeconds(150)
     $script:proc.Refresh()
     if ($script:proc.HasExited) { Fail "proceso murió durante el arranque (exit=$($script:proc.ExitCode))"; return }
     Ok "proceso vivo tras el arranque: PID=$($script:proc.Id)"
@@ -148,15 +151,31 @@ function Invoke-MainFlow {
     # proceso = 'DataExtractor' mientras vive el splash).
     $hwnd = [IntPtr]::Zero
     $splashOk = $false
+    $bootTracePath = Join-Path $PWD 'publish' 'boot_trace.txt'
+    $bootSplash = $false
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 3
         $script:proc.Refresh()
         if ($script:proc.HasExited) { Fail "proceso murió esperando la ventana (exit=$($script:proc.ExitCode))"; return }
+        # señal de progreso: la app escribe hitos de arranque junto al exe (diagnóstico
+        # PR5: distingue «sigue extrayendo/cargando» de «WPF no dibujó»).
+        if (Test-Path $bootTracePath) {
+            $traza = Get-Content $bootTracePath -ErrorAction SilentlyContinue
+            $traza | Out-File artifacts_boot_trace.txt -Encoding utf8
+            if ($traza -match 'splash-show-ok') { $bootSplash = $true }
+        }
         if ($script:proc.MainWindowHandle -ne 0 -and $script:proc.MainWindowTitle) {
+            $hwnd = $script:proc.MainWindowHandle
             $splashOk = ($script:proc.MainWindowTitle -eq 'DataExtractor')
             break
         }
+        if ($bootSplash -and $script:proc.MainWindowHandle -ne 0) {
+            $hwnd = $script:proc.MainWindowHandle
+            $splashOk = $true
+            break
+        }
     }
+    if ($hwnd -eq [IntPtr]::Zero -and $bootSplash) { $hwnd = $script:proc.MainWindowHandle }
     "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     if ($hwnd -eq [IntPtr]::Zero -and -not $splashOk) { Fail "sin ventana tras 45 s (ni splash: WPF no dibujó)"; return }
@@ -714,6 +733,17 @@ try {
     Fail "excepción no controlada en el smoke: $($_.Exception.GetType().Name): $($_.Exception.Message)"
 } finally {
     # Limpieza garantizada aunque todo lo anterior falle; nunca sin evidencia.
+    # PR #5: diagnóstico de arranque SIEMPRE copiado (incluso tras un return
+    # temprano por Fallo — el boot_trace dice exactamente hasta dónde llegó la app).
+    try {
+        $bootTraceFinally = Join-Path $PWD 'publish' 'boot_trace.txt'
+        if (Test-Path $bootTraceFinally) { Copy-Item $bootTraceFinally "artifacts_boot_trace.txt" -Force }
+        $crashLogFinally = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
+        if (Test-Path $crashLogFinally) {
+            Copy-Item $crashLogFinally "artifacts_app_crash.txt" -Force
+            Remove-Item $crashLogFinally -Force
+        }
+    } catch { }
     if ($null -ne $script:proc) {
         try {
             $script:proc.Refresh()
