@@ -18,20 +18,86 @@ public sealed class ConnectionProfileStore
     /// <summary>
     /// Producción: almacenamiento en <c>%LOCALAPPDATA%\DataExtractor</c> (idéntico
     /// a como era estático). Los consumidores existentes no cambian.
+    /// REMEDIACIÓN 012: NO encadena al constructor internal (que valida
+    /// laboratorios bajo temp): la ruta de producción se asigna directamente y
+    /// queda exactamente como estaba, fuera del alcance de la validación.
     /// </summary>
     public ConnectionProfileStore()
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor"))
-    { }
+    {
+        _dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+        _file = Path.Combine(_dir, "connections.json");
+    }
 
     /// <summary>
     /// REMEDIACIÓN 011 — constructor SOLO para pruebas: directorio aislado propio de
     /// cada prueba (bajo <c>Path.GetTempPath()</c>). internal: invisible para la app
     /// y para cualquier consumidor externo; no constituye configuración pública.
+    /// REMEDIACIÓN 012 — blindado: SOLO admite directorios descendientes ESTRICTOS
+    /// de <c>Path.GetTempPath()</c>; la validación no realiza ninguna E/S.
     /// </summary>
     internal ConnectionProfileStore(string dir)
     {
-        _dir = dir;
-        _file = Path.Combine(dir, "connections.json");
+        _dir = ValidarDirectorioLaboratorio(dir);
+        _file = Path.Combine(_dir, "connections.json");
+    }
+
+    /// <summary>
+    /// REMEDIACIÓN 012 — valida que <paramref name="dir"/> sea un laboratorio de
+    /// pruebas legítimo: descendiente ESTRICTO de <c>Path.GetTempPath()</c> (la raíz
+    /// temporal queda rechazada como laboratorio). Validación puramente léxica
+    /// sobre rutas normalizadas: un rechazo NO crea, lee, escribe ni borra nada.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Ruta vacía, relativa, externa al temp, raíz temporal o con escape «..».
+    /// </exception>
+    private static string ValidarDirectorioLaboratorio(string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir))
+            throw new ArgumentException("Laboratorio de pruebas vacío.", nameof(dir));
+
+        // Normalización completa: resuelve «..», «.», separadores mixtos y produce el
+        // separador canónico del SO. GetFullPath ancla las relativas al directorio
+        // ACTUAL del proceso: solo se aceptan absolutas ya en la entrada.
+        var full = Path.GetFullPath(dir);
+        if (!Path.IsPathRooted(dir))
+            throw new ArgumentException(
+                $"La ruta de laboratorio debe ser absoluta ('{dir}' es relativa).", nameof(dir));
+
+        // Comparación sensible al sistema de archivos del SO: Windows insensible a
+        // mayúsculas (NTFS); Linux/Unix sensible a bytes (Ordinal).
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var fullTemp = Path.GetFullPath(Path.GetTempPath());
+
+        // Rechazo de la RAÍZ temporal como laboratorio (laboratorio ≠ temp entero).
+        if (string.Equals(full, fullTemp, comparison))
+            throw new ArgumentException(
+                $"La raíz temporal ('{fullTemp}') no es un laboratorio válido: se exige un subdirectorio propio.", nameof(dir));
+
+        // Límite de DIRECTORIO, no prefijo ingenuo: C:\\TempLab NO desciende de
+        // C:\\Temp. Descendiente estricto ⇔ la ruta empieza por temp + separador.
+        var tempConSeparador = fullTemp.EndsWith(Path.DirectorySeparatorChar)
+            ? fullTemp
+            : fullTemp + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(tempConSeparador, comparison))
+            throw new ArgumentException(
+                $"Directorio de laboratorio EXTERNO a Path.GetTempPath() ('{full}' no está bajo '{tempConSeparador}').", nameof(dir));
+
+        // El límite de directorio ya elimina todo escape («..» normalizado fuera del
+        // temp). Defensa en profundidad NECESARIA para rutas verbatim («\\?\...»),
+        // que GetFullPath NO normaliza en Windows y conservarían un «..» latente.
+        // Coste deliberado (fail-closed): nombres legítimos que CONTIENEN '..'
+        // («a..», «lab../») también se rechazan — aceptable en un ctor solo-pruebas.
+        // Residual conocido: la validación es puramente LÉXICA (sin E/S, por
+        // directiva de la misión 012), así que un symlink dentro del temp que apunte
+        // fuera no se detecta aquí; los laboratorios de la suite los crea ella misma
+        // con Directory.CreateDirectory, sin enlaces.
+        if (full.Contains(".." + Path.DirectorySeparatorChar) || full.EndsWith(".." + Path.DirectorySeparatorChar, comparison) || full.EndsWith("..", comparison))
+            throw new ArgumentException(
+                $"Ruta de laboratorio con escape ascendente ('{full}').", nameof(dir));
+
+        return full;
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()

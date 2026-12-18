@@ -28,23 +28,6 @@ using System.Text;
 
 int passed = 0, failed = 0, skipped = 0;
 
-// REMEDIACIÓN 011 (U13): SNAPSHOT de solo lectura del known-folder REAL tomado al
-// ARRANQUE de la suite — antes de que corra cualquier bloque (U9..U13). U13-6 lo
-// verifica byte a byte al cierre: la suite no puede tocar el perfil del usuario.
-try
-{
-    var realDir0 = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
-    if (System.IO.Directory.Exists(realDir0))
-    {
-        var snap0 = new List<(string ruta, byte[] bytes)>();
-        foreach (var f in System.IO.Directory.GetFiles(realDir0))
-            snap0.Add((f, System.IO.File.ReadAllBytes(f)));
-        U13Estado.SnapshotDir = realDir0;
-        U13Estado.Snapshot = snap0;
-    }
-}
-catch { /* si el known-folder no es legible, U13-4c/6 harán SKIP honesto */ }
-
 void Check(string nombre, bool ok, string detalle = "")
 {
     if (ok) { passed++; Console.WriteLine($"  [OK]   {nombre} {detalle}"); }
@@ -649,14 +632,14 @@ else
             string RutaVisible(RealSubelemento r) => r.CodSubelemento is null ? "SIN SUBELEMENTO" : r.CodSubelemento == "" ? "(vacío)" : r.CodSubelemento;
             System.Func<RealSubelemento, CeldaExport[]> celdasD1 = r => new CeldaExport[]
             { CeldaExport.De(RutaVisible(r)), r.Moneda.ToString(), CeldaExport.De(r.Importe.Valor), CeldaExport.De((decimal)r.FilasOrigen) };
-            var csvRuta = Path.Combine(Path.GetTempPath(), "d1_export_null.csv");
+            var csvRuta = Path.Combine(Path.GetTempPath(), $"d1_export_null_{Guid.NewGuid():N}.csv");   // laboratorio propio (REM 012: sin nombre fijo compartible)
             var csvN = await exportador.ExportAsync(csvRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
             var csvLineas = (await File.ReadAllLinesAsync(csvRuta, CancellationToken.None)).ToList();
             var csvNull = csvLineas.FirstOrDefault(l => l.Contains("SIN SUBELEMENTO"));
             Check($"D1-X1: CSV exporta las {pobD1.Count} filas incluido el grupo NULL (etiqueta SOLO de presentación)",
                   csvN == pobD1.Count && csvNull is not null && csvNull.Contains("-38806178.47"), $"lineas={csvLineas.Count}");
             File.Delete(csvRuta);
-            var xlsRuta = Path.Combine(Path.GetTempPath(), "d1_export_null.xlsx");
+            var xlsRuta = Path.Combine(Path.GetTempPath(), $"d1_export_null_{Guid.NewGuid():N}.xlsx");   // laboratorio propio (REM 012: sin nombre fijo compartible)
             var xlsN = await exportador.ExportAsync(xlsRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
             var xlsFilas = LectorXlsxPruebas.LeerFilas(xlsRuta);
             var xlsNull = xlsFilas.FirstOrDefault(f => f.Length > 0 && f[0] == "SIN SUBELEMENTO");
@@ -748,17 +731,39 @@ try
     catch (Exception ex) { leak = ex.Message.Contains("dummy-not-a-real-secret") || (ex.InnerException?.Message.Contains("dummy-not-a-real-secret") ?? false); }
     Check("U9-6: los mensajes de error no filtran la contraseña", !leak);
 
-    // U9-7: ningún perfil cargado expone contraseña legada en claro sin marcar.
-    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
-    var perfiles = store.Load();   // LOCALAPPDATA del entorno de pruebas
-    Check("U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI)",
-          perfiles.All(p => string.IsNullOrEmpty(p.EncryptedPassword) || p.IsProtected));
+    // U9-7 (REMEDIACIÓN 012): contrato de protección de credenciales AL CARGAR,
+    // demostrado con datos SINTÉTICOS en un laboratorio GUID propio (ctor internal).
+    // Sin leer el almacenamiento real del usuario (directiva 012): el fixture
+    // persiste DOS perfiles sintéticos — uno Windows SIN contraseña y uno SQL con
+    // blob sintético MARCADO (cadena dummy, nunca un secreto real) — y el Load del
+    // laboratorio debe devolverlos EXACTAMENTE: ningún perfil con contraseña puede
+    // venir sin la marca IsProtected, y el blob no se recorta ni se transforma.
+    var u9Lab = Path.Combine(Path.GetTempPath(), "dx_u9c_lab_" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(u9Lab);
+        var storeLab = new DataExtractor.Core.Services.ConnectionProfileStore(u9Lab);
+        var perfilWin = new ConnectionProfile { Name = "sintetico-win", Server = "srv-sintetico", Database = "db-sintetica", WindowsAuth = true };
+        var perfilSql = new ConnectionProfile { Name = "sintetico-sql", Server = "srv-sintetico", Database = "db-sintetica", WindowsAuth = false, SqlUser = "usuario-sintetico", EncryptedPassword = "CIFRADO-SINTETICO-NO-SECRETO", IsProtected = true };
+        storeLab.Save(new List<ConnectionProfile> { perfilWin, perfilSql });
+        var perfiles = storeLab.Load();   // laboratorio propio, nunca el perfil real
+        Check("U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI)",
+              perfiles.Count == 2
+              && perfiles.All(p => string.IsNullOrEmpty(p.EncryptedPassword) || p.IsProtected)
+              && perfiles.Single(p => p.Name == "sintetico-sql").EncryptedPassword == "CIFRADO-SINTETICO-NO-SECRETO"
+              && perfiles.Single(p => p.Name == "sintetico-sql").IsProtected
+              && string.IsNullOrEmpty(perfiles.Single(p => p.Name == "sintetico-win").EncryptedPassword));
+    }
+    finally
+    {
+        try { Directory.Delete(u9Lab, true); } catch { }
+    }
 
     // U9-8 (Fase F de la misión): contrato del Store — connections.json con "[]" es
     // AUSENCIA de perfiles (lista vacía), NO dispara el perfil predeterminado. Solo
-    // la INEXISTENCIA del archivo crea la plantilla. Se prueba en LOCALAPPDATA temporal.
-    // La ruta del Store es estática (se congela con el LOCALAPPDATA del proceso), así
-    // que ambos escenarios se verifican EN PROCESOS NUEVOS con LOCALAPPDATA propio.
+    // la INEXISTENCIA del archivo crea la plantilla. REMEDIACIÓN 011/012: el Store
+    // del probe se instancia con un LABORATORIO GUID propio bajo Path.GetTempPath()
+    // (ctor internal, pasado como args[0]); el perfil real del usuario no se toca.
     var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
     var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
     var probe = Path.Combine(Path.GetTempPath(), "dx_u9_store_" + Guid.NewGuid().ToString("N"));
@@ -812,10 +817,9 @@ catch (Exception ex)
 // [U10] PERSISTENCIA DE PERFILES — REMEDIACIÓN 008 (P1 de FINAL REVIEW 007)
 // Prueba la POLÍTICA que consume la interfaz (ProfilePasswordPolicy + TrySave del Store),
 // no PasswordProtector aislado. Los casos que ESCRIBEN connections.json se ejecutan en
-// un PROCESO HIJO AISLADO (la ruta del Store es estática y se congela con el directorio
-// de datos del proceso — hallazgo 007/008): el hijo usa su propio directorio (Linux:
-// XDG_DATA_HOME temporal; Windows: known-folder del usuario del runner con backup del
-// archivo previo y restauración al terminar). El hijo devuelve hechos en JSON; se
+// un PROCESO HIJO AISLADO (REMEDIACIÓN 011/012): el Store del hijo se instancia con
+// su LABORATORIO GUID propio bajo Path.GetTempPath() (ctor internal, args[0]); no se
+// usan variables de entorno ni el known-folder real. El hijo devuelve hechos en JSON; se
 // verifica CONTENIDO PERSISTIDO, no solo mensajes. Sin credenciales reales: solo cadenas
 // dummy; nunca se registran contraseñas.
 Console.WriteLine("\n[U10] Política de persistencia de credenciales (REMEDIACIÓN 008)");
@@ -1281,8 +1285,8 @@ foreach (var f in facts) System.Console.WriteLine(f);
 // TryDelete transaccional (lista nueva sin tocar la viva; memoria solo tras true).
 // Los fallos PARCIAL y de SUSTITUCIÓN se inyectan por los puntos de SaveCore
 // (tempWriter/replacer, internal) — NO con trucos de solo-lectura. Todo el bloque
-// corre en un probe infantil con LOCALAPPDATA/XDG propio: el connections.json
-// real del usuario NUNCA se toca.
+// corre en un probe infantil con LABORATORIO GUID propio (args[0], ctor internal):
+// el almacenamiento real del usuario NUNCA se toca.
 Console.WriteLine("\n[U12] Persistencia atómica de perfiles (REMEDIACIÓN 010)");
 {
     var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
@@ -1578,71 +1582,85 @@ Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 01
     Check("U13-4b: CENTINELA (hermano, no descendiente) conserva exactamente sus bytes",
           File.ReadAllBytes(centinelaHermano).SequenceEqual(bytesHermano));
 
-    // (c) CENTINELA de solo lectura sobre el known-folder REAL: SNAPSHOT de los
-    //     archivos EXISTENTES (nombre + bytes) al inicio de la suite; se comprueba
-    //     byte a byte al CIERRE (U13-6). La suite NO ESCRIBE NADA en el perfil real:
-    //     ni crea centinelas, ni respalda, ni borra — estrictamente lectura.
-    //     (Registrar el snapshot aquí —antes de que corran los demás bloques— no
-    //     basta: el orden de ejecución es lineal, así que el U13 se ejecuta tras
-    //     U9-U12; por eso el snapshot se toma en el ARRANQUE de la suite, en
-    //     MainInicio(), y U13-6 lo verifica al cierre.)
-    var realDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
-    if (U13Estado.Snapshot is not null && realDir is not null)
-    {
-        var nArchivos = U13Estado.Snapshot.Count;
-        Check($"U13-4c: snapshot de solo lectura del known-folder REAL tomado al ARRANQUE ({nArchivos} archivos existentes; sin escribir nada)", nArchivos >= 0);
-    }
-    else
-    {
-        Skip("U13-4c: known-folder real inexistente en este entorno (no se crea solo para la prueba)");
-    }
 
-    // ── U13-5: auditoría ESTÁTICA del aislamiento — el código de los probes YA NO
-    // resuelve rutas del usuario: la suite no contiene GetFolderPath dentro de los
-    // fuentes de probes (solo aquí, en U13, para el centinela de solo lectura). ──
-    var self = File.ReadAllText(System.Reflection.Assembly.GetExecutingAssembly().Location);
-    // (El binario no es el fuente; la auditoría se hace sobre el fuente cargado en
-    // memoria por coherencia:) se verifica que NINGÚN probe recibe ya XDG_DATA_HOME
-    // ni conoce GetFolderPath — hecho por diseño: los probes reciben args[0].
-    Check("U13-5: los probes reciben el laboratorio por ARGUMENTO (args[0]) y no conocen rutas del usuario (diseño 011)",
-          !string.IsNullOrEmpty(t1));
+    // ── U13-5 (REMEDIACIÓN 012): validación REAL del ctor internal — cada caso es
+    // un hecho observable, sin aserciones tautológicas. ──
+    // (a) Acepta un laboratorio GUID bajo temp; el ctor SOLO valida rutas: no crea
+    //     el directorio (la creación ocurre en Save, no al instanciar).
+    var lab5 = Path.Combine(Path.GetTempPath(), "dx_u13_val_" + Guid.NewGuid().ToString("N"));
+    var s5 = new DataExtractor.Core.Services.ConnectionProfileStore(lab5);
+    var dir5 = (string)s5.GetType().GetField("_dir",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(s5)!;
+    // Límite de directorio calculado como el propio validador (GetFullPath conserva
+    // el separador final si la ruta del SO lo trae: /tmp/ — no se añade otro).
+    var tempPleno5 = Path.GetFullPath(Path.GetTempPath());
+    var tempLimite5 = tempPleno5.EndsWith(Path.DirectorySeparatorChar) ? tempPleno5 : tempPleno5 + Path.DirectorySeparatorChar;
+    Check("U13-5a: ctor internal ACEPTA laboratorio GUID bajo Path.GetTempPath() (ruta normalizada EXACTA; sin crear el directorio)",
+          string.Equals(dir5, Path.GetFullPath(lab5), StringComparison.Ordinal)
+          && dir5.StartsWith(tempLimite5, StringComparison.Ordinal)
+          && !Directory.Exists(lab5));
+    // (b) Rechaza la RAÍZ temporal como laboratorio.
+    var rechazaRaiz = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(Path.GetTempPath()); }
+    catch (ArgumentException) { rechazaRaiz = true; }
+    Check("U13-5b: ctor internal RECHAZA la raíz temporal (laboratorio ≠ temp entero)", rechazaRaiz);
+    // (c) Rechaza un directorio EXTERNO (raíz del sistema de archivos; sin E/S).
+    var externo5 = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "dx_u13_externo_" + Guid.NewGuid().ToString("N"));
+    var extAntes = Directory.Exists(externo5);
+    var rechazaExterno = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(externo5); }
+    catch (ArgumentException) { rechazaExterno = true; }
+    Check("U13-5c: ctor internal RECHAZA directorios externos a Path.GetTempPath()", rechazaExterno);
+    // (d) Rechaza rutas que escapan con «..» (dos variantes: directo y anidado).
+    var escape5 = Path.Combine(Path.GetTempPath(), "..", "dx_u13_escape_" + Guid.NewGuid().ToString("N"));
+    var escape5b = Path.Combine(Path.GetTempPath(), "lab-inexistente", "..", "..", "dx_u13_escape2_" + Guid.NewGuid().ToString("N"));
+    var escAntes = Directory.Exists(escape5) || Directory.Exists(escape5b);
+    var rechazaEscape = false; var rechazaEscape2 = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(escape5); }
+    catch (ArgumentException) { rechazaEscape = true; }
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(escape5b); }
+    catch (ArgumentException) { rechazaEscape2 = true; }
+    Check("U13-5d: ctor internal RECHAZA escapes con «..» (externo directo y anidado)", rechazaEscape && rechazaEscape2);
+    // (e) El rechazo NO produce NINGUNA E/S: las rutas rechazadas (inexistentes
+    //     antes) siguen sin existir después de los intentos — validación léxica.
+    Check("U13-5e: el rechazo es SIN E/S — las rutas rechazadas no existen ni antes ni después de los intentos",
+          !extAntes && !escAntes && !Directory.Exists(externo5) && !Directory.Exists(escape5) && !Directory.Exists(escape5b));
+    // (f) CENTINELA externo al laboratorio (hermano en la raíz del temp) byte a byte
+    //     intacto tras un ciclo completo Save/Load del laboratorio válido.
+    var centinela5 = Path.Combine(Path.GetTempPath(), "dx_u13_cen5_" + Guid.NewGuid().ToString("N") + ".bin");
+    var bytes5 = new byte[] { 0x0D, 0x0C, 0x0B, 0x0A, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00, 0xFE, 0xEF };
+    File.WriteAllBytes(centinela5, bytes5);
+    s5.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "ciclo5", WindowsAuth = true } });
+    var cargados5 = s5.Load();
+    Check("U13-5f: CENTINELA externo byte a byte intacto tras el ciclo completo del laboratorio (Save+Load verificados)",
+          File.ReadAllBytes(centinela5).SequenceEqual(bytes5)
+          && cargados5.Count == 1 && cargados5[0].Name == "ciclo5");
+    // (g) Independencia REAL entre instancias: lo guardado en un laboratorio NO
+    //     aparece en el otro (sin fugas de archivos ni de estado).
+    var lab5b = Path.Combine(Path.GetTempPath(), "dx_u13_val2_" + Guid.NewGuid().ToString("N"));
+    var s5b = new DataExtractor.Core.Services.ConnectionProfileStore(lab5b);
+    s5b.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "solo-en-B", WindowsAuth = true } });
+    var enA = s5.Load(); var enB = s5b.Load();
+    Check("U13-5g: independencia entre instancias — cada Store ve SOLO su laboratorio (sin fugas cruzadas)",
+          enA.All(p => p.Name != "solo-en-B") && enB.All(p => p.Name != "ciclo5")
+          && enA.Count == 1 && enB.Count == 1);
+    // (h) Limpieza confinada: el helper RECHAZA cruzar laboratorios y el archivo del
+    //     laboratorio B conserva intacto su contenido tras el intento.
+    var rechazoCruzado = false;
+    try { LimpiezaConfinada(lab5, Path.Combine(lab5b, "connections.json")); }
+    catch (InvalidOperationException) { rechazoCruzado = true; }
+    Check("U13-5h: limpieza confinada — el helper rechaza cruzar laboratorios y B conserva su archivo",
+          rechazoCruzado && File.Exists(Path.Combine(lab5b, "connections.json")));
 
-    // Limpieza confinada de los laboratorios de U13:
+    // Limpieza confinada de los laboratorios de U13 (solo los propios; REMEDIACIÓN
+    // 012: ya no existe ningún mecanismo que toque el perfil real del usuario).
     try { Directory.Delete(t1, true); } catch { }
     try { Directory.Delete(t2, true); } catch { }
     try { Directory.Delete(labSim, true); } catch { }
+    try { Directory.Delete(lab5, true); } catch { }
+    try { Directory.Delete(lab5b, true); } catch { }
     try { File.Delete(centinelaHermano); } catch { }
-    // El centinela REAL se elimina SOLO si sigue byte a byte intacto (verificación al
-    // cierre); si cambió, se CONSERVA como evidencia del fallo y el test falla.
-}
-
-// U13-CIERRE: verificación del SNAPSHOT del known-folder real (solo lectura) —
-// se ejecuta como ÚLTIMO paso de la suite, tras TODOS los bloques. Cada archivo
-// EXISTENTE al arranque debe conservar nombre y bytes exactos; ningún archivo
-// nuevo puede haber aparecido en el directorio del perfil real del usuario.
-{
-    if (U13Estado.Snapshot is { } snap && snap.Count >= 0 && U13Estado.SnapshotDir is not null)
-    {
-        var todosIntactos = true;
-        var detalle = "";
-        foreach (var (ruta, bytes) in snap)
-        {
-            if (!File.Exists(ruta)) { todosIntactos = false; detalle += " PERDIDO:" + Path.GetFileName(ruta); continue; }
-            if (!File.ReadAllBytes(ruta).SequenceEqual(bytes)) { todosIntactos = false; detalle += " MODIFICADO:" + Path.GetFileName(ruta); }
-        }
-        // Ningún archivo NUEVO puede haber creado la suite en el perfil real:
-        if (Directory.Exists(U13Estado.SnapshotDir))
-        {
-            var actuales = Directory.GetFiles(U13Estado.SnapshotDir);
-            var conocidos = snap.Select(k => Path.GetFullPath(k.ruta)).ToHashSet();
-            foreach (var f in actuales)
-                if (!conocidos.Contains(Path.GetFullPath(f)))
-                { todosIntactos = false; detalle += " APARECIDO:" + Path.GetFileName(f); }
-        }
-        Check($"U13-6: known-folder REAL INTACTO tras TODA la suite — {snap.Count} archivos existentes byte a byte, sin archivos nuevos (solo lectura){(detalle.Length > 0 ? " →" + detalle : "")}",
-              todosIntactos);
-    }
-    else Skip("U13-6: sin snapshot real (known-folder inexistente en este entorno)");
+    try { File.Delete(centinela5); } catch { }
 }
 
 // ═════════════════════ RESUMEN ═════════════════════
@@ -1786,11 +1804,3 @@ static class LectorXlsxPruebas
     }
 }
 
-// REMEDIACIÓN 011 (U13): estado del SNAPSHOT de solo lectura del known-folder real.
-// Se toma al ARRANQUE de la suite (antes de U9-U13) y se verifica byte a byte al
-// CIERRE (U13-6): nombres y bytes de TODOS los archivos existentes, sin escribir nada.
-internal static class U13Estado
-{
-    public static string? SnapshotDir { get; set; }
-    public static List<(string ruta, byte[] bytes)>? Snapshot { get; set; }
-}
