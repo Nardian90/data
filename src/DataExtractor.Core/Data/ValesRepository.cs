@@ -10,8 +10,12 @@ namespace DataExtractor.Core.Data;
 /// Acceso a datos de solo lectura contra Versat (PacoCabrera y compatibles).
 /// Todas las consultas son fijas (SqlQueries), parametrizadas y cancelables.
 /// </summary>
-public sealed class ValesRepository
+public sealed class ValesRepository : IValesProvider
 {
+    /// <summary>IDisposable del contrato: las conexiones se abren/cierran por
+    /// operación (behavior PR #4); no hay recursos con vida útil que liberar.</summary>
+    public void Dispose() { }
+
     private readonly string _connectionString;
     private readonly int _timeout;
 
