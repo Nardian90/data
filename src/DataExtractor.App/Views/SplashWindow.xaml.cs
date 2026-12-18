@@ -103,29 +103,26 @@ public partial class SplashWindow : Window
     {
         if (_cerrado) return;
         _cerrado = true;
-        App._arranqueDemo = true;
-        Continuar();
+        AbrirPrincipal(true);
     }
 
     private void IrReal(object sender, RoutedEventArgs e)
     {
         if (_cerrado) return;
         _cerrado = true;
-        App._arranqueDemo = false;
-        Continuar();
+        AbrirPrincipal(false);
     }
 
-    /// <summary>Cierra el splash y abre MainWindow (ya en el modo elegido).</summary>
-    private void Continuar()
+    /// <summary>
+    /// REM-001 Fase C: activa el ENTORNO elegido ANTES de construir MainWindow y sus
+    /// vistas (App.AbrirPrincipalDesdeSplash → EntornoFactory.ActivarDesdeSplash).
+    /// En Demo el proveedor sintético queda activo y las credenciales descartadas
+    /// antes de que exista cualquier vista que consuma proveedores.
+    /// </summary>
+    private void AbrirPrincipal(bool demo)
     {
-        var vm = new MainWindowViewModel();
-        var win = new MainWindow(vm);
-        // ShutdownMode=OnMainWindowClose: Application.MainWindow es el SPLASH (primera
-        // ventana creada); hay que traspasar la titularidad ANTES de cerrarlo o la
-        // app se apagaría con el splash (bug real de ciclo de vida).
-        System.Windows.Application.Current.MainWindow = win;
-        win.Show();
-        Close();
+        App.AbrirPrincipalDesdeSplash(demo);
+        Close();   // tras traspasar la titularidad (Application.MainWindow ya es MainWindow)
     }
 
     private void Arrastrar(object sender, MouseButtonEventArgs e) => DragMove();
