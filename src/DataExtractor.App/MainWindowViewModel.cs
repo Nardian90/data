@@ -33,8 +33,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         // ni se toca: aislamiento fail-closed de la spec §3.2).
         if (AppState.Instance.Modo != ModoApp.Demo)
             AppState.Instance.CargarPerfiles();
-        AppState.Instance.EstadoCambio += () => _ = RefrescarEstadoAsync();
+        _estadoHandler = () => _ = RefrescarEstadoAsync();
+        AppState.Instance.EstadoCambio += _estadoHandler;
     }
+
+    /// <summary>REM-001/C6: desuscripción explícita (evita handlers vivos de VMs cerrados).</summary>
+    public void Desuscribir() => AppState.Instance.EstadoCambio -= _estadoHandler;
+    private Action? _estadoHandler;
 
     /// <summary>PR #5: estado fijo del entorno Demo (chip permanente de la sidebar).</summary>
     public void FijarEstadoDemo()

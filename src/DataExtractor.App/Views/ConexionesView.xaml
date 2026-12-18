@@ -20,7 +20,7 @@
                         <Button Grid.Column="1" Content="＋ Nuevo perfil" Style="{StaticResource BtnSecundario}" Click="NuevoPerfil"/>
                     </Grid>
                     <ListBox x:Name="ListaPerfiles" Margin="0,10,0,0" MinHeight="90" MaxHeight="190"
-                             BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Background="{StaticResource Brush.Surface}"
+                             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface}"
                              SelectionChanged="Lista_SelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -31,7 +31,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
-                                        <TextBlock FontSize="11.5" Foreground="{StaticResource Brush.Text}">
+                                        <TextBlock FontSize="11.5" Foreground="{DynamicResource Brush.Text}">
                                             <Run Text="{Binding Server}"/><Run Text="  ·  "/><Run Text="{Binding Database}"/>
                                         </TextBlock>
                                     </StackPanel>
@@ -40,7 +40,7 @@
                                             Tag="{Binding}" Click="BorrarPerfil"
                                             ToolTip="Eliminar perfil" AutomationProperties.Name="Eliminar perfil">
                                         <controls:Icon Geometry="{StaticResource Icon.Action.Borrar}" Width="15" Height="15"
-                                                       Foreground="{StaticResource Brush.TextSecondary}"/>
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
                                     </Button>
                                 </Grid>
                             </DataTemplate>
@@ -109,10 +109,10 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <controls:Icon Geometry="{StaticResource Icon.Estado.Exito}" Width="16" Height="16"
-                                       Foreground="{StaticResource Brush.Success}" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center"/>
                         <TextBlock Text="Seguridad de credenciales" FontSize="13" FontWeight="SemiBold" Margin="7,0,0,0"/>
                     </StackPanel>
-                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Brush.Text}" FontSize="12" Margin="0,6,0,0"
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text}" FontSize="12" Margin="0,6,0,0"
                                Text="Las contraseñas se guardan cifradas con DPAPI de Windows (ámbito usuario actual), nunca en texto plano. La conexión usa cifrado en tránsito (Encrypt=true). Para consultas se recomienda un usuario de SQL Server con permisos de solo lectura (SELECT) sobre la base. DataExtractor nunca ejecuta sentencias de modificación: sus consultas son fijas y parametrizadas."/>
                 </StackPanel>
             </Border>

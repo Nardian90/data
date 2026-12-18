@@ -6,8 +6,8 @@
 
     <UserControl.Resources>
         <Style x:Key="TarjetaResumen" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource Brush.Surface}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="14,10"/>
@@ -64,7 +64,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="Doce meses del ejercicio disponibles. El período 13 (cierre) es un período aparte del núcleo y no se mezcla con los meses ordinarios." FontSize="10.5" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,6,0,0"/>
+                <TextBlock Text="Doce meses del ejercicio disponibles. El período 13 (cierre) es un período aparte del núcleo y no se mezcla con los meses ordinarios." FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
 
@@ -76,31 +76,31 @@
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="PLAN" FontSize="10" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    <TextBlock Text="PLAN" FontSize="10" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock Text="{Binding Resumen.TotalPlan.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="REAL" FontSize="10" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    <TextBlock Text="REAL" FontSize="10" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock Text="{Binding Resumen.TotalReal.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="DESVIACIÓN" FontSize="10" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    <TextBlock Text="DESVIACIÓN" FontSize="10" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock Text="{Binding Resumen.Desviacion.Valor, StringFormat=N2}" FontSize="18" FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="3" Style="{StaticResource TarjetaResumen}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="GRUPOS (total de la consulta)" FontSize="10" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    <TextBlock Text="GRUPOS (total de la consulta)" FontSize="10" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding TotalRegistros, StringFormat=N0, FallbackValue=0}"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="4" Style="{StaticResource TarjetaResumen}">
                 <StackPanel>
-                    <TextBlock Text="SIN PLAN / PENDIENTES" FontSize="10" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    <TextBlock Text="SIN PLAN / PENDIENTES" FontSize="10" Foreground="{DynamicResource Brush.TextSecondary}"/>
                     <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding MensajePendientes}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -146,7 +146,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding MensajePendientes}" Foreground="{StaticResource Brush.Warning}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding MensajePendientes}" Foreground="{DynamicResource Brush.Warning}" FontSize="11" TextWrapping="Wrap"/>
                     <!-- C4: paginación visible -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="◀ Anterior" Command="{Binding PaginaAnteriorCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,6,0"/>
@@ -154,12 +154,12 @@
                             <Run Text="Página "/><Run Text="{Binding PaginaActual, Mode=OneWay}" FontWeight="SemiBold"/>
                         </TextBlock>
                         <Button Content="Siguiente ▶" Command="{Binding PaginaSiguienteCommand}" Style="{StaticResource BtnSecundario}" Margin="6,0,12,0"/>
-                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}">
+                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}">
                             <Run Text="  ·  Registros: "/><Run Text="{Binding TotalRegistros, Mode=OneWay, StringFormat=N0}"/>
                             <Run Text="  ·  Filas visibles: "/><Run Text="{Binding FilasVisibles, Mode=OneWay}"/>
                         </TextBlock>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding Estado}" Foreground="{StaticResource Brush.TextSecondary}" FontSize="11" Margin="12,0,0,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Estado}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" Margin="12,0,0,0"/>
                 </Grid>
             </Grid>
         </Border>

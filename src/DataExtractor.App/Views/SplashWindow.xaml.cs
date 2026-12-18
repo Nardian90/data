@@ -38,8 +38,7 @@ public partial class SplashWindow : Window
         await Paso(++paso, "Cargando configuración…", () =>
         {
             _ = Application.Current.FindResource("Brush.Background");   // resuelve tokens
-            var tema = ThemeSettings.Load();
-            App._splashTema = tema;                                     // preferencia efectiva
+            _ = ThemeSettings.Load();   // REM-001/D5: la preferencia ya se aplicó en OnStartup
             return Task.CompletedTask;
         });
 
@@ -76,11 +75,21 @@ public partial class SplashWindow : Window
         });
 
         // 5) Listo — activar botones.
-        PasoTexto.Text = "Listo.";
-        PasoBarra.IsIndeterminate = false;
-        PasoBarra.Value = 100;
-        var fade = new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(150));
-        PanelBotones.BeginAnimation(OpacityProperty, fade);
+        try
+        {
+            PasoTexto.Text = "Listo.";
+            PasoBarra.IsIndeterminate = false;
+            PasoBarra.Value = 100;
+            var fade = new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(150));
+            PanelBotones.BeginAnimation(OpacityProperty, fade);
+            PanelBotones.IsEnabled = true;   // REM-001/C8: habilitar SOLO al terminar
+        }
+        catch (Exception ex)
+        {
+            PasoTexto.Text = "Listo. (error al habilitar botones)";
+            Core.Services.AppLogger.Error("Splash paso 5", ex);
+            PanelBotones.IsEnabled = true;
+        }
     }
 
     /// <summary>Ejecuta un paso con trabajo real; marca «(error)» y continúa si falla.</summary>

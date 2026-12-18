@@ -16,13 +16,8 @@ public partial class DiagnosticoView : UserControl
         DpHasta.SelectedDate = DateTime.Today;
     }
 
-    /// <summary>PR #5: proveedor del entorno; null si no hay (Real sin conexión, Demo sin activar).</summary>
-    private static Core.Data.IValesProvider? Proveedor()
-    {
-        var st = AppState.Instance;
-        if (st.Modo == ModoApp.Demo) return st.RepoDemo;
-        return st.Repo;
-    }
+    /// <summary>REM-001-D3: delega en la selección centralizada del entorno.</summary>
+    private static Core.Data.IValesProvider? Proveedor() => EntornoFactory.TryProveedorVales();
 
     private async void VerificarEsquema(object sender, RoutedEventArgs e)
     {

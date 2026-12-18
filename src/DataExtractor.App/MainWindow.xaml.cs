@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly Views.PlanRealView _planReal = new();
 
     private System.Windows.Threading.DispatcherTimer? _notifTimer;
+    private Action? _estadoHandler;   // REM-001/C6: referencía para desuscribir al cerrar
     private bool _sidebarExpandida = true;
 
     private const string TituloReal = "DataExtractor — Consultas empresariales Versat";
@@ -34,7 +35,9 @@ public partial class MainWindow : Window
 
         // PR #5: identidad de entorno (badge + título) y estado inicial de barra.
         AplicarEntorno();
-        AppState.Instance.EstadoCambio += () => Dispatcher.Invoke(AplicarEntorno);
+        _estadoHandler = () => Dispatcher.Invoke(AplicarEntorno);
+        AppState.Instance.EstadoCambio += _estadoHandler;
+        Closed += (_, _) => { AppState.Instance.EstadoCambio -= _estadoHandler; _vm.Desuscribir(); };   // REM-001/C6
         StatusVersion.Text = $"v{SplashWindow.VersionProducto}";
 
         // Navegación por teclado (Ctrl+1..7) — foco visible en cada item.
@@ -49,6 +52,10 @@ public partial class MainWindow : Window
         var demo = AppState.Instance.Modo == ModoApp.Demo;
         Title = demo ? TituloDemo : TituloReal;
         BadgeDemo.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        // REM-001/B2: en Demo las Conexiones REALES están deshabilitadas (no se lee ni
+        // escribe connections.json, ni DPAPI, ni se prueba SQL — aislamiento visible).
+        NavConexiones.IsEnabled = !demo;
+        NavConexiones.ToolTip = demo ? "Solo disponible en modo Real (el Demo no toca perfiles ni SQL)" : "Conexiones";
         if (demo)
         {
             _vm.FijarEstadoDemo();

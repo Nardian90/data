@@ -39,13 +39,8 @@ public partial class ValesView : UserControl
 
     // ───────────── Catálogos ─────────────
 
-    /// <summary>PR #5: proveedor del entorno; null si no hay (Real sin conexión).</summary>
-    private static Core.Data.IValesProvider? Proveedor()
-    {
-        var st = AppState.Instance;
-        if (st.Modo == ModoApp.Demo) return st.RepoDemo;
-        return st.Repo;
-    }
+    /// <summary>PR #5/REM-001-D3: delega en la selección centralizada del entorno.</summary>
+    private static Core.Data.IValesProvider? Proveedor() => EntornoFactory.TryProveedorVales();
 
     private async void CargarCatalogos()
     {

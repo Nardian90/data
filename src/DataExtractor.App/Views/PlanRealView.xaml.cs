@@ -98,9 +98,9 @@ public partial class PlanRealView : UserControl
     /// </summary>
     private void ComponerDemo()
     {
-        var real = new DataExtractor.Modules.Demo.DemoRealDataSource();
-        var plan = new DataExtractor.Modules.Demo.DemoPlanDataSource();
-        var useCase = PlanRealModule.BuildUseCase(plan, real, new DataExtractor.Modules.Demo.DemoClassifierProvider());
+        // REM-001/D2: la ÚNICA puerta de proveedores del entorno (EntornoFactory).
+        var (plan, real, clasif) = EntornoFactory.FuentesPlanReal();
+        var useCase = PlanRealModule.BuildUseCase(plan, real, clasif);
         var registry = new ModuleRegistry();
         PlanRealModule.Register(registry, useCase);
         DataExtractor.Modules.Demo.DemoModule.Register(registry);

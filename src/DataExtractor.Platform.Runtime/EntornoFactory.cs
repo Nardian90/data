@@ -78,6 +78,14 @@ public static class EntornoFactory
         st.Modo = ModoApp.Real;
     }
 
+    /// <summary>REM-001/D3: selección null-safe centralizada (las vistas piden AQUÍ;
+    /// sin duplicación de la regla fail-closed en cada vista).</summary>
+    public static IValesProvider? TryProveedorVales()
+    {
+        var st = AppState.Instance;
+        return st.Modo == ModoApp.Demo ? st.RepoDemo : st.Repo;
+    }
+
     /// <summary>
     /// Proveedor activo de Vales/Consultas/Diagnóstico según el modo. Las vistas
     /// piden SIEMPRE el contrato IValesProvider aquí; nunca instancian repos.

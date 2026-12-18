@@ -30,7 +30,7 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock x:Name="LbEsquema" Foreground="{StaticResource Brush.TextSecondary}" FontSize="12" Margin="0,8,0,0"
+                    <TextBlock x:Name="LbEsquema" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12" Margin="0,8,0,0"
                                Text="Las 19 tablas del modelo Versat deben existir. Recuerde: en otras empresas los ids de concepto pueden diferir; los códigos son estables."/>
                 </StackPanel>
             </Border>
@@ -46,7 +46,7 @@
                         <TextBlock Text="Rango histórico de documentos" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <Button Grid.Column="1" Content="Consultar rango" Style="{StaticResource BtnSecundario}" Click="VerRango"/>
                     </Grid>
-                    <TextBlock x:Name="LbRango" Foreground="{StaticResource Brush.Text}" FontSize="13" Margin="0,8,0,0"
+                    <TextBlock x:Name="LbRango" Foreground="{DynamicResource Brush.Text}" FontSize="13" Margin="0,8,0,0"
                                Text="Desde — hasta — (ejecutar tras conectar)"/>
                 </StackPanel>
             </Border>
@@ -56,10 +56,10 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <controls:Icon Geometry="{StaticResource Icon.Action.Buscar}" Width="18" Height="18"
-                                       Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
                         <TextBlock Text="Comparación MODO A con la vista original (AInvGastoCCostoAlmacen)" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
                     </StackPanel>
-                    <TextBlock Foreground="{StaticResource Brush.Text}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                    <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                                Text="Compara la extracción externa (misma semántica de joins internos de la vista, ambos signos) contra la vista original, por clave fecha + nº vale + recurso + cantidad. La vista original contiene el DISTINCT del diseñador y no filtra por tipo; las pequeñas diferencias esperadas se detallan abajo tras ejecutar."/>
 
                     <Grid Margin="0,12,0,0">
@@ -91,33 +91,33 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                        <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
                             <StackPanel>
                                 <TextBlock Text="Líneas externa / vista" Style="{StaticResource TxtEtiqueta}" Margin="0"/>
                                 <TextBlock x:Name="ResLineas" Style="{StaticResource TxtDato}"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Row="0" Grid.Column="1" Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                        <Border Grid.Row="0" Grid.Column="1" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
                             <StackPanel>
                                 <TextBlock Text="Claves coincidentes" Style="{StaticResource TxtEtiqueta}" Margin="0"/>
                                 <TextBlock x:Name="ResCoinc" Style="{StaticResource TxtDato}"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Row="0" Grid.Column="2" Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                        <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
                             <StackPanel>
                                 <TextBlock Text="Solo en externa / solo en vista" Style="{StaticResource TxtEtiqueta}" Margin="0"/>
                                 <TextBlock x:Name="ResSolo" Style="{StaticResource TxtDato}"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Row="1" Grid.ColumnSpan="3" Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,8,0,0" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                        <Border Grid.Row="1" Grid.ColumnSpan="3" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,8,0,0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
                             <StackPanel>
                                 <TextBlock Text="Sumas (cantidad e importe CUP)" Style="{StaticResource TxtEtiqueta}" Margin="0"/>
-                                <TextBlock x:Name="ResSumas" FontSize="13" Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="ResSumas" FontSize="13" Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </Grid>
 
-                    <TextBlock x:Name="ResError" Visibility="Collapsed" Foreground="{StaticResource Brush.Text}" FontSize="12.5"
+                    <TextBlock x:Name="ResError" Visibility="Collapsed" Foreground="{DynamicResource Brush.Text}" FontSize="12.5"
                                TextWrapping="Wrap" Margin="0,10,0,0"/>
 
                     <DataGrid x:Name="GridDif" Style="{StaticResource GridPro}" Margin="0,12,0,0" MaxHeight="240"

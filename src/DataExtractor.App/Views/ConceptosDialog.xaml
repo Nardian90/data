@@ -2,16 +2,16 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Seleccionar conceptos de salida" Width="560" Height="560"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource Brush.Background}" FontFamily="Segoe UI">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Background}" FontFamily="Segoe UI">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="{StaticResource Brush.Text}" FontSize="12" Margin="0,0,0,10"
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text}" FontSize="12" Margin="0,0,0,10"
                    Text="Seleccione los conceptos a incluir. Si no marca ninguno, se incluirán todos los conceptos de salida (inv_regdocum.tipo = −1)."/>
-        <Border Grid.Row="1" Background="{StaticResource Brush.Surface}" CornerRadius="8" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Padding="8">
+        <Border Grid.Row="1" Background="{DynamicResource Brush.Surface}" CornerRadius="8" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Padding="8">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,2,4,8">
                     <Button Content="Marcar todo" Style="{StaticResource BtnSecundario}" Click="MarcarTodo" Padding="10,5"/>
