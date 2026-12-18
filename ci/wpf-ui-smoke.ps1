@@ -151,7 +151,7 @@ function Invoke-MainFlow {
     # proceso = 'DataExtractor' mientras vive el splash).
     $hwnd = [IntPtr]::Zero
     $splashOk = $false
-    $bootTracePath = Join-Path $PWD 'publish' 'boot_trace.txt'
+    $bootTracePath = Join-Path (Join-Path $PWD 'publish') 'boot_trace.txt'
     $bootSplash = $false
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 3
@@ -439,7 +439,7 @@ public static class Win32Geom {
         $script:proc.StandardError.ReadToEnd()  | Out-File artifacts_app_stderr.log -Encoding utf8
     } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
     # PR #5: traza de arranque de la propia app (diagnóstico de smoke).
-    $bootTrace = Join-Path $PWD 'publish' 'boot_trace.txt'
+    $bootTrace = Join-Path (Join-Path $PWD 'publish') 'boot_trace.txt'
     if (Test-Path -LiteralPath $bootTrace) { Copy-Item -LiteralPath $bootTrace -Destination "artifacts_boot_trace.txt" -Force }
     # PR #5: crash log de arranque de la propia app (si la app lo dejó).
     $crashLog = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
@@ -740,7 +740,7 @@ try {
     # PR #5: diagnóstico de arranque SIEMPRE copiado (incluso tras un return
     # temprano por Fallo — el boot_trace dice exactamente hasta dónde llegó la app).
     try {
-        $bootTraceFinally = Join-Path $PWD 'publish' 'boot_trace.txt'
+        $bootTraceFinally = Join-Path (Join-Path $PWD 'publish') 'boot_trace.txt'
         if (Test-Path -LiteralPath $bootTraceFinally) {
             Copy-Item -LiteralPath $bootTraceFinally -Destination "artifacts_boot_trace.txt" -Force
         }
