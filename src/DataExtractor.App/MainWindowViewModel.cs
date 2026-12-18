@@ -14,7 +14,7 @@ public sealed class AppState
 {
     public static AppState Instance { get; } = new();
     public ConnectionProfileStore Store { get; } = new();
-    public List<ConnectionProfile> Perfiles { get; private set; } = new();
+    public List<ConnectionProfile> Perfiles { get; internal set; } = new();
     public ConnectionProfile? PerfilActivo { get; private set; }
     public string? PasswordActiva { get; set; }
     public ValesRepository? Repo { get; private set; }
@@ -30,6 +30,20 @@ public sealed class AppState
     {
         Perfiles = Store.Load();
         PerfilActivo ??= Perfiles.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// REMEDIACIÓN 010 — desactiva el perfil activo y lo OLVIDA (PerfilActivo=null).
+    /// Se usa al eliminar de forma transaccional el perfil que estaba activo: tras
+    /// el borrado confirmado en disco, el objeto eliminado ya no puede seguir
+    /// referenciado como activo (ni por la barra de estado ni por PlanRealView).
+    /// </summary>
+    public void DesactivarYOlvidar()
+    {
+        PerfilActivo = null;
+        Repo = null;
+        Motor = null;
+        EstadoCambio?.Invoke();
     }
 
     public void Activar(ConnectionProfile p, string? plainPassword)

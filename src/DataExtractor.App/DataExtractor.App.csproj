@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\DataExtractor.Core\DataExtractor.Core.csproj" />
+    <ProjectReference Include="..\DataExtractor.Platform.Infrastructure\DataExtractor.Platform.Infrastructure.csproj" />
+    <ProjectReference Include="..\DataExtractor.Modules.PlanReal\DataExtractor.Modules.PlanReal.csproj" />
   </ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

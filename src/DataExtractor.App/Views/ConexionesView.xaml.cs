@@ -41,19 +41,21 @@ public partial class ConexionesView : UserControl
 
     private ConnectionProfile LeerEditor()
     {
-        var p = (ListaPerfiles.SelectedItem as ConnectionProfile) ?? new ConnectionProfile();
+        // REMEDIACIÓN 009: la vista trabaja SOBRE UN CLON del perfil seleccionado.
+        // La política y el cifrado se aplican a la copia; el objeto vivo de
+        // AppState.Perfiles solo se sustituye cuando la escritura en disco se ha
+        // confirmado (consistencia transaccional memoria+disco: un rechazo o un fallo
+        // de escritura deja memoria y archivo con el estado anterior exacto).
+        var p = (ListaPerfiles.SelectedItem as ConnectionProfile)?.Clone() ?? new ConnectionProfile();
         p.Name = string.IsNullOrWhiteSpace(TxNombre.Text) ? "Sin nombre" : TxNombre.Text.Trim();
         p.Server = TxServidor.Text.Trim();
         p.Database = TxBase.Text.Trim();
         p.WindowsAuth = RbWin.IsChecked == true;
         p.SqlUser = TxUsuario.Text.Trim();
         p.TrustServerCertificate = CkTrust.IsChecked == true;
-        if (!p.WindowsAuth && PbPass.Password.Length > 0)
-        {
-            var (enc, prot) = PasswordProtector.Protect(PbPass.Password);
-            p.EncryptedPassword = enc;
-            p.IsProtected = prot;
-        }
+        // REMEDIACIÓN 008: aquí NO se decide ninguna persistencia de credenciales.
+        // La política (ProfilePasswordPolicy.Apply) es el único punto que determina
+        // qué contraseña puede escribirse en connections.json — ver Guardar()/Probar().
         return p;
     }
 
@@ -68,32 +70,122 @@ public partial class ConexionesView : UserControl
 
     private async void Probar(object sender, RoutedEventArgs e)
     {
-        var p = LeerEditor();
-        var pass = p.WindowsAuth ? null : (PbPass.Password.Length > 0
-            ? PbPass.Password
-            : (p.IsProtected ? PasswordProtector.Unprotect(p.EncryptedPassword ?? "", p.IsProtected) : null));
-        SetBusy(true, "Probando conexión…");
-        var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
-        SetBusy(false, "");
-        Mostrar(ok, ok ? $"Conexión correcta · {msg}" : msg);
-        BtnDesconectar.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
-        if (ok)
+        // REMEDIACIÓN 009: frontera de errores COMPLETA para el async void. Ninguna
+        // excepción de validación, descifrado, conexión o actualización de interfaz
+        // escapa sin control (catch final); los controles se restauran SIEMPRE
+        // (finally); la contraseña escrita no se conserva al terminar; si la
+        // validación de credenciales falla NO se toca SQL; y jamás se comunica una
+        // conexión correcta si la operación falló. Sin capturas vacías.
+        string? pass = null;
+        var ocupado = false;
+        try
         {
-            ConexionCambiada?.Invoke(this, EventArgs.Empty);
-            ((MainWindow)Application.Current.MainWindow).Notificar("Conexión establecida correctamente");
+            var p = LeerEditor();   // clon: el objeto vivo de AppState nunca se toca aquí
+            // Política de credenciales (fail closed), ANTES de construir cualquier
+            // conexión SQL: legado inseguro => LegacyPasswordRejectException; blob
+            // inválido o DPAPI roto => InvalidOperationException controlada.
+            ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
+            pass = CapturarPasswordTemporal();
+            SetBusy(true, "Probando conexión…");
+            ocupado = true;
+            var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
+            ocupado = false;
+            SetBusy(false, "");
+            // ok solo puede ser true si la conexión REAL se estableció; cualquier
+            // fallo llega como (false, TraducirError(...)) o excepción capturada abajo.
+            Mostrar(ok, ok ? $"Conexión correcta · {msg}" : msg);
+            BtnDesconectar.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+            if (ok)
+            {
+                ConexionCambiada?.Invoke(this, EventArgs.Empty);
+                ((MainWindow)Application.Current.MainWindow).Notificar("Conexión establecida correctamente");
+            }
         }
+        catch (PasswordProtector.PasswordLegacyInsecureException)
+        {
+            Mostrar(false, "La contraseña guardada usa un formato antiguo inseguro. Reintrodúzcala y guarde el perfil para cifrarla con DPAPI.");
+        }
+        catch (ProfilePasswordPolicy.LegacyPasswordRejectException ex)
+        {
+            Mostrar(false, ex.Message);
+        }
+        catch (InvalidOperationException ex) // blob inválido, DPAPI criptográfico o de cifrado
+        {
+            Mostrar(false, ex.Message);
+        }
+        catch (PlatformNotSupportedException ex) // no-Windows: no se simula seguridad
+        {
+            Mostrar(false, ex.Message);
+        }
+        catch (Exception ex) // frontera final: ningún error de conexión/UI escapa del async void
+        {
+            AppLogger.Error("Probar conexión", ex);
+            Mostrar(false, "No se pudo probar la conexión. Revise el registro para más detalles.");
+        }
+        finally
+        {
+            if (ocupado) SetBusy(false, "");
+            PbPass.Password = "";   // nunca queda la contraseña escrita en el editor
+        }
+    }
+
+    /// <summary>
+    /// Contraseña para probar: la escrita, o la guardada (solo si es DPAPI válido y la
+    /// política no la ha rechazado). Los legados isProtected=false ya fueron rechazados
+    /// por ProfilePasswordPolicy.Apply antes de llegar aquí; Unprotect solo devuelve
+    /// valores realmente cifrados con DPAPI del usuario actual y traduce TODAS sus
+    /// categorías de error (REMEDIACIÓN 009) sin exponer secretos.
+    /// </summary>
+    private string? CapturarPasswordTemporal()
+    {
+        if (PbPass.Password.Length > 0) return PbPass.Password;
+        var p = (ListaPerfiles.SelectedItem as ConnectionProfile);
+        if (p is { WindowsAuth: false, IsProtected: true, EncryptedPassword: not null })
+            return PasswordProtector.Unprotect(p.EncryptedPassword, p.IsProtected);
+        return null;
     }
 
     private void Guardar(object sender, RoutedEventArgs e)
     {
-        var p = LeerEditor();
-        var lista = AppState.Instance.Perfiles;
-        var ix = lista.FindIndex(x => x.Name == p.Name);
-        if (ix >= 0) lista[ix] = p; else lista.Add(p);
-        AppState.Instance.Store.Save(lista);
+        // REMEDIACIÓN 009: transaccionalidad memoria+disco. El editor produce un CLON
+        // (LeerEditor); la política se aplica a la copia; TrySave construye la lista
+        // resultante SIN tocar la lista viva; el archivo se escribe; y SOLO tras
+        // confirmar la escritura se sustituye AppState.Perfiles y la selección de la
+        // interfaz. Cualquier fallo (rechazo de legado, cifrado, escritura) deja el
+        // archivo Y la memoria con el estado anterior exacto; los demás perfiles y los
+        // heredados rechazados se conservan intactos. El mensaje nunca comunica éxito
+        // si no hubo persistencia real.
+        ConnectionProfile p;
+        try
+        {
+            p = LeerEditor();   // clon del perfil seleccionado (o nuevo)
+            ProfilePasswordPolicy.Apply(p, PbPass.Password.Length > 0 ? PbPass.Password : null);
+        }
+        catch (ProfilePasswordPolicy.LegacyPasswordRejectException ex)
+        {
+            Mostrar(false, ex.Message);
+            return;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+        {
+            Mostrar(false, ex.Message);   // fallo de cifrado: mensaje sin secretos, guardado abortado
+            return;
+        }
+        if (!AppState.Instance.Store.TrySave(AppState.Instance.Perfiles, out var listaNueva, out var persistError, p))
+        {
+            // El perfil NUNCA llegó a escribirse: la lista persistida sigue intacta y
+            // AppState.Perfiles NO se toca (sigue siendo la lista anterior).
+            Mostrar(false, $"No se pudo guardar el perfil: {persistError}");
+            return;
+        }
+        // Escritura confirmada: ahora sí se actualiza el estado en memoria y la UI.
+        AppState.Instance.Perfiles = listaNueva;
         CargarLista();
         ListaPerfiles.SelectedItem = p;
-        ((MainWindow)Application.Current.MainWindow).Notificar($"Perfil «{p.Name}» guardado (contraseña cifrada con DPAPI)");
+        ((MainWindow)Application.Current.MainWindow).Notificar(
+            p.WindowsAuth || string.IsNullOrEmpty(p.EncryptedPassword)
+                ? $"Perfil «{p.Name}» guardado"
+                : $"Perfil «{p.Name}» guardado (contraseña cifrada con DPAPI)");
     }
 
     private void Desconectar(object sender, RoutedEventArgs e)
@@ -118,12 +210,26 @@ public partial class ConexionesView : UserControl
 
     private void BorrarPerfil(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: ConnectionProfile p })
+        // REMEDIACIÓN 010 — eliminación TRANSACCIONAL memoria+disco: primero se
+        // persiste (vía TryDelete, que construye la lista nueva SIN tocar la viva y
+        // usa la sustitución atómica del Store); SOLO tras confirmar el reemplazo
+        // del archivo se actualizan AppState.Perfiles y la interfaz. Ante cualquier
+        // fallo: perfil intacto en memoria Y en disco, mensaje controlado y NUNCA
+        // se comunica éxito. (Antes: RemoveAll mutaba la lista viva ANTES de
+        // guardar → un fallo de Save dejaba memoria y disco divergentes.)
+        if (sender is not Button { Tag: ConnectionProfile p }) return;
+        if (!AppState.Instance.Store.TryDelete(AppState.Instance.Perfiles, out var listaNueva, out var error, p.Name))
         {
-            AppState.Instance.Perfiles.RemoveAll(x => x.Name == p.Name);
-            AppState.Instance.Store.Save(AppState.Instance.Perfiles);
-            CargarLista();
+            Mostrar(false, $"No se pudo eliminar el perfil «{p.Name}»: {error}. Inténtelo de nuevo.");
+            return;
         }
+        // Reemplazo del archivo confirmado: ahora sí se actualiza el estado vivo.
+        AppState.Instance.Perfiles = listaNueva;
+        if (ReferenceEquals(AppState.Instance.PerfilActivo, p))
+            AppState.Instance.DesactivarYOlvidar();   // el eliminado ya no puede seguir activo
+        CargarLista();
+        CargarEnEditor(listaNueva.FirstOrDefault());
+        ((MainWindow)Application.Current.MainWindow).Notificar($"Perfil «{p.Name}» eliminado");
     }
 
     private void Lista_SelectionChanged(object sender, SelectionChangedEventArgs e)

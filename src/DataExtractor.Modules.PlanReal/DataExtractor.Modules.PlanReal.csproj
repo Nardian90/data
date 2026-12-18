@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DataExtractor.Modules.PlanReal</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- El módulo SOLO depende de Domain y Application: nunca de Infrastructure ni
+         del núcleo inverso. Las implementaciones de los contratos se inyectan
+         desde la raíz de composición (App / pruebas). -->
+    <ProjectReference Include="..\DataExtractor.Platform.Domain\DataExtractor.Platform.Domain.csproj" />
+    <ProjectReference Include="..\DataExtractor.Platform.Application\DataExtractor.Platform.Application.csproj" />
+  </ItemGroup>
+</Project>

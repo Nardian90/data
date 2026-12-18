@@ -13,7 +13,22 @@ public sealed class ConnectionProfile
     public string? EncryptedPassword { get; set; }   // DPAPI (CurrentUser), nunca texto plano
     public bool TrustServerCertificate { get; set; } // solo para entornos de prueba locales
     public int CommandTimeoutSeconds { get; set; } = 90;
-    public bool IsProtected { get; set; } = true;    // false si DPAPI no está disponible
+    public bool IsProtected { get; set; } = true;    // false SOLO en datos legados antiguos; desde 007/008 ya no se escribe false
+
+    /// <summary>
+    /// REMEDIACIÓN 009 — copia completa del perfil. La vista trabaja SIEMPRE sobre un
+    /// clon: la política y el cifrado se aplican a la copia, y solo si la persistencia
+    /// en disco se confirma se sustituye el objeto en la lista viva (AppState.Perfiles).
+    /// Así un rechazo o un fallo de escritura deja la memoria y el archivo con el
+    /// estado ANTERIOR exacto (consistencia transaccional memoria+disco).
+    /// </summary>
+    public ConnectionProfile Clone() => new()
+    {
+        Name = Name, Server = Server, Database = Database, WindowsAuth = WindowsAuth,
+        SqlUser = SqlUser, EncryptedPassword = EncryptedPassword,
+        TrustServerCertificate = TrustServerCertificate, CommandTimeoutSeconds = CommandTimeoutSeconds,
+        IsProtected = IsProtected,
+    };
 }
 
 /// <summary>Estado/info del motor tras conectar.</summary>

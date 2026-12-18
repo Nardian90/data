@@ -1,5 +1,10 @@
 <Solution>
   <Project Path="DataExtractor.App/DataExtractor.App.csproj" />
   <Project Path="DataExtractor.Core/DataExtractor.Core.csproj" />
+  <Project Path="DataExtractor.Platform.Domain/DataExtractor.Platform.Domain.csproj" />
+  <Project Path="DataExtractor.Platform.Application/DataExtractor.Platform.Application.csproj" />
+  <Project Path="DataExtractor.Platform.Infrastructure/DataExtractor.Platform.Infrastructure.csproj" />
+  <Project Path="DataExtractor.Modules.PlanReal/DataExtractor.Modules.PlanReal.csproj" />
   <Project Path="../tests/DataExtractor.Tests/DataExtractor.Tests.csproj" />
+  <Project Path="../tests/DataExtractor.Platform.Tests/DataExtractor.Platform.Tests.csproj" />
 </Solution>

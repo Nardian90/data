@@ -1,0 +1,92 @@
+# Aceptación WPF remota con UI Automation real — HARDENING REMOTE-WINDOWS-006A.
+# 1) Control negativo: el mecanismo de fallos del smoke se prueba en CADA run
+#    (un fallo deliberado debe producir exit 1; si no, el workflow falla).
+# 2) Smoke endurecido: publica win-x64, arranca SIN credenciales SQL ni libro con
+#    perfil LOCALAPPDATA limpio, corrige la geometría de la ventana dentro del
+#    área de trabajo real, verifica por UIA la ventana/árbol/controles, navega
+#    REALMENTE a Conexiones y a Plan vs Real (estado controlado «No hay una
+#    conexión activa» + Reintentar), valida las capturas PNG (firma, dimensiones,
+#    completitud) y clasifica el cierre. Artefactos SIEMPRE subidos (if: always()).
+# No sustituye la validación contable de laboratorio (REPAIR-005).
+name: windows-wpf-ui-smoke
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  SDK_VERSION: '10.0.405'
+
+jobs:
+  wpf-ui-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: 'Checkout'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: 'Setup .NET (versión exacta del global.json)'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.405'
+
+      - name: 'Verificar SDK reproducible (debe ser exactamente 10.0.405)'
+        shell: powershell
+        run: |
+          $sdk = (dotnet --version) | Out-String
+          $sdk = $sdk.Trim()
+          Write-Output "SDK seleccionado: $sdk"
+          if ($sdk -ne $env:SDK_VERSION) {
+            throw "SDK no reproducible: se esperaba $env:SDK_VERSION y dotnet selecciono $sdk (revise global.json)"
+          }
+          Write-Host "SDK-REPRODUCIBLE-PASS"
+
+      - name: 'Instalar WinApp CLI v0.8.0 (action oficial; verifica SHA-256 del zip)'
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3
+        with:
+          version: 'v0.8.0'
+
+      # ── Fase C2: control negativo en proceso hijo independiente ──
+      # El smoke en modo -SelfTestFail debe fallar deliberadamente con exit 1
+      # ANTES de publicar nada. Si el mecanismo no propaga el fallo (defecto B1),
+      # este paso rompe el workflow. No afecta al smoke normal posterior.
+      - name: 'Control negativo: el mecanismo de fallo produce exit 1'
+        shell: powershell
+        run: |
+          $negativeOutput = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./ci/wpf-ui-smoke.ps1 -SelfTestFail 2>&1
+          $negativeExitCode = $LASTEXITCODE
+          $negativeText = $negativeOutput | Out-String
+          $negativeText | Out-File artifacts_negative_control.txt -Encoding utf8
+          "exitCode=$negativeExitCode" | Out-File artifacts_negative_control.txt -Append -Encoding utf8
+          Write-Output $negativeOutput
+          if ($negativeExitCode -ne 1) {
+            throw "La prueba negativa esperaba exitCode=1 y recibió $negativeExitCode"
+          }
+          if ($negativeText -notmatch 'SELF-TEST-FAIL-TRIGGERED') {
+            throw "La prueba negativa no produjo la marca de fallo esperada"
+          }
+          Write-Host "NEGATIVE-CONTROL-PASS"
+          # PS 5.1: sin exit explicito, el proceso hereda $LASTEXITCODE del ultimo
+          # nativo (powershell.exe -> 1). El paso solo es verde si TODO lo anterior paso.
+          exit 0
+
+      - name: 'Smoke WPF endurecido (publish, geometría, UIA, navegación Conexiones + Plan vs Real, capturas validadas, cierre clasificado)'
+        shell: powershell
+        run: ./ci/wpf-ui-smoke.ps1
+
+      - name: 'Subir artefactos aunque falle'
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wpf-ui-smoke-artifacts
+          path: |
+            artifacts_*.txt
+            artifacts_*.log
+            artifacts_*.png
+          if-no-files-found: warn
+          retention-days: 7

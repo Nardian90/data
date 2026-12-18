@@ -74,7 +74,7 @@ Verificación de la publicación (hecha en este repositorio):
 
 | Síntoma | Solución |
 | --- | --- |
-| «SDK no encontrado» / NETSDK1045 | Instalar el SDK de .NET 10; comprobar `dotnet --list-sdks` |
+| «SDK no encontrado» / NETSDK1045 | Instalar el SDK de .NET **10.0.405** exacto (fijado por `global.json`); comprobar `dotnet --list-sdks` |
 | Errores de restauración de NuGet | Revisar conexión/proxy; limpiar caché con `dotnet nuget locals all --clear` |
 | Errores XAML/wpf en Linux | Confirmar que `Directory.Build.props` está en la raíz (`EnableWindowsTargeting`) |
 | Referencias rotas tras clonar | `dotnet restore` y recompilar; las rutas del `.slnx` son relativas |

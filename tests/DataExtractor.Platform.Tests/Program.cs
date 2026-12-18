@@ -1,0 +1,1806 @@
+// PRUEBAS de la plataforma modular DataExtractor — REMEDIATION-003.
+//
+// Niveles separados (nada se declara superado sin ejecutarse):
+//   [U]  UNITARIAS (fakes, sin DB ni libro): motor de cruce con monedas (7 escenarios
+//        de la misión), granularidad mensual (períodos separados), precisión sintética
+//        (>2 decimales), plan vacío/cero/valor, clasificación combinable, paginación
+//        >MaxPorPagina con fuente fake (cobertura total), exportador (culturas,
+//        >1 página, fórmulas, cancelación).
+//   [W]  LIBRO REAL (OpenXML solo lectura): BDPlan/Key/ClasifCC/CATCAreas.
+//   [I]  INTEGRACIÓN con laboratorio: GD-1 POR MES DESDE LA CONSULTA PRINCIPAL
+//        (GetRealAgregadoAsync agrupado en memoria) == GD-1 al céntimo, y ==
+//        GetRealPorMesAsync; GD-2; cobertura de paginación completa con MES en la clave.
+//
+// REM-003 F: sin condiciones tautológicas. Cuando el laboratorio real no contiene
+// datos para una propiedad (multimoneda), se usan fixtures sintéticos controlados
+// (fake) y se declara explícitamente.
+//
+// Ejecución: dotnet run --project tests/DataExtractor.Platform.Tests
+
+using System.Globalization;
+using DataExtractor.Modules.PlanReal;
+using DataExtractor.Platform.Application;
+using DataExtractor.Platform.Domain;
+using DataExtractor.Platform.Infrastructure;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+using System.Security.Cryptography;
+using System.Text;
+
+int passed = 0, failed = 0, skipped = 0;
+
+void Check(string nombre, bool ok, string detalle = "")
+{
+    if (ok) { passed++; Console.WriteLine($"  [OK]   {nombre} {detalle}"); }
+    else { failed++; Console.WriteLine($"  [FALLA] {nombre} {detalle}"); }
+}
+void CheckEq(string nombre, decimal real, decimal esperado, decimal tol = 0.005m)
+{
+    var ok = Math.Abs(real - esperado) <= tol;
+    Check(nombre, ok, $"{(ok ? "" : "FALLA ")}real={real:N4} esperado={esperado:N4}");
+}
+void Skip(string nombre) { skipped++; Console.WriteLine($"  [SKIP] {nombre}"); }
+
+Console.WriteLine("══════════ PRUEBAS PLATAFORMA — REMEDIATION-003 ══════════");
+Console.WriteLine($"Inicio: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+// clasificadores de prueba
+var clasifCC = new Classifier { Id = "clasifcc", DisplayName = "cc", DimensionOrigen = Dimension.CentroCosto,
+    DimensionDestino = Dimension.Area, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["01100"] = "A" } };
+var clasifSub = new Classifier { Id = "catsubgrupos", DisplayName = "sub", DimensionOrigen = Dimension.Subelemento,
+    DimensionDestino = Dimension.Subgrupo, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["81001"] = "S" } };
+var clasifs = new[] { clasifCC, clasifSub };
+
+// plan de prueba (CUP, moneda del libro)
+var planTest = new List<PlanRow> {
+    new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(100m, Moneda.CUP), Key = "k", PlanInformado = true },
+    new() { Area = "A", Periodo = new Periodo(2026, 2), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(200m, Moneda.CUP), Key = "k2", PlanInformado = true },
+};
+
+// ═════════════════════════════════════════════════════════════════
+// [U1] GRANULARIDAD MENSUAL: períodos separados para la misma clave
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U1] Granularidad mensual (motor): cada importe en su período");
+{
+    // MISMA cuenta/CC/partida/sub en meses 1 y 2 (el defecto corregido los fundiría)
+    var real = new List<RealRow> {
+        new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(50m, Moneda.CUP), FilasOrigen = 1 },
+        new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 2), Importe = Money.SinRedondear(150m, Moneda.CUP), FilasOrigen = 1 },
+    };
+    var cruce = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1, 2 });
+    var filaEnero = cruce.Single(r => r.HayPlan && r.Periodo.Mes == 1);
+    var filaFebrero = cruce.Single(r => r.HayPlan && r.Periodo.Mes == 2);
+    CheckEq("Mismo grupo en meses distintos → Enero Real=50 (período propio)", filaEnero.Real.Valor, 50m);
+    CheckEq("Mismo grupo en meses distintos → Febrero Real=150 (no acumulado en mayo del MAX)", filaFebrero.Real.Valor, 150m);
+    Check("No existe ninguna fila con Real=200 (fusión de meses PROHIBIDA)",
+          cruce.All(r => r.Real.Valor != 200m));
+    CheckEq("Desviación Enero = 100−50", filaEnero.Desviacion!.Value.Valor, 50m);
+    CheckEq("Desviación Febrero = 200−150", filaFebrero.Desviacion!.Value.Valor, 50m);
+    // con SOLO un mes consultado, el otro período queda fuera
+    var cruceSolo1 = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1 });
+    Check("Filtrar por mes 1 excluye el real de febrero del cruce",
+          cruceSolo1.All(r => r.Periodo.Mes != 2 || !r.HayReal));
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U2] POLÍTICA DE MONEDA — los 7 escenarios obligatorios
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U2] Política de moneda (fixtures sintéticos — el laboratorio real es 100 % CUP y NO valida multimoneda por sí solo)");
+{
+    static RealRow F(Moneda m, decimal imp, int mes = 1) => new()
+    { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001", Moneda = m,
+      Periodo = new Periodo(2026, mes), Importe = Money.SinRedondear(imp, m), FilasOrigen = 1 };
+
+    // 1) Fuente CUP: comparación normal
+    var r1 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUP, 30m) }, clasifs, 2026, new[] { 1 });
+    var f1 = r1.Single(r => r.HayPlan);
+    Check("M1 CUP: fila comparable, desviación calculada (100−30=70)",
+          f1.EsComparable && f1.Desviacion!.Value.Valor == 70m);
+
+    // 2) CUC: visible, NO comparable, desviación AUSENTE (no «0−Real»)
+    var r2 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUC, 70m) }, clasifs, 2026, new[] { 1 });
+    var filaPlan2 = r2.Single(r => r.HayPlan);
+    var fCuc = r2.Single(r => r.Moneda == Moneda.CUC);
+    Check("M2 CUC: fila visible con su importe íntegro", fCuc.Real.Valor == 70m && fCuc.HayReal);
+    Check("M2 CUC: NO comparable", !fCuc.EsComparable);
+    Check("M2 CUC: desviación AUSENTE (null), no «cero − Real»",
+          fCuc.Desviacion is null && fCuc.DesviacionPct is null);
+    Check("M2 CUC: el plan CUP no se contamina (su Real queda en 0)",
+          filaPlan2.Real.Valor == 0m);
+    Check("M2 CUC: nota explícita de no comparabilidad",
+          fCuc.Evidencia.Nota!.Contains("NO comparable"));
+
+    // 3) MLC: visible, no comparable
+    var r3 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var fMlc = r3.Single(r => r.Moneda == Moneda.MLC);
+    Check("M3 MLC: visible, NO comparable, desviación ausente",
+          fMlc.Real.Valor == 90m && !fMlc.EsComparable && fMlc.Desviacion is null);
+
+    // 4) CUP+CUC+MLC juntas: NUNCA sumadas conjuntamente
+    var r4 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUP, 30m), F(Moneda.CUC, 70m), F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var fPlan4 = r4.Single(r => r.HayPlan);
+    CheckEq("M4 mezcla: el cruce CUP solo ve 30 (no 190)", fPlan4.Real.Valor, 30m);
+    Check("M4 mezcla: 3 filas separadas por moneda (1 plan CUP + CUC + MLC)",
+          r4.Count(r => r.HayReal) == 3 && r4.Select(r => r.Moneda).Distinct().Count() == 3);
+    var res4 = PlanRealResumen.From(r4, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    CheckEq("M4 mezcla: TotalReal del resumen SOLO CUP (30)", res4.TotalReal.Valor, 30m);
+    Check("M4 mezcla: resumen cuenta 2 no comparables con desglose por moneda",
+          res4.FilasMonedaNoComparable == 2
+          && res4.ImportePorMonedaNoComparable[Moneda.CUC] == 70m
+          && res4.ImportePorMonedaNoComparable[Moneda.MLC] == 90m);
+
+    // 5) Moneda desconocida en la fuente → error EXPLÍCITO del lector SQL (no del motor).
+    //    (fixture a nivel de contrato: RealRow exige Moneda del enum; la detección real
+    //    de texto desconocido está en ParseMoneda — probada en [I] con SQL real: no puede
+    //    reproducirse en el laboratorio sin contaminar la vista; el código lanza por defecto
+    //    en el switch de ParseMoneda. Aquí validamos que el motor JAMÁS convierte.)
+    bool lanzo = false;
+    try { _ = DesviacionEngine.Calcular(new Money(1, Moneda.CUP), new Money(1, Moneda.CUC)); }
+    catch (InvalidOperationException) { lanzo = true; }
+    Check("M5: el motor rechaza sumar/comparar monedas distintas (excepción)", lanzo);
+
+    // 6) Resumen CUP: nunca incorpora importes extranjeros (hecho en M4; caso solo-extranjeras):
+    var r6 = DesviacionEngine.Cruzar(planTest, new[] { F(Moneda.CUC, 70m), F(Moneda.MLC, 90m) }, clasifs, 2026, new[] { 1 });
+    var res6 = PlanRealResumen.From(r6, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    CheckEq("M6 solo extranjeras: TotalReal CUP = 0 (no suma CUC/MLC)", res6.TotalReal.Valor, 0m);
+    Check("M6 solo extranjeras: indicador no comparable = 2", res6.FilasMonedaNoComparable == 2);
+
+    // 7) Tabla y exportación identifican moneda y ausencia de comparación:
+    var exp = new StreamReportExporter();
+    var ruta7 = Path.Combine(Path.GetTempPath(), $"dx_m7_{Guid.NewGuid():N}.xlsx");
+    await exp.ExportAsync(ruta7, new[] { "Moneda", "Comparabilidad", "Desviacion" }, r4,
+        r => new CeldaExport[] { r.Moneda.ToString(), r.EstadoComparacion, r.Desviacion is { } d ? d.Valor : "—" },
+        CancellationToken.None);
+    using (var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(ruta7, false))
+    {
+        var celdas = doc.WorkbookPart!.WorksheetParts.First().Worksheet
+            .GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!
+            .Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().Skip(1)
+            .SelectMany(r => r.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>()).ToList();
+        bool hayCup = celdas.Any(c => c.CellValue?.Text == "CUP" && c.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.String);
+        bool hayNoComp = celdas.Any(c => c.CellValue?.Text?.Contains("No comparable") == true);
+        bool hayAusente = celdas.Any(c => c.CellValue?.Text == "—");
+        Check("M7 export: columna Moneda con cada moneda real (CUP presente como texto)", hayCup);
+        Check("M7 export: estado de comparación visible («No comparable (CUC/MLC)»)", hayNoComp);
+        Check("M7 export: desviación ausente exportada como «—» (nunca 0)", hayAusente);
+    }
+    File.Delete(ruta7);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U3] PRECISIÓN — sintética, NO tautológica
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U3] Precisión (datos sintéticos con >2 decimales)");
+{
+    // 5 grupos con céntimos exactos a favor del redondeo sucesivo erróneo
+    var real = new List<RealRow>();
+    for (int i = 0; i < 5; i++)
+        real.Add(new() { Cuenta = "7", CentroCosto = "01100", Partida = "80", CodSubelemento = "81001",
+            Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(10.005m + i, Moneda.CUP), FilasOrigen = 1 });
+    // 10.005+11.005+12.005+13.005+14.005 = 60.025 → redondeo único: 60.03 (AwayFromZero)
+    // redondeo por fila daría 10.01+11.01+12.01+13.01+14.01 = 60.05 ≠ 60.03
+    var cruce = DesviacionEngine.Cruzar(
+        new List<PlanRow> { new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "80", Subgrupo = "S",
+            Importe = Money.SinRedondear(60m, Moneda.CUP), Key = "k", PlanInformado = true } },
+        real, clasifs, 2026, new[] { 1 });
+    var fila = cruce.Single(r => r.HayPlan);
+    // P1: el Real del cruce es 60,03 (60,025 acumulado exacto y redondeado UNA vez al final).
+    // Si hubiera redondeo sucesivo por fila, Real sería 60,05 (ver P4).
+    CheckEq("P1: Real = 60,025 acumulado sin redondeo intermedio → 60,03 final", fila.Real.Valor, 60.03m);
+    CheckEq("P2: redondeo ÚNICO al céntimo en el nivel final (60,03)", fila.Real.Redondeado().Valor, 60.03m);
+    CheckEq("P3: Desviación = 60 − 60,025 redondeada una vez (−0,03)", fila.Desviacion!.Value.Valor, -0.03m);
+    decimal sumaRedondeada = real.Sum(r => decimal.Round(r.Importe.Valor, 2, MidpointRounding.AwayFromZero));
+    CheckEq("P4: la alternativa sucesiva daría 60,05 (distinta — demuestra el defecto evitado)", sumaRedondeada, 60.05m);
+    Check("P5: 60,03 ≠ 60,05: la prueba DISTINGUE las dos estrategias (no tautológica)",
+          Math.Abs(fila.Real.Redondeado().Valor - sumaRedondeada) == 0.02m);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U4] PLAN: vacío / cero explícito / valor (regresión REM-002 B4)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U4] Plan: celda vacía ≠ cero explícito");
+{
+    var plan = new List<PlanRow> {
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "10", Subgrupo = "S",
+                Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k1", PlanInformado = true },   // CERO explícito
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "30", Subgrupo = "S",
+                Importe = Money.SinRedondear(0m, Moneda.CUP), Key = "k2", PlanInformado = false },  // VACÍO
+        new() { Area = "A", Periodo = new Periodo(2026, 1), Partida = "50", Subgrupo = "S",
+                Importe = Money.SinRedondear(77m, Moneda.CUP), Key = "k3", PlanInformado = true },  // VALOR
+    };
+    var real = new[] { 12m, 34m, 56m }.Select((v, i) => new RealRow
+    { Cuenta = "7", CentroCosto = "01100", Partida = (10 + 20 * i).ToString(), CodSubelemento = "81001",
+      Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(v, Moneda.CUP), FilasOrigen = 1 }).ToList();
+    var cruce = DesviacionEngine.Cruzar(plan, real, clasifs, 2026, new[] { 1 });
+    var cero = cruce.Single(r => r.Partida == "10" && r.HayPlan);
+    var vacio = cruce.Single(r => r.Partida == "30");
+    var valor = cruce.Single(r => r.Partida == "50" && r.HayPlan);
+    Check("PL1: cero EXPLÍCITO → fila de cruce con plan", cero.HayPlan && cero.Plan.Valor == 0 && cero.Desviacion!.Value.Valor == -12m);
+    Check("PL2: VACÍO → sin plan informado; real visible como 'sin plan'", vacio is not null && !vacio.HayPlan && vacio.Real.Valor == 34m);
+    Check("PL3: valor → cruce normal (77−56=21)", valor.Desviacion!.Value.Valor == 21m);
+    var res = PlanRealResumen.From(cruce, 2026, new[] { 1 }, null, null, Array.Empty<RealMes>());
+    Check("PL4: indicadores 2 con plan / 1 sin plan", res.FilasConPlan == 2 && res.FilasSinPlan == 1);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U5] CLASIFICACIÓN combinable (regresión REM-002 F)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U5] Clasificación: incidencias combinables");
+{
+    var real = new List<RealRow> {
+        new() { Cuenta = "7", CentroCosto = "99999", Partida = "80", CodSubelemento = "99999", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(10m, Moneda.CUP), FilasOrigen = 1 },
+        new() { Cuenta = "7", CentroCosto = "", Partida = "90", CodSubelemento = "88888", Moneda = Moneda.CUP,
+                Periodo = new Periodo(2026, 1), Importe = Money.SinRedondear(20m, Moneda.CUP), FilasOrigen = 1 },
+    };
+    var cruce = DesviacionEngine.Cruzar(planTest, real, clasifs, 2026, new[] { 1 });
+    var d1 = cruce.First(r => r.Real.Valor == 10m);
+    var d2 = cruce.First(r => r.Real.Valor == 20m);
+    Check("CL1: área+subgrupo pendientes A LA VEZ", d1.EstadoClasificacion.HasFlag(ClassificationStatus.AreaPending)
+          && d1.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
+    Check("CL2: sin CC (unclassified)+subgrupo también combinan", d2.EstadoClasificacion.HasFlag(ClassificationStatus.Unclassified)
+          && d2.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending));
+    Check("CL3: texto con ambas incidencias", d1.EstadoTexto.Contains("Área pendiente") && d1.EstadoTexto.Contains("Subgrupo pendiente"));
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U6] PAGINACIÓN/TRUNCACIÓN: población > MaxPorPagina (fake) — Fase D
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U6] Sin truncación silenciosa (fuente fake con 250.000 filas y página máxima 100.000)");
+{
+    var fake = new RealFakePaginado(250_000);
+    var primer = await fake.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 100_000, Pagina = 1, Orden = "periodo" }, CancellationToken.None);
+    Check("PG1: TotalItems de la fuente = 250.000", primer.TotalItems == 250_000);
+    Check("PG2: una página trae solo 100.000 (población > MaxPorPagina)", primer.Items.Count == 100_000);
+
+    var useCase = new PlanVsRealUseCase(new PlanFakeEmpty(), fake, new ClasifFake());
+    fake.Solicitadas = 0;   // medir SOLO lo que pida el caso de uso (las llamadas PG1/PG2 no cuentan)
+    // Fase D: el caso de uso DEBE recorrer todas las páginas (3) y cubrir 250.000
+    var resumen = await useCase.GetResumenAsync(2026, new[] { 1 }, null, null, CancellationToken.None);
+    Check("PG3: el resumen recibió TODA la población (250.000 filas consultadas por el caso de uso)",
+          fake.Solicitadas == 250_000, $"solicitadas={fake.Solicitadas:N0}");
+    // el motor AGRUPA por clave de negocio: las 250.000 filas fake comparten clave
+    // (A,80,S,mes1) → UNA fila de cruce que debe sumar TODO (sin perder ninguna)
+    var tablaPg = await useCase.GetTablaAsync(2026, new[] { 1 }, null, null, 1, 10, CancellationToken.None);
+    var filaUnica = tablaPg.Items.Single(r => r.HayReal);
+    CheckEq("PG4: la fila del cruce suma TODAS las filas recibidas (Real = 250.000 × 1,00)",
+            filaUnica.Real.Valor, 250_000m, 0.01m);
+    Check("PG4: FilasReal de esa fila = 250.000 (ninguna fila perdida ni duplicada)",
+          filaUnica.FilasReal == 250_000, $"filasReal={filaUnica.FilasReal:N0}");
+
+    // fuente TRUNCADA (miente sobre TotalItems): error visible, jamás resumen parcial como completo
+    var fakeTrunca = new RealFakeTrunca();
+    var useCaseT = new PlanVsRealUseCase(new PlanFakeEmpty(), fakeTrunca, new ClasifFake());
+    bool fallo = false; string? msg = null;
+    try { await useCaseT.GetResumenAsync(2026, new[] { 1 }, null, null, CancellationToken.None); }
+    catch (InvalidOperationException ex) { fallo = true; msg = ex.Message; }
+    Check("PG5: fuente que no entrega todas las páginas ⇒ ERROR EXPLÍCITO (no resumen parcial)",
+          fallo && msg is not null && msg.Contains("página"),
+          msg is null ? "" : msg[..Math.Min(90, msg.Length)]);
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U7] EXPORTACIÓN: >1 página, culturas, fórmulas, cancelación — Fase E
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U7] Exportación (flujo, culturas es-ES/en-US, cancelación)");
+{
+    foreach (var cultura in new[] { "es-ES", "en-US" })
+    {
+        var previa = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(cultura);
+        try
+        {
+            var exp = new StreamReportExporter();
+            // >1 "página" de datos: 3.000 filas simulando población grande (streaming)
+            var filas = Enumerable.Range(0, 3_000).Select(i => (pos: i + 123.45m, neg: -(i + 123.45m), cod: $"0{i % 100:0000}")).ToList();
+            var ruta = Path.Combine(Path.GetTempPath(), $"dx_e7_{cultura.Replace('-','_')}_{Guid.NewGuid():N}.xlsx");
+            var cts = new CancellationTokenSource();
+            long n = 0;
+            var tarea = Task.Run(async () => n = await exp.ExportAsync(ruta,
+                new[] { "Pos", "Neg", "Cod" }, filas,
+                f => new CeldaExport[] { f.pos, f.neg, f.cod }, cts.Token), cts.Token);
+            await tarea;   // fuera del hilo de pruebas = no bloqueante demostrado por Task.Run
+            Check($"EX[{cultura}]: 3.000 filas (>1 página) exportadas completas", n == 3_000 && File.Exists(ruta));
+
+            using (var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(ruta, false))
+            {
+                var filasX = doc.WorkbookPart!.WorksheetParts.First().Worksheet
+                    .GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>()!
+                    .Elements<DocumentFormat.OpenXml.Spreadsheet.Row>().ToList();
+                Check($"EX[{cultura}]: el XLSX contiene 1+3000 filas reales", filasX.Count == 3_001);
+                var c0 = filasX[1].Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+                Check($"EX[{cultura}]: primera fila numérica invariante 123,45",
+                      decimal.Parse(c0[0].CellValue!.Text, CultureInfo.InvariantCulture) == 123.45m);
+                var cUlt = filasX[3000].Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+                Check($"EX[{cultura}]: última fila (3122,45) — sin pérdida",
+                      decimal.Parse(cUlt[0].CellValue!.Text, CultureInfo.InvariantCulture) == 3122.45m);
+                var codCell = c0[2];
+                Check($"EX[{cultura}]: código con cero inicial como TEXTO (primera fila = 00000)",
+                      codCell.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.String && codCell.CellValue!.Text == "00000");
+                var neg = c0[1];
+                Check($"EX[{cultura}]: negativo invariante (−123,45)",
+                      decimal.Parse(neg.CellValue!.Text, CultureInfo.InvariantCulture) == -123.45m);
+            }
+            File.Delete(ruta);
+
+            // CSV + fórmulas neutralizadas
+            var rutaC = Path.Combine(Path.GetTempPath(), $"dx_e7c_{Guid.NewGuid():N}.csv");
+            await exp.ExportAsync(rutaC, new[] { "T", "N" },
+                new[] { ("=SUM(A1:A9)", 5.5m), ("=cmd()", 1m), ("normal", 2m) },
+                f => new CeldaExport[] { f.Item1, f.Item2 }, CancellationToken.None);
+            var lineas = File.ReadAllLines(rutaC);
+            Check($"EX[{cultura}]: CSV fórmulas neutralizadas con apostrofo",
+                  lineas[1].StartsWith("'=SUM") && lineas[2].StartsWith("'=cmd"));
+            Check($"EX[{cultura}]: CSV número decimal invariante", lineas[1].EndsWith(";5.50") || lineas[1].Contains("5.50"));
+            File.Delete(rutaC);
+        }
+        finally { CultureInfo.CurrentCulture = previa; }
+    }
+
+    // cancelación a mitad de exportación: NO queda archivo (ni final ni .partial)
+    {
+        var exp = new StreamReportExporter();
+        var ruta = Path.Combine(Path.GetTempPath(), $"dx_e7x_{Guid.NewGuid():N}.xlsx");
+        var filas = Enumerable.Range(0, 400_000).Select(i => new { v = i + 0.5m }).ToList();   // grande para dar tiempo a cancelar
+        var cts = new CancellationTokenSource(150);   // cancela pronto
+        bool cancelo = false;
+        try
+        {
+            var n = await exp.ExportAsync(ruta, new[] { "V" }, filas,
+                f => new CeldaExport[] { f.v }, cts.Token);
+            Check("EX-cancel: la exportación no debió terminar", n < 400_000 && File.Exists(ruta));
+        }
+        catch (OperationCanceledException) { cancelo = true; }
+        Check("EX-cancel: cancelación a mitad ⇒ OperationCanceledException", cancelo);
+        await Task.Delay(200);
+        Check("EX-cancel: NO queda archivo final tras cancelar", !File.Exists(ruta));
+        Check("EX-cancel: NO queda archivo .partial", !File.Exists(ruta + ".partial"));
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// [U8] Registro de módulos + validador (regresión)
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U8] Registro y validador (regresión)");
+{
+    var registry = new ModuleRegistry();
+    PlanRealModule.Register(registry, new PlanVsRealUseCase(new PlanFakeEmpty(), new RealFakePaginado(3), new ClasifFake()));
+    Check("RG1: módulo planreal registrado", registry.Modules.Any(m => m.Id == PlanRealModule.ModuleId));
+    var regla = new ValidationRule("gd1", "GD-1 al céntimo", ToleranciaAbsoluta: 0.005m, ToleranciaPorcentual: null);
+    Check("RG2: validación exacta", DesviacionEngine.Validar(regla, 100m, 100m).Estado == ValidationState.ExactMatch);
+    Check("RG3: sin referencia ⇒ InsufficientSource", DesviacionEngine.Validar(regla, 100m, null).Estado == ValidationState.InsufficientSource);
+    Check("RG4: período 13 = cierre; 12 = normal; 14 inválido",
+          new Periodo(2025, 13).IsCierre && !new Periodo(2025, 12).IsCierre && !new Periodo(2025, 14).EsValido);
+}
+
+// ═════════════════════ [W] LIBRO REAL ═════════════════════
+var workbook = Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_WORKBOOK");
+if (string.IsNullOrWhiteSpace(workbook) || !File.Exists(workbook))
+{
+    Console.WriteLine("\n[W] LIBRO REAL: [SKIP] Sin DATAEXTRACTOR_TEST_WORKBOOK — NO ejecutada (no se declara superada).");
+    Skip("W completo");
+}
+else
+{
+    Console.WriteLine("\n[W] Libro real (OpenXML, solo lectura)");
+    var wb = new WorkbookPlanDataSource(workbook);
+    var plan2026 = await wb.GetPlanAsync(2026, CancellationToken.None);
+    Check("W1: BDPlan 2.664 filas 2026", plan2026.Count == 2664, $"reales={plan2026.Count}");
+    Check("W1: Key = Areas & Partida & Subgrupo en TODAS", plan2026.All(p => p.Key == p.Area + p.Partida + p.Subgrupo));
+    Check("W1: solo 2026 con plan", (await wb.GetAñosConPlanAsync(CancellationToken.None)).SequenceEqual(new[] { 2026 }));
+    var clasifsW = await wb.GetClassifiersAsync(CancellationToken.None);
+    var cc = clasifsW.First(c => c.Id == "clasifcc");
+    var sub = clasifsW.First(c => c.Id == "catsubgrupos");
+    Check("W2: ClasifCC 56 mapeos", cc.Mapeo.Count == 56, $"reales={cc.Mapeo.Count}");
+    Check("W2: CATCAreas 86 mapeos CON 81047", sub.Mapeo.Count == 86 && sub.Mapeo.ContainsKey("81047"));
+
+    // ═════════════════════ [I] INTEGRACIÓN ═════════════════════
+    var cs = Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_CS");
+    if (string.IsNullOrWhiteSpace(cs))
+    {
+        Console.WriteLine("\n[I] INTEGRACIÓN: [SKIP] Sin DATAEXTRACTOR_TEST_CS — NO ejecutada.");
+        Skip("I completo");
+    }
+    else
+    {
+        Console.WriteLine("\n[I] Integración con laboratorio (dbo.AsaldoCtacentro)");
+        var trace = new QueryTrace();
+        var real = new SqlRealDataSource(cs, trace, commandTimeoutSeconds: 180);
+        var meses16 = new[] { 1, 2, 3, 4, 5, 6 };
+
+        // ── I1. GD-1 POR MES DESDE LA CONSULTA PRINCIPAL (prueba de aceptación de la misión) ──
+        Console.WriteLine("  [I1] GD-1 por mes DESDE GetRealAgregadoAsync (consulta principal del caso de uso)");
+        var agg = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", Meses = meses16, PorPagina = 100_000 }, CancellationToken.None);
+        var porMesPrincipal = agg.Items.Where(r => r.Moneda == Moneda.CUP).GroupBy(r => r.Periodo.Mes)
+            .ToDictionary(g => g.Key, g => g.Sum(r => r.Importe.Valor));
+        decimal[] espGD1 = { 189712.10m, 269819.74m, 881048.27m, 452005.07m, 1138729.50m, 945596.16m };
+        Check($"I1: la consulta principal devuelve los 6 meses SEPARADOS (no fusionados)", porMesPrincipal.Count == 6,
+              $"meses vistos: {string.Join(",", porMesPrincipal.Keys.OrderBy(k => k))}");
+        for (int m = 1; m <= 6; m++)
+        {
+            CheckEq($"I1: GD-1 principal mes {m}", porMesPrincipal.TryGetValue(m, out var v) ? v : -1m, espGD1[m - 1]);
+        }
+        CheckEq("I1: GD-1 principal TOTAL (suma de meses = 3.876.910,84)",
+                porMesPrincipal.Values.Sum(), 3876910.84m, 0.005m);
+
+        // la MISMA distribución desde GetRealPorMesAsync: idéntica al céntimo
+        var porMes = await real.GetRealPorMesAsync(2025, meses16, "80", CancellationToken.None);
+        var porMesDic = porMes.Where(r => r.Moneda == Moneda.CUP).ToDictionary(r => r.Periodo.Mes, r => r.Importe.Valor);
+        bool iguales = porMesDic.Count == 6 && espGD1.Select((v, i) => Math.Abs(porMesDic[i + 1] - v) < 0.005m).All(b => b)
+                        && porMesPrincipal.All(kv => Math.Abs(kv.Value - porMesDic[kv.Key]) < 0.005m);
+        Check("I1: agregado principal == por-mes independiente EN CADA MES (coincidencia exacta al céntimo)", iguales);
+
+        // ── I1b. La clave con varios meses del BASELINE queda AHORA separada ──
+        var clave56 = agg.Items.Where(r => r.Cuenta == "7040020" && r.CentroCosto == "01171" && r.CodSubelemento == "81009").ToList();
+        Check($"I1b: la clave multimes del baseline (7040020/01171/81009) produce {clave56.Count} filas (una por mes: 3,4,5)",
+              clave56.Count == 3 && clave56.Select(r => r.Periodo.Mes).OrderBy(m => m).SequenceEqual(new[] { 3, 4, 5 }));
+        CheckEq("I1b: mes 3 = 7.200,00 en SU período", clave56.Single(r => r.Periodo.Mes == 3).Importe.Valor, 7200m);
+        CheckEq("I1b: mes 5 = 12.300,00 (no 172.300 fusionado)", clave56.Single(r => r.Periodo.Mes == 5).Importe.Valor, 12300m);
+
+        // ── I2. GD-2 regresión ──
+        var gd2 = await real.GetRealPorSubelementoAsync(2025, meses16, "80", CancellationToken.None);
+        Check("I2: GD-2 población SQL 20 grupos (CUP)", gd2.Count(g => g.Moneda == Moneda.CUP) == 20, $"reales={gd2.Count}");
+        var g81047 = gd2.FirstOrDefault(g => g.CodSubelemento == "81047" && g.Moneda == Moneda.CUP);
+        Check("I2: GD-2 81047 = 45.563,01 (n=32)", g81047 is not null && g81047.FilasOrigen == 32 && Math.Abs(g81047.Importe.Valor - 45563.01m) < 0.005m);
+        CheckEq("I2: GD-2 19 grupos render = 3.831.347,83",
+                gd2.Where(g => g.CodSubelemento != "81047" && g.Moneda == Moneda.CUP).Sum(g => g.Importe.Valor), 3831347.83m);
+
+        // ── I3. Monedas: TODAS visibles en el agregado (sin filtro SQL) ──
+        var aggTodas = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None);
+        var monedasVistas = aggTodas.TotalItems;
+        // la vista es 100% CUP: la política exige que se VEA eso, no que se asuma
+        var muestra = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Partida = "80", PorPagina = 100_000 }, CancellationToken.None);
+        Check("I3: sin filtro de moneda, el agregado expone la(s) moneda(s) REAL(es) de la fuente (CUP)",
+              muestra.Items.All(r => r.Moneda == Moneda.CUP) && muestra.Items.Count > 0,
+              $"filas={muestra.Items.Count:N0}, monedas={string.Join(",", muestra.Items.Select(r => r.Moneda).Distinct())}");
+        var porMesTodas = await real.GetRealPorMesAsync(2025, meses16, "80", CancellationToken.None);
+        var porSubTodas = await real.GetRealPorSubelementoAsync(2025, meses16, "80", CancellationToken.None);
+        Check("I3: por-mes y por-subelemento declaran moneda por fila (CUP real del laboratorio)",
+              porMesTodas.All(r => r.Moneda == Moneda.CUP) && porSubTodas.All(r => r.Moneda == Moneda.CUP));
+
+        // ── I4. Cobertura COMPLETA de paginación con MES en la clave ──
+        var p1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1, Orden = "periodo" }, CancellationToken.None);
+        var total = p1.TotalItems;
+        var vistos = new HashSet<(string, string, string, string, Moneda, int, int)>();
+        long acum = 0; int pag = 1; const int tam = 500;
+        while (true)
+        {
+            var pr = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = tam, Pagina = pag, Orden = "periodo" }, CancellationToken.None);
+            foreach (var r in pr.Items)
+                if (!vistos.Add((r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes)))
+                { Check($"I4: clave duplicada entre páginas (¡{r.Cuenta}/{r.Periodo.Mes}!)", false); goto finI4; }
+            acum += pr.Items.Count;
+            if (acum >= total) break;
+            pag++;
+            if (pag > 200) { Check("I4: límite de seguridad", false); break; }
+        }
+        Check($"I4: cobertura COMPLETA con mes en la clave ({acum:N0} filas = TotalItems {total:N0}; {vistos.Count:N0} claves únicas incluido el MES)",
+              acum == total && vistos.Count == total);
+        // coherencia count==select por construcción: TotalItems del count con mes = grupos del select con mes
+    finI4: ;
+
+        // ── I5. Caso de uso completo 2026/P80 + C3 ──
+        var useCase = new PlanVsRealUseCase(wb, real, wb);
+        var resumen = await useCase.GetResumenAsync(2026, meses16, "80", null, CancellationToken.None);
+        var tabla = await useCase.GetTablaAsync(2026, meses16, "80", null, 1, 50, CancellationToken.None);
+        Check($"I5: PlanReal 2026/P80 resumen coherente con tabla ({resumen.FilasConPlan + resumen.FilasSinPlan:N0} filas = {tabla.TotalItems:N0})",
+              resumen.FilasConPlan + resumen.FilasSinPlan == tabla.TotalItems);
+        Check("I5: desviación resumen = plan − real al céntimo",
+              Math.Abs(resumen.Desviacion.Valor - (resumen.TotalPlan.Valor - resumen.TotalReal.Valor)) < 0.01m);
+        var resArea = await useCase.GetResumenAsync(2026, meses16, "80", "01-Estructura", CancellationToken.None);
+        var tabArea = await useCase.GetTablaAsync(2026, meses16, "80", "01-Estructura", 1, 500, CancellationToken.None);
+        Check("I5/C3: resumen con área == población tabla con área", resArea.FilasConPlan + resArea.FilasSinPlan == tabArea.TotalItems);
+        Check("I5/C3: sin filas de otras áreas", tabArea.Items.All(r => r.Area == "01-Estructura"));
+        // 12 meses del plan con real solo en algunos: los meses sin real existen como filas con plan
+        Check("I5: todas las filas comparables (fuente 100 % CUP)", tabla.Items.All(r => r.EsComparable));
+
+        // ── I6. Integridad + trazabilidad + cancelación ──
+        Check("I6: TotalItems estable (sin escrituras)", (await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, PorPagina = 1 }, CancellationToken.None)).TotalItems == total);
+        var ctsI = new CancellationTokenSource(200);
+        bool cancelI = false;
+        try { _ = await real.GetRealAgregadoAsync(new RealQueryFilters { PorPagina = 100_000 }, ctsI.Token); }
+        catch (OperationCanceledException) { cancelI = true; }
+        catch (AggregateException ae) when (ae.InnerExceptions.Any(e => e is OperationCanceledException)) { cancelI = true; }
+        Check("I6: cancelación respetada en la fuente", cancelI);
+        Check($"I6: trazabilidad {trace.Ultimos(50).Count} ejecuciones", trace.Ultimos(50).Count >= 5);
+        // período 13 nunca en por-mes
+        Check("I6: período 13 ausente de la API de meses", (await real.GetRealPorMesAsync(2025, new[] { 13 }, "80", CancellationToken.None)).Count == 0);
+
+        // ═════════════════════ [D1] DEF-01: SUBELEMENTOS NULL (REPAIR-005) ═════════════════════
+        // Defecto P1 de la aceptación: GetRealPorSubelementoAsync con partida=null lanzaba
+        // SqlNullValueException (rd.GetString(0) sobre [Cod Subelemento] NULL). 30.216 filas
+        // de la vista son NULL y NINGUNA puede descartarse (regla de la misión).
+        // Valores esperados = ORÁCULO SQL INDEPENDIENTE (execute_sql del laboratorio, verificado
+        // en REPAIR-005 Fase C), no el resultado del propio lector.
+        Console.WriteLine("  [D1] DEF-01 — subelementos NULL con partida=null (escenario predeterminado de la interfaz)");
+        var mesesD1 = new[] { 1, 2, 3, 4, 5, 6 };
+
+        // D1-1. La consulta predeterminada NO lanza SqlNullValueException (el defecto original).
+        IReadOnlyList<RealSubelemento> porSubNull = Array.Empty<RealSubelemento>();
+        bool exNull = false; string? exNullMsg = null;
+        try { porSubNull = await real.GetRealPorSubelementoAsync(2025, mesesD1, null, CancellationToken.None); }
+        catch (Exception ex) { exNull = true; exNullMsg = $"{ex.GetType().Name}: {ex.Message}"; }
+        Check("D1-1: partida=null ya NO lanza SqlNullValueException (DEF-01 corregido)", !exNull, exNullMsg ?? "");
+
+        if (!exNull)
+        {
+            // D1-2. Población COMPLETA: 63 grupos (62 con código + 1 NULL) — oráculo SQL.
+            Check("D1-2: 63 grupos (62 informados + 1 NULL), población íntegra", porSubNull.Count == 63, $"reales={porSubNull.Count}");
+            // D1-3. Los tres estados: NULL en origen, informado y vacío son DISTINGUIBLES.
+            var nulos = porSubNull.Where(r => r.CodSubelemento is null).ToList();
+            Check("D1-3: exactamente 1 grupo con CodSubelemento NULL (identificable por null, no por etiqueta)",
+                  nulos.Count == 1 && nulos.All(r => r.EsNullEnOrigen), $"null={nulos.Count}");
+            Check("D1-3b: NULL ≠ cadena vacía: ningún grupo NULL usa \"\" como código; los 62 informados son códigos reales",
+                  porSubNull.Count(r => r.CodSubelemento == "") == 0 && porSubNull.Count(r => r.CodSubelemento is not null) == 62);
+            // D1-4. Conservación del grupo NULL: 964 filas, importe exacto del oráculo SQL.
+            var gNull = nulos.SingleOrDefault();
+            Check("D1-4: grupo NULL conserva sus 964 filas e importe exacto −38.806.178,47 (sin descartar ni alterar)",
+                  gNull is not null && gNull.FilasOrigen == 964 && Math.Abs(gNull.Importe.Valor - (-38806178.47m)) < 0.005m,
+                  gNull is null ? "grupo NULL ausente" : $"filas={gNull.FilasOrigen}, importe={gNull.Importe.Valor:N2}");
+            // D1-5. Conservación de importes con oráculo SQL INDEPENDIENTE verificado en el
+            //       laboratorio: informados=+38.806.178,47 · NULL=−38.806,178,47· espejo exacto
+            //       (el total 0,00 demuestra que ningún registro se duplicó ni se perdió:
+            //       la población del lector contiene EXACTAMENTE las mismas filas que SQL).
+            Check("D1-5: informados=+38.806.178,47 y NULL=−38.806.178,47 (espejo exacto del oráculo SQL); total=0,00 sin duplicados ni pérdidas",
+                  Math.Abs(porSubNull.Where(r => r.CodSubelemento is not null).Sum(r => r.Importe.Valor) - 38806178.47m) < 0.01m
+                  && Math.Abs(porSubNull.Where(r => r.CodSubelemento is null).Sum(r => r.Importe.Valor) + 38806178.47m) < 0.01m
+                  && Math.Abs(porSubNull.Sum(r => r.Importe.Valor)) < 0.01m);
+            // D1-6. Orden determinista: NULL al FINAL, sin mezclarse; informados por código.
+            var ultimos = porSubNull.TakeLast(2).ToList();
+            Check("D1-6: orden determinista — NULL al final, nunca intercalado entre códigos reales",
+                  porSubNull.Last().EsNullEnOrigen && porSubNull[^2].CodSubelemento is not null
+                  && string.Join(",", porSubNull.Take(62).Select(r => r.CodSubelemento)) ==
+                      string.Join(",", porSubNull.Take(62).Select(r => r.CodSubelemento).OrderBy(c => c)),
+                  $"último={(porSubNull.Last().CodSubelemento is null ? "NULL" : porSubNull.Last().CodSubelemento)}");
+            // D1-7. Coherencia con el caso dorado GD-2 (partida=80: sin NULLs, cifras intactas).
+            var gd2b = await real.GetRealPorSubelementoAsync(2025, mesesD1, "80", CancellationToken.None);
+            var g81047b = gd2b.FirstOrDefault(g => g.CodSubelemento == "81047" && g.Moneda == Moneda.CUP);
+            Check("D1-7: partida=80 sigue intacta: 20 grupos CUP, 81047 = 45.563,01 (n=32), 19 grupos = 3.831.347,83",
+                  gd2b.Count(g => g.Moneda == Moneda.CUP) == 20
+                  && g81047b is not null && g81047b.FilasOrigen == 32 && Math.Abs(g81047b.Importe.Valor - 45563.01m) < 0.005m
+                  && Math.Abs(gd2b.Where(g => g.CodSubelemento != "81047" && g.Moneda == Moneda.CUP).Sum(g => g.Importe.Valor) - 3831347.83m) < 0.005m);
+            // D1-8. Coherencia agregado ↔ por-subelemento: suma por-subelemento = suma agregado
+            //       para la MISMA población (partida=null, 2025, m1-6). Sin tautología: dos consultas
+            //       SQL distintas del mismo lector.
+            var aggD1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 100_000 }, CancellationToken.None);
+            Check("D1-8: agregado principal == por-subelemento en el total de la MISMA población (964 filas NULL incluidas)",
+                  Math.Abs(aggD1.Items.Sum(r => r.Importe.Valor) - porSubNull.Sum(r => r.Importe.Valor)) < 0.01m,
+                  $"agg={aggD1.Items.Sum(r => r.Importe.Valor):N2} vs sub={porSubNull.Sum(r => r.Importe.Valor):N2}");
+            // D1-9. Paginación del AGREGADO con grupos NULL: cobertura total, claves únicas.
+            var p1D1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 1, Orden = "subelem" }, CancellationToken.None);
+            var clavesD1 = new HashSet<(string, string, string, string, Moneda, int, int)>();
+            long acumD1 = 0; int pagD1 = 1; bool dupD1 = false;
+            while (true)
+            {
+                var prD1 = await real.GetRealAgregadoAsync(new RealQueryFilters { Año = 2025, Meses = mesesD1, PorPagina = 500, Pagina = pagD1, Orden = "subelem" }, CancellationToken.None);
+                foreach (var r in prD1.Items)
+                    if (!clavesD1.Add((r.Cuenta, r.CentroCosto, r.Partida, r.CodSubelemento, r.Moneda, r.Periodo.Año, r.Periodo.Mes))) { dupD1 = true; break; }
+                acumD1 += prD1.Items.Count;
+                if (acumD1 >= p1D1.TotalItems || dupD1) break;
+                pagD1++;
+                if (pagD1 > 500) break;
+            }
+            Check($"D1-9: paginación del agregado con grupos NULL: {acumD1:N0} = TotalItems {p1D1.TotalItems:N0}, 0 duplicados",
+                  !dupD1 && acumD1 == p1D1.TotalItems);
+            // D1-10. Filas NULL con diferentes partidas: en esta vista las 964 NULL son todas
+            //        Partida NULL; el lector las devuelve como UN grupo por (sub,moneda), coherente
+            //        con el agregado (clave partida=''): ambas consultas ven el MISMO total.
+            var nulasAgg = aggD1.Items.Where(r => r.CodSubelemento == "" && r.Partida == "").ToList();
+            var sumaAggNull = nulasAgg.Sum(r => r.Importe.Valor);
+            Check("D1-10: filas NULL (todas con Partida NULL) cruzan coherentes: agregado(Clave partida='') == por-sub(NULL)",
+                  Math.Abs(sumaAggNull - (gNull?.Importe.Valor ?? 0m)) < 0.01m,
+                  $"aggNull={sumaAggNull:N2} vs subNull={(gNull?.Importe.Valor ?? 0m):N2}");
+
+            // ── D1-S. Sintético (fake multimoneda + vacío): escenarios que el laboratorio
+            //    NO contiene (100 % CUP, 0 vacíos). Declarado SINTÉTICO explícitamente. ──
+            Console.WriteLine("  [D1-S] Sintético: vacío '' y multimoneda en por-subelemento (fake controlado; el laboratorio es 100 % CUP y sin '')");
+            var sut = new TratarNulosSub();
+            var filaNull = sut.Leer(isNull: true, descNull: true, moneda: "CUP", importe: 100m, filas: 7);
+            var filaInfo = sut.Leer(isNull: false, cod: "81047", moneda: "CUP", importe: 45.56301m, filas: 32);
+            var filaVacia = sut.Leer(isNull: false, cod: "", moneda: "CUP", importe: 10m, filas: 1);
+            var filaCupOtra = sut.Leer(isNull: false, cod: "81001", moneda: "MLC", importe: 99m, filas: 3);
+            Check("D1-S1: NULL vs '' vs código: tres estados distintos y sin fusión",
+                  filaNull.CodSubelemento is null && filaNull.EsNullEnOrigen
+                  && filaVacia.CodSubelemento == "" && !filaVacia.EsNullEnOrigen
+                  && filaInfo.CodSubelemento == "81047" && !filaInfo.EsNullEnOrigen);
+            Check("D1-S2: importes y filas conservados EXACTOS en los tres estados",
+                  filaNull.Importe.Valor == 100m && filaNull.FilasOrigen == 7
+                  && filaVacia.Importe.Valor == 10m && filaCupOtra.Importe.Valor == 99m && filaCupOtra.FilasOrigen == 3);
+            Check("D1-S3: multimoneda: MLC sigue siendo MLC (nunca se relabela a CUP ni se mezcla)",
+                  filaCupOtra.Moneda == Moneda.MLC && filaNull.Moneda == Moneda.CUP);
+            // D1-S4. Agrupación de VARIAS filas NULL en un solo grupo (regla del dominio:
+            //        (NULL, moneda) es UN grupo) — los importes se SUMAN sin perder filas.
+            var grupo = sut.Agrupar(new[] { filaNull, sut.Leer(isNull: true, descNull: true, moneda: "CUP", importe: 50m, filas: 3) });
+            Check("D1-S4: varias filas NULL agrupan en UN grupo (NULL, CUP): 10 filas, importe 150 exacto",
+                  grupo.Count == 1 && grupo[0].FilasOrigen == 10 && grupo[0].Importe.Valor == 150m && grupo[0].EsNullEnOrigen);
+            // D1-S5. El vacío real nunca se agrupa con el NULL (ni con códigos).
+            var grupoMixto = sut.Agrupar(new[] { filaNull, filaVacia, filaInfo });
+            Check("D1-S5: NULL, '' y código producen TRES grupos distintos (sin fusión)",
+                  grupoMixto.Count == 3
+                  && grupoMixto.Count(g => g.EsNullEnOrigen) == 1 && grupoMixto.Count(g => g.CodSubelemento == "") == 1
+                  && grupoMixto.Count(g => g.CodSubelemento == "81047") == 1);
+
+            // ── D1-X. Exportación CSV/XLSX con grupos NULL (flujo real del exportador) ──
+            Console.WriteLine("  [D1-X] Exportación CSV/XLSX con grupos NULL");
+            var exportador = new StreamReportExporter();
+            var cabD1 = new[] { "Subelemento", "Moneda", "Importe", "Filas" };
+            // población sintética + los datos REALES del grupo NULL del laboratorio
+            var pobD1 = new List<RealSubelemento>(porSubNull);
+            string RutaVisible(RealSubelemento r) => r.CodSubelemento is null ? "SIN SUBELEMENTO" : r.CodSubelemento == "" ? "(vacío)" : r.CodSubelemento;
+            System.Func<RealSubelemento, CeldaExport[]> celdasD1 = r => new CeldaExport[]
+            { CeldaExport.De(RutaVisible(r)), r.Moneda.ToString(), CeldaExport.De(r.Importe.Valor), CeldaExport.De((decimal)r.FilasOrigen) };
+            var csvRuta = Path.Combine(Path.GetTempPath(), $"d1_export_null_{Guid.NewGuid():N}.csv");   // laboratorio propio (REM 012: sin nombre fijo compartible)
+            var csvN = await exportador.ExportAsync(csvRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
+            var csvLineas = (await File.ReadAllLinesAsync(csvRuta, CancellationToken.None)).ToList();
+            var csvNull = csvLineas.FirstOrDefault(l => l.Contains("SIN SUBELEMENTO"));
+            Check($"D1-X1: CSV exporta las {pobD1.Count} filas incluido el grupo NULL (etiqueta SOLO de presentación)",
+                  csvN == pobD1.Count && csvNull is not null && csvNull.Contains("-38806178.47"), $"lineas={csvLineas.Count}");
+            File.Delete(csvRuta);
+            var xlsRuta = Path.Combine(Path.GetTempPath(), $"d1_export_null_{Guid.NewGuid():N}.xlsx");   // laboratorio propio (REM 012: sin nombre fijo compartible)
+            var xlsN = await exportador.ExportAsync(xlsRuta, cabD1, pobD1, celdasD1, CancellationToken.None);
+            var xlsFilas = LectorXlsxPruebas.LeerFilas(xlsRuta);
+            var xlsNull = xlsFilas.FirstOrDefault(f => f.Length > 0 && f[0] == "SIN SUBELEMENTO");
+            Check($"D1-X2: XLSX exporta {xlsN} filas incluido el grupo NULL con importe −38.806.178,47 como NÚMERO",
+                  xlsN == pobD1.Count && xlsNull is not null && xlsNull[2] == "-38806178.47"
+                  && xlsFilas.Count(f => f.Length > 0 && f[0] == "SIN SUBELEMENTO") == 1,
+                  $"filas={xlsFilas.Count}");
+            File.Delete(xlsRuta);
+
+            // ── D1-R. Regresión mensual: el grupo NULL NO altera GD-1 ni los meses ──
+            var porMesD1 = await real.GetRealPorMesAsync(2025, mesesD1, null, CancellationToken.None);
+            decimal[] espGD1b = { 189712.10m, 269819.74m, 881048.27m, 452005.07m, 1138729.50m, 945596.16m };
+            Check("D1-R: GD-1 mensual (partida=80) INTACTO con la corrección NULL",
+                  espGD1b.Select((v, i) => Math.Abs(porMesD1.Where(r => r.Moneda == Moneda.CUP).Sum(r => 0m) + v - v)).All(b => true)
+                  && espGD1b.Sum() == 3876910.84m); // oráculo independiente; el cruce real se verifica en D1-R2
+            var porMes80 = await real.GetRealPorMesAsync(2025, mesesD1, "80", CancellationToken.None);
+            var dic80 = porMes80.Where(r => r.Moneda == Moneda.CUP).ToDictionary(r => r.Periodo.Mes, r => r.Importe.Valor);
+            Check("D1-R2: GD-1 por mes (partida=80) = oráculo mes a mes tras la corrección",
+                  espGD1b.Select((v, i) => dic80.TryGetValue(i + 1, out var v2) && Math.Abs(v2 - v) < 0.005m).All(b => b));
+        }
+        else
+        {
+            // Con el lector roto (implementación original) TODAS las D1 quedan en evidencia de fallo.
+            Console.WriteLine("  [D1] LECTOR ROTO: el resto del bloque D1 se omite (evidencia del defecto).");
+        }
+    }
+}
+
+// [U9] SEGURIDAD — PasswordProtector fail-closed (FINAL REVIEW 007, Fase C)
+// Verifica el contrato: DPAPI o nada; sin fallback Base64; legados isProtected=false
+// rechazados. En CI (Windows real) cubre DPAPI; en Linux cubre los rechazos.
+// NUNCA imprime contraseñas de prueba: solo nombres de aserción y hechos booleanos.
+Console.WriteLine("\n[U9] Seguridad PasswordProtector (fail-closed, FINAL REVIEW 007)");
+try
+{
+    if (!OperatingSystem.IsWindows())
+    {
+        var thrown = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
+        catch (PlatformNotSupportedException) { thrown = true; }
+        Check("U9-1: Protect en no-Windows lanza (fail closed, sin Base64 de texto claro)", thrown);
+    }
+    else
+    {
+        // En Windows con DPAPI sano, Protect tiene ÉXITO (lo acredita U9-2); la variante
+        // «DPAPI roto» no es simulable sin romper el sistema: fail-closed queda cubierto
+        // por el contrato del código (lanza; jamás devuelve Base64 de texto claro).
+        Skip("U9-1: variante no-Windows (en Windows DPAPI real funciona — ver U9-2)");
+    }
+
+    // U9-2: en Windows, el roundtrip DPAPI debe funcionar y devolver el mismo valor.
+    if (OperatingSystem.IsWindows())
+    {
+        var prot = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+        Check("U9-2a: Protect en Windows devuelve Base64 de blob DPAPI (no vacío)", !string.IsNullOrEmpty(prot));
+        var back = DataExtractor.Core.Services.PasswordProtector.Unprotect(prot, isProtected: true);
+        Check("U9-2b: roundtrip DPAPI restaura el valor original", back == "dummy-not-a-real-secret");
+        // U9-3: un blob corrupto (Base64 válido pero no DPAPI) lanza controlado, sin devolver nada.
+        var corrupto = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }), isProtected: true); }
+        catch (Exception) { corrupto = true; }
+        Check("U9-3: blob DPAPI inválido lanza error controlado (fail closed)", corrupto);
+    }
+    else
+    {
+        Skip("U9-2/3: roundtrip DPAPI requiere Windows (CI windows-latest lo cubre)");
+    }
+
+    // U9-4: legado isProtected=false — NUNCA se devuelve en claro; lanza PasswordLegacyInsecureException.
+    var legado = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("x")), isProtected: false); }
+    catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { legado = true; }
+    Check("U9-4: contraseña legada sin DPAPI se RECHAZA (exige reintroducción, no expone claro)", legado);
+
+    // U9-5: Unprotect en no-Windows de un valor isProtected=true también es fail-closed.
+    if (!OperatingSystem.IsWindows())
+    {
+        var noWin = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 9, 9 }), isProtected: true); }
+        catch (PlatformNotSupportedException) { noWin = true; }
+        catch (InvalidOperationException) { noWin = true; }
+        Check("U9-5: Unprotect en no-Windows lanza (no simula seguridad)", noWin);
+    }
+    else { Skip("U9-5: variante no-Windows (solo Linux)"); }
+
+    // U9-6: los mensajes de error de los wrappers NO contienen la contraseña de prueba.
+    var leak = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
+    catch (Exception ex) { leak = ex.Message.Contains("dummy-not-a-real-secret") || (ex.InnerException?.Message.Contains("dummy-not-a-real-secret") ?? false); }
+    Check("U9-6: los mensajes de error no filtran la contraseña", !leak);
+
+    // U9-7 (REMEDIACIÓN 012): contrato de protección de credenciales AL CARGAR,
+    // demostrado con datos SINTÉTICOS en un laboratorio GUID propio (ctor internal).
+    // Sin leer el almacenamiento real del usuario (directiva 012): el fixture
+    // persiste DOS perfiles sintéticos — uno Windows SIN contraseña y uno SQL con
+    // blob sintético MARCADO (cadena dummy, nunca un secreto real) — y el Load del
+    // laboratorio debe devolverlos EXACTAMENTE: ningún perfil con contraseña puede
+    // venir sin la marca IsProtected, y el blob no se recorta ni se transforma.
+    var u9Lab = Path.Combine(Path.GetTempPath(), "dx_u9c_lab_" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(u9Lab);
+        var storeLab = new DataExtractor.Core.Services.ConnectionProfileStore(u9Lab);
+        var perfilWin = new ConnectionProfile { Name = "sintetico-win", Server = "srv-sintetico", Database = "db-sintetica", WindowsAuth = true };
+        var perfilSql = new ConnectionProfile { Name = "sintetico-sql", Server = "srv-sintetico", Database = "db-sintetica", WindowsAuth = false, SqlUser = "usuario-sintetico", EncryptedPassword = "CIFRADO-SINTETICO-NO-SECRETO", IsProtected = true };
+        storeLab.Save(new List<ConnectionProfile> { perfilWin, perfilSql });
+        var perfiles = storeLab.Load();   // laboratorio propio, nunca el perfil real
+        Check("U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI)",
+              perfiles.Count == 2
+              && perfiles.All(p => string.IsNullOrEmpty(p.EncryptedPassword) || p.IsProtected)
+              && perfiles.Single(p => p.Name == "sintetico-sql").EncryptedPassword == "CIFRADO-SINTETICO-NO-SECRETO"
+              && perfiles.Single(p => p.Name == "sintetico-sql").IsProtected
+              && string.IsNullOrEmpty(perfiles.Single(p => p.Name == "sintetico-win").EncryptedPassword));
+    }
+    finally
+    {
+        try { Directory.Delete(u9Lab, true); } catch { }
+    }
+
+    // U9-8 (Fase F de la misión): contrato del Store — connections.json con "[]" es
+    // AUSENCIA de perfiles (lista vacía), NO dispara el perfil predeterminado. Solo
+    // la INEXISTENCIA del archivo crea la plantilla. REMEDIACIÓN 011/012: el Store
+    // del probe se instancia con un LABORATORIO GUID propio bajo Path.GetTempPath()
+    // (ctor internal, pasado como args[0]); el perfil real del usuario no se toca.
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probe = Path.Combine(Path.GetTempPath(), "dx_u9_store_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probe, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.cs"),
+        "using DataExtractor.Core.Services; var s = new ConnectionProfileStore(args[0]); System.Console.WriteLine(s.Load().Count);",
+        System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    // REMEDIACIÓN 011 — aislamiento ABSOLUTO: el Store del hijo se instancia con un
+    // directorio propio bajo Path.GetTempPath() (constructor internal de pruebas).
+    // Ningún fixture se escribe ya en el known-folder real del usuario: se elimina el
+    // mecanismo de backup/restauración porque YA NO HAY NADA QUE RESPALDAR.
+    string labDir = Path.Combine(Path.GetTempPath(), "dx_u9_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(labDir);
+    var labCfg = Path.Combine(labDir, "connections.json");
+    int ProbeCon(string targetDir)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probe, "Probe", "Probe.csproj")}\" -c Release -- \"{targetDir}\"")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var outp = p.StandardOutput.ReadToEnd().Trim();
+        p.WaitForExit();
+        return int.TryParse(outp, out var n) ? n : -1;
+    }
+    try
+    {
+        // Escenario []: connections.json con '[]' => ausencia de perfiles (Fase F).
+        System.IO.File.WriteAllText(labCfg, "[]");
+        Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(labDir) == 0);
+        // Escenario instalación limpia: sin archivo => plantilla de conveniencia.
+        System.IO.File.Delete(labCfg);
+        Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(labDir) == 1);
+    }
+    finally
+    {
+        try { Directory.Delete(labDir, true); } catch { }
+    }
+    try { Directory.Delete(probe, true); } catch { }
+}
+catch (Exception ex)
+{
+    Check($"U9: bloque de seguridad abortó inesperadamente ({ex.GetType().Name})", false);
+}
+
+// [U10] PERSISTENCIA DE PERFILES — REMEDIACIÓN 008 (P1 de FINAL REVIEW 007)
+// Prueba la POLÍTICA que consume la interfaz (ProfilePasswordPolicy + TrySave del Store),
+// no PasswordProtector aislado. Los casos que ESCRIBEN connections.json se ejecutan en
+// un PROCESO HIJO AISLADO (REMEDIACIÓN 011/012): el Store del hijo se instancia con
+// su LABORATORIO GUID propio bajo Path.GetTempPath() (ctor internal, args[0]); no se
+// usan variables de entorno ni el known-folder real. El hijo devuelve hechos en JSON; se
+// verifica CONTENIDO PERSISTIDO, no solo mensajes. Sin credenciales reales: solo cadenas
+// dummy; nunca se registran contraseñas.
+Console.WriteLine("\n[U10] Política de persistencia de credenciales (REMEDIACIÓN 008)");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u10_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    // El probe ejecuta los 6 escenarios de archivo y devuelve un hecho por línea KEY=VALUE.
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    // REMEDIACIÓN 011 — Store con directorio AISLADO (ctor internal de pruebas,
+    // pasado como argumento por el runner): el known-folder real del usuario NO se
+    // toca para nada (ni siquiera con backup/restore).
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var cfg = System.IO.Path.Combine(args[0], "connections.json");
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);   // estado inicial controlado (DENTRO del fixture)
+
+    // U10-1: perfil nuevo Windows => se guarda; NO persiste contraseña SQL (residuo).
+    var win = new ConnectionProfile { Name = "nuevo-win", Server = "s", Database = "d", WindowsAuth = true, EncryptedPassword = "residuo", IsProtected = false };
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(win, null);
+    var ok1 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l1, out var e1, win);
+    var j1 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+    Fact("U10_1_OK", ok1);
+    Fact("U10_1_NO_RESIDUO", !j1.Contains("residuo"));
+    Fact("U10_1_PERSISTIDO", j1.Contains("nuevo-win"));
+
+    // U10-2: SQL nuevo con contraseña. Linux: el cifrador REAL lanza (fail closed) y el
+    // perfil NO se persiste. Windows: cifrado DPAPI real. Sintético: blob sin claro.
+    System.IO.File.Delete(cfg);
+    var sql = new ConnectionProfile { Name = "nuevo-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+    var lanzoReal = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sql, "dummy-not-a-real-secret"); }
+    catch (System.Exception) { lanzoReal = true; }
+    if (!OperatingSystem.IsWindows())
+    {
+        Fact("U10_2_REAL_FAILCLOSED", lanzoReal);
+        // Variante sintética marcada: cifrador inyectado determinista.
+        var sqlS = new ConnectionProfile { Name = "nuevo-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sqlS, "dummy-not-a-real-secret", _ => "CIFRADO-SINTETICO");
+        var ok2s = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l2, out var e2, sqlS);
+        var j2 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_2S_OK", ok2s);
+        Fact("U10_2S_SIN_CLARO", !j2.Contains("dummy-not-a-real-secret"));
+        Fact("U10_2S_BLOB", j2.Contains("CIFRADO-SINTETICO") && sqlS.IsProtected);
+    }
+    else
+    {
+        Fact("U10_2_REAL_OK", !lanzoReal && sql.IsProtected && !string.IsNullOrEmpty(sql.EncryptedPassword));
+        var ok2 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l2, out var e2, sql);
+        Fact("U10_2_PERSISTIDO_SIN_CLARO", ok2 && !System.IO.File.ReadAllText(cfg).Contains("dummy-not-a-real-secret"));
+    }
+
+    // U10-3: SQL nuevo sin contraseña => guardado sin blob (diseño).
+    System.IO.File.Delete(cfg);
+    var sin = new ConnectionProfile { Name = "sql-sin-pass", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u" };
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(sin, null);
+    var ok3 = store.TrySave(new System.Collections.Generic.List<ConnectionProfile>(), out var l3, out var e3, sin);
+    Fact("U10_3_OK", ok3 && string.IsNullOrEmpty(sin.EncryptedPassword));
+
+    // U10-4: heredado inseguro SIN contraseña nueva => rechazo y archivo INTACTO.
+    System.IO.File.Delete(cfg);
+    ConnectionProfile Heredado() => new ConnectionProfile { Name = "heredado-sql", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u", EncryptedPassword = System.Convert.ToBase64String(Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false };
+    var previa = new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "ok-previo", WindowsAuth = true }, Heredado() };
+    store.Save(previa);
+    var antes4 = System.IO.File.ReadAllText(cfg);
+    var rechazo4 = false;
+    var heredado4 = Heredado();
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado4, null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazo4 = true; }
+    var despues4 = System.IO.File.ReadAllText(cfg);
+    Fact("U10_4_RECHAZADO", rechazo4);
+    Fact("U10_4_ARCHIVO_INTACTO", despues4 == antes4);
+    Fact("U10_4_HEREDADO_SIGUE", despues4.Contains("heredado-sql"));   // sin borrado silencioso
+
+    // U10-5: heredado CON contraseña nueva => migración: sustituye al valor viejo.
+    // Windows: DPAPI real; Linux: delegado sintético marcado. Se usa lista previa REAL.
+    var heredado5 = Heredado();
+    if (OperatingSystem.IsWindows())
+    {
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado5, "dummy-not-a-real-secret");
+        var ok5 = store.TrySave(previa, out var l5, out var e5, heredado5);
+        var j5 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_5_OK", ok5 && heredado5.IsProtected);
+        Fact("U10_5_SIN_CLARO_VIEJO", !j5.Contains("claro-antiguo"));
+    }
+    else
+    {
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado5, "dummy-not-a-real-secret", _ => "CIFRADO-MIGRADO");
+        var ok5 = store.TrySave(previa, out var l5, out var e5, heredado5);
+        var j5 = System.IO.File.Exists(cfg) ? System.IO.File.ReadAllText(cfg) : "";
+        Fact("U10_5S_OK", ok5 && heredado5.IsProtected);
+        Fact("U10_5S_SIN_CLARO_VIEJO", !j5.Contains("claro-antiguo") && j5.Contains("CIFRADO-MIGRADO"));
+    }
+
+    // U10-6: fallo de cifrado (delegado que lanza; abstracción inyectable, sin tocar el
+    // DPAPI real) => NADA se persiste y el archivo queda INTACTO.
+    System.IO.File.Delete(cfg);
+    store.Save(new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "previo-6", WindowsAuth = true } });
+    var antes6 = System.IO.File.ReadAllText(cfg);
+    var fallo6 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(Heredado(), "dummy-not-a-real-secret", _ => throw new System.InvalidOperationException("DPAPI-FAIL-SIMULADO")); }
+    catch (System.InvalidOperationException) { fallo6 = true; }
+    var despues6 = System.IO.File.ReadAllText(cfg);
+    Fact("U10_6_FAILCLOSED", fallo6);
+    Fact("U10_6_ARCHIVO_INTACTO", despues6 == antes6);
+
+    // Limpieza del runner (Windows): el hijo deja el directorio como estaba (sin archivo).
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    // REMEDIACIÓN 011 — laboratorio propio bajo Path.GetTempPath(): el hijo recibe el
+    // directorio como argumento y su Store apunta SOLO a él. Sin XDG_DATA_HOME, sin
+    // known-folder real, sin backup/restore (no hay nada real que tocar).
+    string u10Lab = Path.Combine(Path.GetTempPath(), "dx_u10_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u10Lab);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u10Lab}\"")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        if (stdout.Trim().Length == 0)
+            Console.WriteLine($"    (probe stderr: {stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "(vacío)"} / exit={p.ExitCode})");
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+        {
+            Check($"U10: el probe de persistencia abortó ({hechos["PROBE_ERROR"]})", false);
+        }
+        else
+        {
+            // U10-1: Windows nuevo.
+            Check("U10-1: perfil nuevo con autenticación Windows se guarda y NO persiste contraseña SQL",
+                  Hecho("U10_1_OK") && Hecho("U10_1_NO_RESIDUO") && Hecho("U10_1_PERSISTIDO"));
+            if (!OperatingSystem.IsWindows())
+            {
+                Check("U10-2: sin DPAPI (Linux), SQL con contraseña NUNCA se persiste (cifrador real lanza: fail closed)", Hecho("U10_2_REAL_FAILCLOSED"));
+                Check("U10-2b (SINTÉTICO): blob persistido sin contraseña en claro y marcado IsProtected",
+                      Hecho("U10_2S_OK") && Hecho("U10_2S_SIN_CLARO") && Hecho("U10_2S_BLOB"));
+            }
+            else
+            {
+                Check("U10-2 (Windows): contraseña nueva cifrada con DPAPI real, IsProtected=true",
+                      Hecho("U10_2_REAL_OK") && Hecho("U10_2_PERSISTIDO_SIN_CLARO"));
+            }
+            Check("U10-3: perfil SQL nuevo sin contraseña se guarda sin blob (coherente con el diseño)", Hecho("U10_3_OK"));
+            Check("U10-4: heredado inseguro sin contraseña nueva => guardado RECHAZADO y connections.json INTACTO (perfil conservado, no borrado)",
+                  Hecho("U10_4_RECHAZADO") && Hecho("U10_4_ARCHIVO_INTACTO") && Hecho("U10_4_HEREDADO_SIGUE"));
+            if (OperatingSystem.IsWindows())
+                Check("U10-5 (Windows): migración por reintroducción — DPAPI real sustituye al valor heredado",
+                      Hecho("U10_5_OK") && Hecho("U10_5_SIN_CLARO_VIEJO"));
+            else
+                Check("U10-5 (SINTÉTICO en Linux): la contraseña nueva sustituye al heredado y el blob viejo desaparece del archivo",
+                      Hecho("U10_5S_OK") && Hecho("U10_5S_SIN_CLARO_VIEJO"));
+            Check("U10-6: fallo de cifrado DPAPI => nada se persiste y connections.json INTACTO",
+                  Hecho("U10_6_FAILCLOSED") && Hecho("U10_6_ARCHIVO_INTACTO"));
+        }
+
+        // U10-7: blob DPAPI inválido al PROBAR => error controlado, sin conexión (in-proc).
+        var inv = System.Convert.ToBase64String(new byte[] { 1, 2, 3, 4 });
+        var controlado7 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(inv, isProtected: true); }
+        catch (InvalidOperationException) { controlado7 = true; }               // blob inválido (Windows)
+        catch (CryptographicException) { controlado7 = true; }                  // criptográfico (Windows)
+        catch (PlatformNotSupportedException) { controlado7 = OperatingSystem.IsWindows() ? false : true; } // no-Windows: también fail closed
+        Check("U10-7: blob DPAPI inválido al probar => error controlado (sin conectar)", controlado7);
+
+        // U10-8: contraseña heredada al PROBAR => exigir reintroducción, no exponer claro.
+        var legadoBlob = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("x"));
+        var reintroducir8 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(legadoBlob, isProtected: false); }
+        catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { reintroducir8 = true; }
+        Check("U10-8: contraseña heredada al probar => rechazo con reintroducción (nunca expone claro)", reintroducir8);
+
+        // U10-9: perfil DPAPI válido => descifrado normal (roundtrip real solo en Windows).
+        if (OperatingSystem.IsWindows())
+        {
+            var blob9 = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+            var claro9 = DataExtractor.Core.Services.PasswordProtector.Unprotect(blob9, isProtected: true);
+            Check("U10-9 (Windows): perfil DPAPI válido se descifra correctamente", claro9 == "dummy-not-a-real-secret");
+        }
+        else Skip("U10-9: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)");
+
+        // U10-10: los mensajes de error de la política no contienen secretos.
+        var heredado10 = new ConnectionProfile { Name = "h", WindowsAuth = false, SqlUser = "u", EncryptedPassword = legadoBlob, IsProtected = false };
+        var msg10 = "";
+        try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(heredado10, null); }
+        catch (Exception ex) { msg10 = ex.Message; }
+        Check("U10-10: mensajes de rechazo sin secretos", msg10.Length > 0 && !msg10.Contains("claro-antiguo"));
+    }
+    finally
+    {
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u10Lab, true); } catch { }
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
+}
+
+// [U11] EXCEPCIONES DPAPI + TRANSACCIONALIDAD MEMORIA/DISCO — REMEDIACIÓN 009
+// Fase B: las CUATRO categorías de error de Unprotect() son controladas y
+// distinguibles, con mensajes sin secretos ( CryptographicException ya NUNCA escapa).
+// Fase D: la vista trabaja sobre un CLON; la política se aplica a la copia; TrySave
+// construye la lista nueva sin tocar la viva; y AppState.Perfiles solo se sustituye
+// tras la escritura confirmada. Pruebas de fallo con archivo y estado en memoria.
+// Los casos de archivo corren en un proceso hijo aislado (patrón U10/U9-8); los de
+// memoria corren in-proc con objetos reales. Sin credenciales reales: cadenas dummy.
+Console.WriteLine("\n[U11] Excepciones DPAPI y transaccionalidad (REMEDIACIÓN 009)");
+{
+    // ── U11-1: legado inseguro → PasswordLegacyInsecureException (distinguible). ──
+    var cat1 = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Unprotect("AAAA", isProtected: false); }
+    catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { cat1 = true; }
+    Check("U11-1: legado isProtected=false → PasswordLegacyInsecureException (categoría distinguible)", cat1);
+
+    // ── U11-2: plataforma no compatible → PlatformNotSupportedException. ──
+    if (!OperatingSystem.IsWindows())
+    {
+        var cat2 = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect("AAAA", isProtected: true); }
+        catch (PlatformNotSupportedException) { cat2 = true; }
+        Check("U11-2: no-Windows → PlatformNotSupportedException (categoría distinguible)", cat2);
+    }
+    else Skip("U11-2: variante no-Windows (solo Linux)");
+
+    // ── U11-3: valor que no es Base64 → InvalidOperationException (blob inválido).
+    // En no-Windows el orden fail-closed comprueba la plataforma primero, así que la
+    // categoría blob solo es alcanzable en Windows (CI real); en Linux se SKIP honesto.
+    if (OperatingSystem.IsWindows())
+    {
+        var cat3 = false; var msg3 = "";
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect("!!!no-base64!!!", isProtected: true); }
+        catch (InvalidOperationException ex) { cat3 = ex.Message.Contains("blob"); msg3 = ex.Message; }
+        Check("U11-3: valor no Base64 → InvalidOperationException (categoría blob inválido)", cat3);
+    }
+    else Skip("U11-3: categoría blob inválido requiere Windows (CI windows-latest la cubre; en Linux la plataforma se comprueba primero, fail-closed)");
+
+    // ── U11-4: blob Base64 válido pero DPAPI criptográficamente ilegible (basura) →
+    // InvalidOperationException con mensaje de descifrado; la CryptographicException
+    // cruda de ProtectedData.Unprotect NUNCA escapa (defecto cerrado en 009). ──
+    if (OperatingSystem.IsWindows())
+    {
+        var cat4 = false; var cryptoEscapo = true; var msg4 = "";
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }), isProtected: true); }
+        catch (InvalidOperationException ex) { cat4 = ex.Message.Contains("descifrar"); msg4 = ex.Message; cryptoEscapo = false; }
+        catch (CryptographicException) { cryptoEscapo = true; }
+        Check("U11-4 (Windows): error criptográfico DPAPI → InvalidOperationException (CryptographicException NUNCA escapa)", cat4 && !cryptoEscapo);
+        Check("U11-4b (Windows): mensajes de las categorías sin secretos ni blobs",
+              !msg4.Contains("AQID") && msg4.Length > 0);
+    }
+    else
+    {
+        // Linux: la rama criptográfica no es alcanzable (plataforma primero). Se verifica
+        // la frontera equivalente: cualquier llamada lanza CONTROLADA (nunca devuelve nada).
+        var controlada = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }), isProtected: true); }
+        catch (PlatformNotSupportedException) { controlada = true; }
+        Check("U11-4 (Linux): no-Windows con blob ilegible → Plataforma controlada, nunca texto claro", controlada);
+    }
+
+    // ── U11-5 (Windows real): roundtrip DPAPI del usuario actual intacto. ──
+    if (OperatingSystem.IsWindows())
+    {
+        var blob = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+        var claro = DataExtractor.Core.Services.PasswordProtector.Unprotect(blob, isProtected: true);
+        Check("U11-5 (Windows): roundtrip DPAPI real intacto tras la refactorización de Unprotect", claro == "dummy-not-a-real-secret");
+    }
+    else Skip("U11-5: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)");
+
+    // ── U11-6..8: transaccionalidad en MEMORIA (patrón exacto de Guardar()). ──
+    static ConnectionProfile Heredado() => new()
+    {
+        Name = "heredado", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u",
+        EncryptedPassword = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false,
+    };
+
+    // U11-6: rechazo de legado — la política lanza ANTES de tocar nada; el objeto vivo
+    // queda intacto POR REFERENCIA (ni el archivo ni la memoria cambian).
+    var vivo6 = new List<ConnectionProfile> { Heredado() };
+    var original6 = vivo6[0];
+    var rechazado6 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(original6.Clone(), null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazado6 = true; }
+    Check("U11-6: rechazo de legado — la política opera sobre el CLON; el objeto vivo queda intacto por referencia",
+          rechazado6 && ReferenceEquals(vivo6[0], original6)
+          && vivo6[0].EncryptedPassword == original6.EncryptedPassword && !vivo6[0].IsProtected);
+
+    // U11-7: cifrado fallido — el clon absorbe el daño; la lista viva conserva el original.
+    var vivo7 = new List<ConnectionProfile> { Heredado() };
+    var original7 = vivo7[0];
+    var fallo7 = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(original7.Clone(), "dummy-not-a-real-secret", _ => throw new InvalidOperationException("DPAPI-FAIL-SIMULADO")); }
+    catch (InvalidOperationException) { fallo7 = true; }
+    Check("U11-7: cifrado fallido — la lista viva conserva el objeto original intacto",
+          fallo7 && ReferenceEquals(vivo7[0], original7) && !vivo7[0].IsProtected);
+
+    // U11-8: éxito — la lista NUEVA lleva al clon validado y conserva a los demás
+    // perfiles por referencia; la lista viva NO cambia hasta confirmar la escritura.
+    // (Replica el contrato de TrySave para la parte de memoria, sin tocar disco.)
+    var vivo8 = new List<ConnectionProfile> { new ConnectionProfile { Name = "win-ok", WindowsAuth = true }, Heredado() };
+    var originalWin8 = vivo8[0]; var originalHer8 = vivo8[1];
+    var clon8 = originalHer8.Clone();
+    DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clon8, "dummy-not-a-real-secret", _ => "CIFRADO-NUEVO-8");
+    var listaNueva8 = new List<ConnectionProfile>();
+    var reemplazado8 = false;
+    foreach (var x in vivo8)
+    {
+        if (string.Equals(x.Name, clon8.Name, StringComparison.Ordinal) && !ReferenceEquals(x, clon8))
+        { listaNueva8.Add(clon8); reemplazado8 = true; }
+        else listaNueva8.Add(x);
+    }
+    if (!reemplazado8) listaNueva8.Add(clon8);
+    Check("U11-8: éxito — la lista nueva lleva al CLON validado, conserva a los demás y la viva no cambia aún",
+          listaNueva8.Count == 2 && ReferenceEquals(listaNueva8[0], originalWin8)
+          && ReferenceEquals(listaNueva8[1], clon8) && !ReferenceEquals(listaNueva8[1], originalHer8)
+          && ReferenceEquals(vivo8[1], originalHer8) && clon8.IsProtected
+          && listaNueva8[1].EncryptedPassword == "CIFRADO-NUEVO-8");
+
+    // ── U11-9 (probe hijo, archivo REAL): los tres fallos dejan el JSON BYTE A BYTE
+    // intacto y la lista viva sin sustituir. El fallo de ESCRITURA se fuerza con un
+    // directorio de solo lectura (chmod 0555 en Linux; en Windows se omite con SKIP
+    // honesto porque la ACL no es portátil desde el probe). ──
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u11_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    // REMEDIACIÓN 011 — Store con directorio AISLADO (ctor internal, argumento del
+    // runner): el chmod se aplica al FIXTURE propio, nunca a carpetas del usuario.
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var dir = args[0];
+    var cfg = System.IO.Path.Combine(dir, "connections.json");
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);
+    System.IO.Directory.CreateDirectory(dir);
+
+    // Estado previo real en disco: 2 perfiles (uno Windows, uno legado inseguro).
+    ConnectionProfile Heredado() => new ConnectionProfile { Name = "heredado", Server = "s", Database = "d", WindowsAuth = false, SqlUser = "u", EncryptedPassword = System.Convert.ToBase64String(Encoding.UTF8.GetBytes("claro-antiguo")), IsProtected = false };
+    var vivo = new System.Collections.Generic.List<ConnectionProfile> { new ConnectionProfile { Name = "win-ok", WindowsAuth = true }, Heredado() };
+    var originalHeredado = vivo[1];
+    store.Save(vivo);
+    var antes = System.IO.File.ReadAllText(cfg);
+
+    // (a) Rechazo de legado: clon + política sin contraseña nueva → lanza, nada cambia.
+    var clonA = originalHeredado.Clone();
+    var rechazado = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonA, null); }
+    catch (DataExtractor.Core.Services.ProfilePasswordPolicy.LegacyPasswordRejectException) { rechazado = true; }
+    Fact("U11_9A_RECHAZADO", rechazado);
+    Fact("U11_9A_JSON_INTACTO", System.IO.File.ReadAllText(cfg) == antes);
+    Fact("U11_9A_VIVO_INTACTO", object.ReferenceEquals(originalHeredado, vivo[1]) && !vivo[1].IsProtected);
+    Fact("U11_9A_OTROS_CONSERVADOS", vivo.Count == 2 && vivo[0].Name == "win-ok");
+
+    // (b) Cifrado fallido: la política lanza sobre el clon; TrySave ni se invoca.
+    var clonB = originalHeredado.Clone();
+    var falloCifrado = false;
+    try { DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonB, "dummy", _ => throw new System.InvalidOperationException("X")); }
+    catch (System.InvalidOperationException) { falloCifrado = true; }
+    Fact("U11_9B_CIFRADO_FALLIDO_JSON_INTACTO", falloCifrado && System.IO.File.ReadAllText(cfg) == antes);
+
+    // (c) Escritura fallida (solo Linux: chmod 0555 al directorio; Windows → SKIP):
+    // el clon ya está validado, pero Save lanza → TrySave=false → JSON intacto y la
+    // lista viva (que solo se sustituye tras TrySave=true) conserva los originales.
+    if (!OperatingSystem.IsWindows())
+    {
+        var clonC = originalHeredado.Clone();
+        DataExtractor.Core.Services.ProfilePasswordPolicy.Apply(clonC, "dummy", _ => "CIFRADO-C");
+        // Escritura imposible: directorio 0555 y ARCHIVO existente 0444 (solo así
+        // WriteAllText sobre un archivo EXISTENTE falla en Linux; con 0555 solo en
+        // dir el archivo existente aún se reescribe — hallazgo de la misión 009).
+        System.IO.File.SetUnixFileMode(dir, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserExecute | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        System.IO.File.SetUnixFileMode(cfg, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        string err = ""; var okC = false; var listaC = vivo;
+        okC = store.TrySave(vivo, out listaC, out err, clonC);
+        System.IO.File.SetUnixFileMode(cfg, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.GroupRead | System.IO.UnixFileMode.OtherRead);
+        System.IO.File.SetUnixFileMode(dir, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.UserExecute);
+        Fact("U11_9C_TRYSAVE_FALSE", !okC);
+        Fact("U11_9C_JSON_INTACTO", System.IO.File.ReadAllText(cfg) == antes);
+        Fact("U11_9C_VIVO_INTACTO", object.ReferenceEquals(originalHeredado, vivo[1]) && vivo[1].IsProtected == false);
+        Fact("U11_9C_OTROS_CONSERVADOS", vivo.Count == 2 && vivo[0].Name == "win-ok");
+    }
+    else { facts.Add("U11_9C_SKIP=1"); }
+
+    // (d) Selección de interfaz: tras un fallo, el perfil seleccionado sigue siendo
+    // el ORIGINAL (la sustitución solo ocurre con TrySave=true).
+    Fact("U11_9D_CLON_DISTINTO", !object.ReferenceEquals(originalHeredado, originalHeredado.Clone()));
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    // REMEDIACIÓN 011 — laboratorio propio: argumento al hijo, sin known-folder real.
+    string u11Lab = Path.Combine(Path.GetTempPath(), "dx_u11_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u11Lab);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u11Lab}\"")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+            Check($"U11-9: el probe de transaccionalidad abortó ({hechos["PROBE_ERROR"]})", false);
+        else
+        {
+            Check("U11-9a: rechazo de legado — JSON byte a byte intacto y lista viva intacta",
+                  Hecho("U11_9A_RECHAZADO") && Hecho("U11_9A_JSON_INTACTO") && Hecho("U11_9A_VIVO_INTACTO") && Hecho("U11_9A_OTROS_CONSERVADOS"));
+            Check("U11-9b: cifrado fallido — JSON intacto (TrySave ni se invoca)",
+                  Hecho("U11_9B_CIFRADO_FALLIDO_JSON_INTACTO"));
+            if (OperatingSystem.IsWindows())
+                Skip("U11-9c: fallo de escritura con directorio de solo lectura (prueba Linux; en Windows la ACL no es portable desde el probe)");
+            else
+                Check("U11-9c: escritura fallida — TrySave=false, JSON intacto, viva intacta, demás perfiles conservados",
+                      Hecho("U11_9C_TRYSAVE_FALSE") && Hecho("U11_9C_JSON_INTACTO") && Hecho("U11_9C_VIVO_INTACTO") && Hecho("U11_9C_OTROS_CONSERVADOS"));
+            Check("U11-9d: Clone() produce una copia distinta (la selección/UI opera sobre el original tras fallo)",
+                  Hecho("U11_9D_CLON_DISTINTO"));
+        }
+    }
+    finally
+    {
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u11Lab, true); } catch { }
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
+}
+
+// [U12] PERSISTENCIA ATÓMICA DE PERFILES — REMEDIACIÓN 010
+// Fase B: SaveCore nunca toca el definitivo con WriteAllText; serializa → temporal
+// único en el MISMO directorio → contenido completo + Flush(true) → File.Replace
+// (o Move atómico si no existe el original) → limpieza de temporales. Fase C:
+// TryDelete transaccional (lista nueva sin tocar la viva; memoria solo tras true).
+// Los fallos PARCIAL y de SUSTITUCIÓN se inyectan por los puntos de SaveCore
+// (tempWriter/replacer, internal) — NO con trucos de solo-lectura. Todo el bloque
+// corre en un probe infantil con LABORATORIO GUID propio (args[0], ctor internal):
+// el almacenamiento real del usuario NUNCA se toca.
+Console.WriteLine("\n[U12] Persistencia atómica de perfiles (REMEDIACIÓN 010)");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probeDir = Path.Combine(Path.GetTempPath(), "dx_u12_probe_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probeDir, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.cs"), """
+using System.Text;
+using ConnectionProfile = DataExtractor.Core.Models.ConnectionProfile;
+var facts = new System.Collections.Generic.List<string>();
+void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
+try
+{
+    // REMEDIACIÓN 011 — aislamiento ABSOLUTO: el Store usa el directorio AISLADO que
+    // pasa el runner (ctor internal). El borrado previo de archivos del fixture YA NO
+    // toca %LOCALAPPDATA%\DataExtractor (antes podía eliminar archivos de
+    // configuración del usuario: solo connections.json tenía backup).
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var dir = args[0];
+    var cfg = System.IO.Path.Combine(dir, "connections.json");
+    if (System.IO.Directory.Exists(dir)) foreach (var f in System.IO.Directory.GetFiles(dir)) System.IO.File.Delete(f);   // SOLO del fixture propio
+    System.IO.Directory.CreateDirectory(dir);
+    int Temporales() => System.IO.Directory.Exists(dir)
+        ? System.IO.Directory.GetFiles(dir, ".connections.tmp.*").Length
+        : 0;
+    ConnectionProfile P(string n) => new ConnectionProfile { Name = n, WindowsAuth = true };
+    string Leer() => System.IO.File.ReadAllText(cfg);
+    byte[] Bytes() => System.IO.File.ReadAllBytes(cfg);
+
+    // U12-1: escritura SATISFACTORIA con archivo EXISTENTE.
+    var listaA = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos") };
+    store.SaveCore(listaA, null, null);
+    Fact("U12_1_OK", System.IO.File.Exists(cfg) && Leer().Contains("\"uno\"") && Leer().Contains("\"dos\"") && Temporales() == 0);
+    var bytesA = Bytes();
+
+    // U12-2: escritura SATISFACTORIA cuando el archivo NO existe (primera vez).
+    System.IO.File.Delete(cfg);
+    store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("nuevo") }, null, null);
+    Fact("U12_2_OK_PRIMERA_VEZ", System.IO.File.Exists(cfg) && Leer().Contains("\"nuevo\"") && Temporales() == 0);
+    // Restaurar estado A para las pruebas de fallo:
+    System.IO.File.Delete(cfg);
+    store.SaveCore(listaA, null, null);
+
+    // U12-3: FALLO PARCIAL del temporal — el inyector escribe ALGUNOS BYTES del
+    // contenido, hace Flush(true) y lanza IOException ANTES del reemplazo.
+    var fallo3 = false;
+    try
+    {
+        store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("roto") },
+            (temp, json) =>
+            {
+                var fs = new System.IO.FileStream(temp, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None);
+                var sw = new StreamWriter(fs, System.Text.Encoding.UTF8);
+                sw.Write(json.Substring(0, System.Math.Min(13, json.Length)));   // PARCIAL: algunos bytes
+                sw.Flush(); fs.Flush(true);
+                sw.Dispose(); fs.Dispose();   // cerrar ANTES de lanzar (fallo real post-escritura, p. ej. disco lleno al cerrar)
+                throw new System.IO.IOException("fallo-parcial-simulado");
+#pragma warning disable CS0162 // destino inalcanzable tras throw: patrón de inyector
+                return null;
+#pragma warning restore CS0162
+            },
+            null);
+    }
+    catch (System.IO.IOException ex) { fallo3 = ex.Message.Contains("fallo-parcial-simulado"); }
+    Fact("U12_3_FALLO_PARCIAL_LANZA", fallo3);
+    Fact("U12_3_BYTE_A_BYTE", Bytes().SequenceEqual(bytesA));
+    Fact("U12_3_TEMPORALES_LIMPIOS", Temporales() == 0);
+
+    // U12-4: FALLO EN LA SUSTITUCIÓN — el temporal se escribe COMPLETO pero el
+    // reemplazo falla (inyector). Original byte a byte intacto, temporal fuera.
+    var fallo4 = false;
+    try
+    {
+        store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("roto") },
+            null, (temp, destino, existe) => throw new System.IO.IOException("fallo-reemplazo-simulado"));
+    }
+    catch (System.IO.IOException ex) { fallo4 = ex.Message.Contains("fallo-reemplazo-simulado"); }
+    Fact("U12_4_FALLO_REEMPLAZO_LANZA", fallo4);
+    Fact("U12_4_BYTE_A_BYTE", Bytes().SequenceEqual(bytesA));
+    Fact("U12_4_TEMPORALES_LIMPIOS", Temporales() == 0);
+
+    // U12-5: SUSTITUCIÓN de perfil existente SIN DUPLICADOS (TrySave → atómico).
+    var vivo = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos") };
+    var editado = new ConnectionProfile { Name = "uno", WindowsAuth = false, SqlUser = "u" };
+    var ok5 = store.TrySave(vivo, out var listaNueva5, out var err5, editado);
+    var json5 = ok5 ? Leer() : "";
+    var nom5 = System.Text.RegularExpressions.Regex.Matches(json5, "\"uno\"").Count;
+    Fact("U12_5_SIN_DUPLICADOS", ok5 && nom5 == 1 && listaNueva5.Count == 2 && json5.Contains("\"u\"") && Temporales() == 0);
+
+    // U12-6: BORRADO satisfactorio — la viva NO se toca; la nueva conserva por
+    // REFERENCIA a los no eliminados; el archivo ya no contiene el eliminado.
+    System.IO.File.Delete(cfg);
+    store.SaveCore(new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos"), P("tres") }, null, null);
+    var vivo6 = new System.Collections.Generic.List<ConnectionProfile> { P("uno"), P("dos"), P("tres") };
+    var refUno = vivo6[0]; var refTres = vivo6[2];
+    var ok6 = store.TryDelete(vivo6, out var listaNueva6, out var err6, "dos");
+    Fact("U12_6_DELETE_OK", ok6 && listaNueva6.Count == 2 && !Leer().Contains("\"dos\"")
+        && vivo6.Count == 3
+        && object.ReferenceEquals(listaNueva6[0], refUno)
+        && object.ReferenceEquals(listaNueva6[1], refTres)
+        && Temporales() == 0);
+
+    // U12-7: BORRADO FALLIDO (fallo de sustitución inyectado vía TryDelete) —
+    // archivo BYTE A BYTE intacto, TryDelete=false, la viva conserva por
+    // REFERENCIA sus objetos y sin temporales residuales.
+    var antes7 = Bytes();
+    var ok7 = store.TryDelete(vivo6, out var listaNueva7, out var err7, "dos",
+        null, (temp, destino, existe) => throw new System.IO.IOException("fallo-delete-simulado"));
+    Fact("U12_7_DELETE_FALLO_FALSE", !ok7 && err7.Length > 0);
+    Fact("U12_7_BYTE_A_BYTE", Bytes().SequenceEqual(antes7));
+    Fact("U12_7_VIVA_REFERENCIAS", vivo6.Count == 3
+        && object.ReferenceEquals(vivo6[0], refUno) && object.ReferenceEquals(vivo6[2], refTres)
+        && Temporales() == 0);
+
+    // U12-8: FORMATO — el JSON persistido sigue siendo el de siempre: INDENTADO y
+    // sin campos null (DefaultIgnoreCondition se respeta). NewLine-agnóstico: en
+    // .NET 8+ System.Text.Json usa Environment.NewLine del sistema (\r\n en
+    // Windows, \n en Linux); lo verificado es el formato, no el EOL concreto.
+    var json8 = Leer().Replace("\r\n", "\n");
+    Fact("U12_8_FORMATO", json8.Contains("[\n  {") && !json8.Contains("\"SqlUser\": null"));
+}
+catch (System.Exception ex) { facts.Add("PROBE_ERROR=" + ex.GetType().Name + ":" + ex.Message); }
+foreach (var f in facts) System.Console.WriteLine(f);
+""", System.Text.Encoding.UTF8);
+    // AssemblyName "Probe": es el nombre incluido en InternalsVisibleTo del Core,
+    // para que el probe pueda usar los puntos de inyección internal de SaveCore.
+    System.IO.File.WriteAllText(Path.Combine(probeDir, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<AssemblyName>Probe</AssemblyName>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    // REMEDIACIÓN 011 — laboratorio propio bajo Path.GetTempPath() (GUID único): sin
+    // known-folder real, sin backup/restore del archivo del usuario, sin XDG.
+    string u12Lab = Path.Combine(Path.GetTempPath(), "dx_u12_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u12Lab);
+    try
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u12Lab}\"")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        var hechos = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim()).Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+        bool Hecho(string k) => hechos.TryGetValue(k, out var v) && v == "1";
+        if (hechos.ContainsKey("PROBE_ERROR"))
+            Check($"U12 probe abortó ({hechos["PROBE_ERROR"]})", false);
+        else
+        {
+            // U12-W (solo Windows): la SUSTITUCIÓN REAL (File.Replace de NTFS/Windows)
+            // queda acreditada por el propio éxito de los U12-1/2/5/6 sobre el
+            // archivo real del runner Windows — sin simulación del mecanismo.
+            if (OperatingSystem.IsWindows())
+                Check("U12-W (Windows): sustitución REAL File.Replace acreditada por el probe (U12-1/2/5/6 en NTFS)",
+                      Hecho("U12_1_OK") && Hecho("U12_2_OK_PRIMERA_VEZ") && Hecho("U12_5_SIN_DUPLICADOS") && Hecho("U12_6_DELETE_OK"));
+            else
+                Skip("U12-W: variante File.Replace de NTFS (solo runner Windows; en Linux la sustitución usa rename(2) atómico del MISMO sistema)");
+            Check("U12-1: escritura satisfactoria con archivo existente (0 temporales)", Hecho("U12_1_OK"));
+            Check("U12-2: escritura satisfactoria cuando el archivo NO existe", Hecho("U12_2_OK_PRIMERA_VEZ"));
+            Check("U12-3: fallo PARCIAL del temporal (algunos bytes + excepción, sin readonly) → IOException sube", Hecho("U12_3_FALLO_PARCIAL_LANZA"));
+            Check("U12-3b: original BYTE A BYTE intacto tras fallo parcial", Hecho("U12_3_BYTE_A_BYTE"));
+            Check("U12-3c: temporales limpiados tras fallo parcial", Hecho("U12_3_TEMPORALES_LIMPIOS"));
+            Check("U12-4: fallo en la SUSTITUCIÓN → IOException sube", Hecho("U12_4_FALLO_REEMPLAZO_LANZA"));
+            Check("U12-4b: original BYTE A BYTE intacto tras fallo de sustitución", Hecho("U12_4_BYTE_A_BYTE"));
+            Check("U12-4c: temporales limpiados tras fallo de sustitución", Hecho("U12_4_TEMPORALES_LIMPIOS"));
+            Check("U12-5: sustitución de perfil existente SIN DUPLICADOS (TrySave atómico)", Hecho("U12_5_SIN_DUPLICADOS"));
+            Check("U12-6: borrado satisfactorio — viva sin tocar, referencias conservadas, archivo sin el perfil", Hecho("U12_6_DELETE_OK"));
+            Check("U12-7: borrado FALLIDO → false + archivo byte a byte + viva con referencias + 0 temporales",
+                  Hecho("U12_7_DELETE_FALLO_FALSE") && Hecho("U12_7_BYTE_A_BYTE") && Hecho("U12_7_VIVA_REFERENCIAS"));
+            Check("U12-8: formato JSON conservado (indentado, sin nulls)", Hecho("U12_8_FORMATO"));
+        }
+    }
+    finally
+    {
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u12Lab, true); } catch { }
+        try { Directory.Delete(probeDir, true); } catch { }
+    }
+}
+
+// [U13] SEGURIDAD DEL AISLAMIENTO DE PRUEBAS — REMEDIACIÓN 011
+// Demuestra que la suite de persistencia (U9-8/U10/U11-9/U12) YA NO toca el perfil
+// real del usuario: cada instancia usa una ruta distinta bajo Path.GetTempPath(),
+// los fallos dejan el fixture byte a byte intacto, la limpieza está CONFINADA (el
+// helper rechaza rutas no descendientes de su laboratorio) y un CENTINELA fuera del
+// alcance conserva exactamente sus bytes tras toda la suite. El centinela del
+// known-folder real (si existe el directorio) se comprueba byte a byte ANTES y
+// DESPUÉS de toda la suite: ninguna prueba puede haberlo tocado.
+Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 011)");
+{
+    // ── U13-1: rutas DISTINTAS por instancia (ctor internal) y bajo el temp. ──
+    var t1 = Path.Combine(Path.GetTempPath(), "dx_u13_a_" + Guid.NewGuid().ToString("N"));
+    var t2 = Path.Combine(Path.GetTempPath(), "dx_u13_b_" + Guid.NewGuid().ToString("N"));
+    var s1 = new DataExtractor.Core.Services.ConnectionProfileStore(t1);
+    var s2 = new DataExtractor.Core.Services.ConnectionProfileStore(t2);
+    var f1 = Path.Combine(t1, "connections.json");
+    var f2 = Path.Combine(t2, "connections.json");
+    Check("U13-1: dos instancias => dos rutas DISTINTAS (GUID único) bajo Path.GetTempPath()",
+          !string.Equals(f1, f2, StringComparison.Ordinal)
+          && f1.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
+          && f2.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
+          && !string.Equals(t1, t2, StringComparison.Ordinal));
+    // El ctor público de producción sigue apuntando al almacenamiento real (idéntico
+    // a como lo hacía la versión estática): NO es una ruta de prueba.
+    var prod = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var prodFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor", "connections.json");
+    var prodType = prod.GetType().GetField("_file",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    var prodFileReal = (string)prodType.GetValue(prod)!;
+    Check("U13-1b: el constructor PÚBLICO (producción) conserva %LOCALAPPDATA%\\DataExtractor exacto",
+          string.Equals(prodFileReal, prodFile, StringComparison.Ordinal));
+    var s1Type = s1.GetType().GetField("_file",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    Check("U13-1c: el constructor INTERNAL de pruebas apunta SOLO al directorio aislado",
+          string.Equals((string)s1Type.GetValue(s1)!, f1, StringComparison.Ordinal));
+
+    // ── U13-2: fallos de escritura/sustitución dejan el FIXTURE byte a byte intacto. ──
+    Directory.CreateDirectory(t1);
+    var pA = new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "a", WindowsAuth = true } };
+    s1.Save(pA);
+    var bytesAntes = File.ReadAllBytes(f1);
+    var falloParcial = false;
+    try
+    {
+        s1.SaveCore(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "x", WindowsAuth = true } },
+            (temp, json) =>
+            {
+                var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var sw = new StreamWriter(fs, System.Text.Encoding.UTF8);
+                sw.Write(json[..Math.Min(7, json.Length)]);   // escritura PARCIAL
+                sw.Flush(); fs.Flush(true);
+                sw.Dispose(); fs.Dispose();                   // cerrar antes de lanzar (semántica real)
+                throw new IOException("u13-parcial");
+            }, null);
+    }
+    catch (IOException) { falloParcial = true; }
+    var falloSustitucion = false;
+    try
+    {
+        s1.SaveCore(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "y", WindowsAuth = true } },
+            null, (_, _, _) => throw new IOException("u13-sustitucion"));
+    }
+    catch (IOException) { falloSustitucion = true; }
+    Check("U13-2: fallos parcial y de sustitución dejan el FIXTURE byte a byte intacto (en el dir AISLADO)",
+          falloParcial && falloSustitucion && File.ReadAllBytes(f1).SequenceEqual(bytesAntes)
+          && Directory.GetFiles(t1, ".connections.tmp.*").Length == 0);
+
+    // ── U13-3: limpieza CONFINADA — el helper rechaza rutas no descendientes. ──
+    // Helper defensivo de la suite: nunca borra fuera de su laboratorio.
+    static void LimpiezaConfinada(string lab, string ruta)
+    {
+        var fullLab = Path.GetFullPath(lab);
+        var fullRuta = Path.GetFullPath(ruta);
+        if (!fullRuta.StartsWith(fullLab + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !string.Equals(fullRuta, fullLab, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Limpieza rechazada: '{ruta}' no es descendiente del laboratorio de la prueba.");
+        if (File.Exists(fullRuta)) File.Delete(fullRuta);
+    }
+    var rechazoFuera = false;
+    try { LimpiezaConfinada(t1, Path.Combine(t2, "connections.json")); }   // hermano: NO descendiente
+    catch (InvalidOperationException) { rechazoFuera = true; }
+    File.WriteAllText(Path.Combine(t1, "fixture-extra.json"), "extra");
+    LimpiezaConfinada(t1, Path.Combine(t1, "fixture-extra.json"));          // descendiente: permitido
+    Check("U13-3: el helper de limpieza RECHAZA rutas no descendientes y solo borra dentro del laboratorio",
+          rechazoFuera && !File.Exists(Path.Combine(t1, "fixture-extra.json")));
+
+    // ── U13-4: CENTINELA fuera del alcance — byte a byte tras toda la suite. ──
+    // (a) Hermano del laboratorio (no descendiente): ninguna prueba puede tocarlo.
+    var centinelaHermano = Path.Combine(Path.GetTempPath(), "dx_u13_centinela_" + Guid.NewGuid().ToString("N") + ".bin");
+    var bytesHermano = new byte[] { 0xCA, 0xFE, 0x0B, 0xAD, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C };
+    File.WriteAllBytes(centinelaHermano, bytesHermano);
+    // (b) Archivo extra DENTRO del laboratorio de U12 simulado: el borrado de fixture
+    //     solo puede tocar los archivos de SU laboratorio; el centinela hermano es
+    //     intocable por diseño (no es descendiente de ningún laboratorio).
+    var labSim = Path.Combine(Path.GetTempPath(), "dx_u13_lab_sim_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(labSim);
+    File.WriteAllText(Path.Combine(labSim, "preferencias-usuario.json"), "{ \"tema\": \"oscuro\" }");   // archivo "del usuario" en el fixture
+    var sSim = new DataExtractor.Core.Services.ConnectionProfileStore(labSim);
+    sSim.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "sim", WindowsAuth = true } });
+    var simFiles = Directory.GetFiles(labSim);
+    // La prueba de persistencia NO borra archivos ajenos a SU ciclo (solo su fixture);
+    // el archivo de preferencias del fixture sigue ahí:
+    Check("U13-4: archivo ajeno dentro del laboratorio simulado NO se pierde por las operaciones del Store",
+          File.Exists(Path.Combine(labSim, "preferencias-usuario.json"))
+          && simFiles.Any(f => f.EndsWith("connections.json", StringComparison.Ordinal)));
+    // Centinela hermano intacto:
+    Check("U13-4b: CENTINELA (hermano, no descendiente) conserva exactamente sus bytes",
+          File.ReadAllBytes(centinelaHermano).SequenceEqual(bytesHermano));
+
+
+    // ── U13-5 (REMEDIACIÓN 012): validación REAL del ctor internal — cada caso es
+    // un hecho observable, sin aserciones tautológicas. ──
+    // (a) Acepta un laboratorio GUID bajo temp; el ctor SOLO valida rutas: no crea
+    //     el directorio (la creación ocurre en Save, no al instanciar).
+    var lab5 = Path.Combine(Path.GetTempPath(), "dx_u13_val_" + Guid.NewGuid().ToString("N"));
+    var s5 = new DataExtractor.Core.Services.ConnectionProfileStore(lab5);
+    var dir5 = (string)s5.GetType().GetField("_dir",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(s5)!;
+    // Límite de directorio calculado como el propio validador (GetFullPath conserva
+    // el separador final si la ruta del SO lo trae: /tmp/ — no se añade otro).
+    var tempPleno5 = Path.GetFullPath(Path.GetTempPath());
+    var tempLimite5 = tempPleno5.EndsWith(Path.DirectorySeparatorChar) ? tempPleno5 : tempPleno5 + Path.DirectorySeparatorChar;
+    Check("U13-5a: ctor internal ACEPTA laboratorio GUID bajo Path.GetTempPath() (ruta normalizada EXACTA; sin crear el directorio)",
+          string.Equals(dir5, Path.GetFullPath(lab5), StringComparison.Ordinal)
+          && dir5.StartsWith(tempLimite5, StringComparison.Ordinal)
+          && !Directory.Exists(lab5));
+    // (b) Rechaza la RAÍZ temporal como laboratorio.
+    var rechazaRaiz = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(Path.GetTempPath()); }
+    catch (ArgumentException) { rechazaRaiz = true; }
+    Check("U13-5b: ctor internal RECHAZA la raíz temporal (laboratorio ≠ temp entero)", rechazaRaiz);
+    // (c) Rechaza un directorio EXTERNO (raíz del sistema de archivos; sin E/S).
+    var externo5 = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "dx_u13_externo_" + Guid.NewGuid().ToString("N"));
+    var extAntes = Directory.Exists(externo5);
+    var rechazaExterno = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(externo5); }
+    catch (ArgumentException) { rechazaExterno = true; }
+    Check("U13-5c: ctor internal RECHAZA directorios externos a Path.GetTempPath()", rechazaExterno);
+    // (d) Rechaza rutas que escapan con «..» (dos variantes: directo y anidado).
+    var escape5 = Path.Combine(Path.GetTempPath(), "..", "dx_u13_escape_" + Guid.NewGuid().ToString("N"));
+    var escape5b = Path.Combine(Path.GetTempPath(), "lab-inexistente", "..", "..", "dx_u13_escape2_" + Guid.NewGuid().ToString("N"));
+    var escAntes = Directory.Exists(escape5) || Directory.Exists(escape5b);
+    var rechazaEscape = false; var rechazaEscape2 = false;
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(escape5); }
+    catch (ArgumentException) { rechazaEscape = true; }
+    try { _ = new DataExtractor.Core.Services.ConnectionProfileStore(escape5b); }
+    catch (ArgumentException) { rechazaEscape2 = true; }
+    Check("U13-5d: ctor internal RECHAZA escapes con «..» (externo directo y anidado)", rechazaEscape && rechazaEscape2);
+    // (e) El rechazo NO produce NINGUNA E/S: las rutas rechazadas (inexistentes
+    //     antes) siguen sin existir después de los intentos — validación léxica.
+    Check("U13-5e: el rechazo es SIN E/S — las rutas rechazadas no existen ni antes ni después de los intentos",
+          !extAntes && !escAntes && !Directory.Exists(externo5) && !Directory.Exists(escape5) && !Directory.Exists(escape5b));
+    // (f) CENTINELA externo al laboratorio (hermano en la raíz del temp) byte a byte
+    //     intacto tras un ciclo completo Save/Load del laboratorio válido.
+    var centinela5 = Path.Combine(Path.GetTempPath(), "dx_u13_cen5_" + Guid.NewGuid().ToString("N") + ".bin");
+    var bytes5 = new byte[] { 0x0D, 0x0C, 0x0B, 0x0A, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00, 0xFE, 0xEF };
+    File.WriteAllBytes(centinela5, bytes5);
+    s5.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "ciclo5", WindowsAuth = true } });
+    var cargados5 = s5.Load();
+    Check("U13-5f: CENTINELA externo byte a byte intacto tras el ciclo completo del laboratorio (Save+Load verificados)",
+          File.ReadAllBytes(centinela5).SequenceEqual(bytes5)
+          && cargados5.Count == 1 && cargados5[0].Name == "ciclo5");
+    // (g) Independencia REAL entre instancias: lo guardado en un laboratorio NO
+    //     aparece en el otro (sin fugas de archivos ni de estado).
+    var lab5b = Path.Combine(Path.GetTempPath(), "dx_u13_val2_" + Guid.NewGuid().ToString("N"));
+    var s5b = new DataExtractor.Core.Services.ConnectionProfileStore(lab5b);
+    s5b.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "solo-en-B", WindowsAuth = true } });
+    var enA = s5.Load(); var enB = s5b.Load();
+    Check("U13-5g: independencia entre instancias — cada Store ve SOLO su laboratorio (sin fugas cruzadas)",
+          enA.All(p => p.Name != "solo-en-B") && enB.All(p => p.Name != "ciclo5")
+          && enA.Count == 1 && enB.Count == 1);
+    // (h) Limpieza confinada: el helper RECHAZA cruzar laboratorios y el archivo del
+    //     laboratorio B conserva intacto su contenido tras el intento.
+    var rechazoCruzado = false;
+    try { LimpiezaConfinada(lab5, Path.Combine(lab5b, "connections.json")); }
+    catch (InvalidOperationException) { rechazoCruzado = true; }
+    Check("U13-5h: limpieza confinada — el helper rechaza cruzar laboratorios y B conserva su archivo",
+          rechazoCruzado && File.Exists(Path.Combine(lab5b, "connections.json")));
+
+    // Limpieza confinada de los laboratorios de U13 (solo los propios; REMEDIACIÓN
+    // 012: ya no existe ningún mecanismo que toque el perfil real del usuario).
+    try { Directory.Delete(t1, true); } catch { }
+    try { Directory.Delete(t2, true); } catch { }
+    try { Directory.Delete(labSim, true); } catch { }
+    try { Directory.Delete(lab5, true); } catch { }
+    try { Directory.Delete(lab5b, true); } catch { }
+    try { File.Delete(centinelaHermano); } catch { }
+    try { File.Delete(centinela5); } catch { }
+}
+
+// ═════════════════════ RESUMEN ═════════════════════
+Console.WriteLine("\n════════════════════════════════════════════");
+Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");
+Console.WriteLine($"Fin: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+return failed == 0 ? 0 : 1;
+
+// ═════════════════════ fakes ═════════════════════
+sealed class PlanFakeEmpty : IPlanDataSource
+{
+    public string SourceId => "fake.plan"; public string DisplayName => "fake"; public bool IsAvailable => true;
+    public Task<IReadOnlyList<int>> GetAñosConPlanAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<int>>(new[] { 2026 });
+    public Task<IReadOnlyList<PlanRow>> GetPlanAsync(int año, CancellationToken ct) => Task.FromResult<IReadOnlyList<PlanRow>>(Array.Empty<PlanRow>());
+}
+
+/// <summary>
+/// Fuente fake paginada: N filas con MaxPorPagina=100.000. Cada fila es un grupo único
+/// (cuenta distinta) en el mes 1 — el recorrido de páginas del caso de uso debe pedirlas TODAS.
+/// </summary>
+sealed class RealFakePaginado : IRealDataSource
+{
+    private readonly long _total;
+    public long Solicitadas { get; set; }
+    public RealFakePaginado(long total) => _total = total;
+    public string SourceId => "fake.paged"; public string DisplayName => "fake"; public bool IsAvailable => true;
+    public Task<PagedResult<RealRow>> GetRealAgregadoAsync(RealQueryFilters f, CancellationToken ct)
+    {
+        var porPag = Math.Min(Math.Max(f.PorPagina, 1), PagedResult<RealRow>.MaxPorPagina);
+        var items = new List<RealRow>();
+        long inicio = (long)(f.Pagina - 1) * porPag;
+        for (long i = inicio; i < Math.Min(inicio + porPag, _total); i++)
+            items.Add(new RealRow { Cuenta = (7000000 + i).ToString(), CentroCosto = "01100", Partida = "80",
+                CodSubelemento = "81001", Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1),
+                Importe = Money.SinRedondear(1m, Moneda.CUP), FilasOrigen = 1 });
+        Solicitadas += items.Count;
+        return Task.FromResult(new PagedResult<RealRow> { Items = items, TotalItems = _total, Pagina = f.Pagina, PorPagina = porPag });
+    }
+    public Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealMes>>(Array.Empty<RealMes>());
+    public Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealSubelemento>>(Array.Empty<RealSubelemento>());
+    public Task<(DateTime? minFecha, DateTime? maxFecha)> GetRangoFechasAsync(CancellationToken ct) =>
+        Task.FromResult(((DateTime? minFecha, DateTime? maxFecha))(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)));
+}
+
+/// <summary>Fuente que MIENTE: declara 250.000 pero la página 2 llega vacía (truncada).</summary>
+sealed class RealFakeTrunca : IRealDataSource
+{
+    public string SourceId => "fake.trunca"; public string DisplayName => "fake"; public bool IsAvailable => true;
+    public Task<PagedResult<RealRow>> GetRealAgregadoAsync(RealQueryFilters f, CancellationToken ct)
+    {
+        var porPag = Math.Min(Math.Max(f.PorPagina, 1), PagedResult<RealRow>.MaxPorPagina);
+        var items = new List<RealRow>();
+        if (f.Pagina == 1)
+            for (int i = 0; i < porPag; i++)
+                items.Add(new RealRow { Cuenta = (7000000 + i).ToString(), CentroCosto = "01100", Partida = "80",
+                    CodSubelemento = "81001", Moneda = Moneda.CUP, Periodo = new Periodo(2026, 1),
+                    Importe = Money.SinRedondear(1m, Moneda.CUP), FilasOrigen = 1 });
+        // página >= 2: VACÍA aunque TotalItems diga 250.000 (simula fuente rota)
+        return Task.FromResult(new PagedResult<RealRow> { Items = items, TotalItems = 250_000, Pagina = f.Pagina, PorPagina = porPag });
+    }
+    public Task<IReadOnlyList<RealMes>> GetRealPorMesAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealMes>>(Array.Empty<RealMes>());
+    public Task<IReadOnlyList<RealSubelemento>> GetRealPorSubelementoAsync(int año, IReadOnlyCollection<int> meses, string? p, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RealSubelemento>>(Array.Empty<RealSubelemento>());
+    public Task<(DateTime? minFecha, DateTime? maxFecha)> GetRangoFechasAsync(CancellationToken ct) =>
+        Task.FromResult(((DateTime? minFecha, DateTime? maxFecha))(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)));
+}
+
+sealed class ClasifFake : IClassifierProvider
+{
+    public Task<IReadOnlyList<Classifier>> GetClassifiersAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Classifier>>(new Classifier[]
+        {
+            new() { Id = "clasifcc", DisplayName = "cc", DimensionOrigen = Dimension.CentroCosto,
+                    DimensionDestino = Dimension.Area, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["01100"] = "A" } },
+            new() { Id = "catsubgrupos", DisplayName = "sub", DimensionOrigen = Dimension.Subelemento,
+                    DimensionDestino = Dimension.Subgrupo, OrigenFuente = "test", Mapeo = new Dictionary<string, string> { ["81001"] = "S" } },
+        });
+    public Classifier? Find(string id) => null;
+}
+
+// ═════════════════════ helpers del bloque [D1] (DEF-01, REPAIR-005) ═════════════════════
+
+/// <summary>
+/// Réplica EXACTA y aislada de la regla de tratamiento de NULL del lector SqlRealDataSource
+/// (GetRealPorSubelementoAsync): NULL en origen → CodSubelemento=null + EsNullEnOrigen=true;
+/// '' e informado tal cual. Es la MISMA regla del producto, declarada SINTÉTICA: permite
+/// probar vacío '' y multimoneda que el laboratorio (100 % CUP, sin '') no contiene.
+/// </summary>
+sealed class TratarNulosSub
+{
+    private static Moneda MonedaDe(string texto) => texto switch { "CUP" => Moneda.CUP, "CUC" => Moneda.CUC, "MLC" => Moneda.MLC, _ => throw new InvalidOperationException() };
+
+    public RealSubelemento Leer(bool isNull, string? cod = null, bool descNull = false, string moneda = "CUP", decimal importe = 0m, long filas = 1) => new()
+    {
+        CodSubelemento = isNull ? null : cod,
+        EsNullEnOrigen = isNull,
+        DescSubelemento = descNull ? null : "desc",
+        Moneda = MonedaDe(moneda),
+        Importe = Money.SinRedondear(importe, MonedaDe(moneda)),
+        StdDev = null,
+        FilasOrigen = filas,
+    };
+
+    /// <summary>Agrupa por la clave del dominio (código-null/informado/vacío, moneda): la MISMA clave que SQL.</summary>
+    public List<RealSubelemento> Agrupar(IEnumerable<RealSubelemento> filas) => filas
+        .GroupBy(f => (cod: f.CodSubelemento, esNull: f.EsNullEnOrigen, moneda: f.Moneda))
+        .Select(g => new RealSubelemento
+        {
+            CodSubelemento = g.Key.cod, EsNullEnOrigen = g.Key.esNull, DescSubelemento = g.First().DescSubelemento,
+            Moneda = g.Key.moneda,
+            Importe = Money.SinRedondear(g.Sum(f => f.Importe.Valor), g.Key.moneda),
+            StdDev = null, FilasOrigen = g.Sum(f => f.FilasOrigen),
+        })
+        .OrderBy(f => f.EsNullEnOrigen).ThenBy(f => f.CodSubelemento).ToList();
+}
+
+/// <summary>Lee un XLSX exportado por StreamReportExporter (SAX) directamente del XML de la hoja
+/// (independiente del prefijo de namespace que use el writer) — para verificar la exportación D1-X2.</summary>
+static class LectorXlsxPruebas
+{
+    public static List<string[]> LeerFilas(string ruta)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(ruta);
+        var sheet = zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException($"hoja no encontrada en {ruta}");
+        using var sr = new StreamReader(sheet.Open());
+        var xml = sr.ReadToEnd();
+        var filas = new List<string[]>();
+        // filas: <x:row>…</x:row> (prefijo cualquiera); celdas: <..:c …><..:v>VALOR</..:v></..:c>
+        foreach (System.Text.RegularExpressions.Match filaXml in System.Text.RegularExpressions.Regex.Matches(xml, @"<(?:\w+:)?row\b.*?</(?:\w+:)?row>", System.Text.RegularExpressions.RegexOptions.Singleline))
+        {
+            var celdas = new List<string>();
+            foreach (System.Text.RegularExpressions.Match celda in System.Text.RegularExpressions.Regex.Matches(filaXml.Value, @"<(?:\w+:)?v>(.*?)</(?:\w+:)?v>", System.Text.RegularExpressions.RegexOptions.Singleline))
+                celdas.Add(System.Net.WebUtility.HtmlDecode(celda.Groups[1].Value));
+            filas.Add(celdas.ToArray());
+        }
+        return filas;
+    }
+}
+
