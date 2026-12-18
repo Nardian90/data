@@ -7,7 +7,7 @@ Guía para dejar el entorno listo y reconstruir DataExtractor desde este reposit
 | Requisito | Detalle |
 | --- | --- |
 | Sistema operativo | Windows 10 o 11 de 64 bits (para ejecutar la aplicación WPF) |
-| SDK de .NET | **10.0** o superior (comprobar con `dotnet --list-sdks`) |
+| SDK de .NET | **Exactamente 10.0.405** — el `global.json` de la raíz fija esa versión con `rollForward=disable`: cualquier otra (incluidas 10.0.x distintas o 11.x) hace fallar la compilación de forma intencionada (NETSDK1045) para garantizar un resultado reproducible. Comprobar con `dotnet --list-sdks` |
 | IDE | Visual Studio 2022 17.14+ (carga de trabajo *Desarrollo de escritorio de .NET*) o VS Code / CLI |
 | Git | Para clonar y versionar |
 | Motor de base de datos | Microsoft SQL Server 2019 o 2022 (Express es suficiente) |
@@ -79,7 +79,7 @@ Borre el ejecutable (o la carpeta de compilación) y, si desea eliminar preferen
 | Síntoma | Solución |
 | --- | --- |
 | `git clone` pide credenciales y falla | Usar un token de acceso personal con permiso de lectura sobre repos privados, o configurar SSH |
-| `dotnet` no se reconoce | Instalar el SDK de .NET 10 y reabrir la terminal |
+| `dotnet` no se reconoce | Instalar el SDK de .NET **10.0.405** y reabrir la terminal |
 | «No se encontró el servidor SQL» | Comprobar el nombre de la instancia (`.`, `.\SQLEXPRESS`…) y que el servicio esté iniciado |
 | «No se puede abrir la base indicada» | La base no se restauró o tiene otro nombre — ver [RESTAURACION_BASE.md](RESTAURACION_BASE.md) |
 | La solución no se abre en Visual Studio | Actualizar a VS 2022 17.14+ (soporte de `.slnx`) o usar la CLI `dotnet` |
