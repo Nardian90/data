@@ -197,8 +197,12 @@ function Invoke-MainFlow {
         Start-Sleep -Seconds 3
         $script:proc.Refresh()
         if ($script:proc.HasExited) { Fail "proceso murió esperando la ventana (exit=$($script:proc.ExitCode))"; return }
-        # señal de progreso: la app escribe hitos de arranque junto al exe (diagnóstico
-        # PR5: distingue «sigue extrayendo/cargando» de «WPF no dibujó»).
+        # señal de progreso: la app escribe hitos junto al exe y en la extracción
+        # del bundle (single-file): buscar en ambos lugares.
+        if (-not (Test-Path -LiteralPath $bootTracePath)) {
+            $bundle = Get-ChildItem "$env:TEMP\.net\DataExtractor" -Recurse -Filter "boot_trace.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($bundle) { Copy-Item $bundle.FullName $bootTracePath -Force -ErrorAction SilentlyContinue }
+        }
         if (Test-Path -LiteralPath $bootTracePath) {
             try {
                 $traza = @(Get-Content -LiteralPath $bootTracePath -ErrorAction SilentlyContinue)
@@ -827,6 +831,10 @@ try {
     # temprano por Fallo — el boot_trace dice exactamente hasta dónde llegó la app).
     try {
         $bootTraceFinally = Join-Path (Join-Path $PWD 'publish') 'boot_trace.txt'
+        if (-not (Test-Path -LiteralPath $bootTraceFinally)) {
+            $bundleF = Get-ChildItem "$env:TEMP\.net\DataExtractor" -Recurse -Filter "boot_trace.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($bundleF) { Copy-Item $bundleF.FullName $bootTraceFinally -Force -ErrorAction SilentlyContinue }
+        }
         if (Test-Path -LiteralPath $bootTraceFinally) {
             Copy-Item -LiteralPath $bootTraceFinally -Destination "artifacts_boot_trace.txt" -Force
         }

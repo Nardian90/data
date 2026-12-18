@@ -127,10 +127,16 @@ public partial class App : Application
     /// <summary>Traza de arranque (smoke): apéndice simple junto al exe.</summary>
     internal static void BootTrace(string hito)
     {
+        // REM-001: en single-file AppContext.BaseDirectory es la EXTRACCIÓN temporal;
+        // también se escribe junto al EJECUTABLE real (publish/) para que el smoke
+        // encuentre la traza sin buscar el bundle.
+        var line = $"{DateTime.Now:HH:mm:ss.fff} {hito}\n";
+        try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "boot_trace.txt"), line); } catch { }
         try
         {
-            var dir = Path.Combine(AppContext.BaseDirectory, "boot_trace.txt");
-            File.AppendAllText(dir, $"{DateTime.Now:HH:mm:ss.fff} {hito}\n");
+            var exeDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrEmpty(exeDir))
+                File.AppendAllText(Path.Combine(exeDir, "boot_trace.txt"), line);
         }
         catch { }
     }
