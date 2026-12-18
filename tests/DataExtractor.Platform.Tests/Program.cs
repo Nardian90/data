@@ -740,31 +740,47 @@ try
         "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
         "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
         $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
-    int ProbeCon(string labAppData)
+    int ProbeCon(string targetAppData)
     {
         var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probe, "Probe", "Probe.csproj")}\" -c Release")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
         psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        // GetFolderPath(LocalApplicationData): en Windows lee LOCALAPPDATA; en Linux
-        // (donde corre esta suite) lee XDG_DATA_HOME. Se fija AMBOS para portabilidad.
-        psi.EnvironmentVariables["LOCALAPPDATA"] = labAppData;
-        if (!OperatingSystem.IsWindows()) psi.EnvironmentVariables["XDG_DATA_HOME"] = labAppData;
-        psi.EnvironmentVariables["LOCALAPPDATA"] = labAppData;
+        // HALLAZGO CI 007: en Windows, GetFolderPath(LocalApplicationData) usa la API de
+        // known folders del usuario e IGNORA la variable LOCALAPPDATA del proceso (3
+        // evidencias de runner). El fixture se escribe en el directorio REAL que resuelve
+        // el hijo, con backup/restauración. En Linux se respeta XDG_DATA_HOME (sí se lee).
+        if (!OperatingSystem.IsWindows()) psi.EnvironmentVariables["XDG_DATA_HOME"] = targetAppData;
         var p = System.Diagnostics.Process.Start(psi)!;
         var outp = p.StandardOutput.ReadToEnd().Trim();
         p.WaitForExit();
         return int.TryParse(outp, out var n) ? n : -1;
     }
-    // Escenario A ([] = ausencia de perfiles) — Fase F de la misión.
-    var labA = Path.Combine(probe, "labA");
-    Directory.CreateDirectory(Path.Combine(labA, "DataExtractor"));
-    System.IO.File.WriteAllText(Path.Combine(labA, "DataExtractor", "connections.json"), "[]");
-    Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(labA) == 0);
-    // Escenario B (instalación limpia sin archivo) — plantilla de conveniencia.
-    var labB = Path.Combine(probe, "labB");
-    Directory.CreateDirectory(labB);
-    Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(labB) == 1);
+    // Directorio de configuración que el HIJO resolverá realmente.
+    string targetAppData = OperatingSystem.IsWindows()
+        ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+        : Path.Combine(probe, "lab");
+    var realCfgDir = Path.Combine(targetAppData, "DataExtractor");
+    var realCfg = Path.Combine(realCfgDir, "connections.json");
+    bool existed = System.IO.File.Exists(realCfg);
+    var backupPath = Path.Combine(probe, "backup.json");
+    if (existed) System.IO.File.Copy(realCfg, backupPath);
+    try
+    {
+        // Escenario []: connections.json con '[]' => ausencia de perfiles (Fase F).
+        Directory.CreateDirectory(realCfgDir);
+        System.IO.File.WriteAllText(realCfg, "[]");
+        Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(targetAppData) == 0);
+        // Escenario instalación limpia: sin archivo => plantilla de conveniencia.
+        System.IO.File.Delete(realCfg);
+        Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(targetAppData) == 1);
+    }
+    finally
+    {
+        // Restaurar el estado real del usuario (sus perfiles, si existían) aunque falle todo lo demás.
+        if (existed) System.IO.File.Copy(backupPath, realCfg, overwrite: true);
+        else if (System.IO.File.Exists(realCfg)) System.IO.File.Delete(realCfg);
+    }
     try { Directory.Delete(probe, true); } catch { }
 }
 catch (Exception ex)

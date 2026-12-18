@@ -106,13 +106,26 @@ function Invoke-MainFlow {
     "SizeBytes=$($exe.Length)" | Out-File artifacts_publish.txt -Append -Encoding utf8
 
     # ══════════ [2] Perfil limpio aislado ══════════
-    Write-Output "=== [2] perfil limpio LOCALAPPDATA temporal ==="
-    $labAppData = "$PWD\_lab_appdata"
+    # HALLAZGO CI 007: en Windows, GetFolderPath(LocalApplicationData) usa la API de
+    # known folders del usuario e IGNORA la variable LOCALAPPDATA del proceso (3
+    # evidencias de runner). Para un perfil REALMENTE controlado se escribe/limpia el
+    # directorio que .NET resuelve de verdad, con backup/restauración garantizada en el
+    # finally del script (runner efímero de una sola uso; nunca el perfil de un usuario real).
+    Write-Output "=== [2] perfil limpio (directorio real que resuelve .NET, con backup) ==="
+    $labAppData = "$PWD\_lab_appdata"   # logs temporales propios del smoke
     if (Test-Path $labAppData) { Remove-Item $labAppData -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $labAppData | Out-Null
-    $configDir = Join-Path $labAppData 'DataExtractor'
-    if (Test-Path (Join-Path $configDir 'connections.json')) { Fail "perfil limpio contaminado: existe connections.json"; return }
-    Ok "LOCALAPPDATA limpio: $labAppData (sin connections.json ni planreal_config.json)"
+    Add-Type -AssemblyName System.Windows.Forms
+    $script:realAppData = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData)
+    $script:realCfgDir = Join-Path $script:realAppData 'DataExtractor'
+    $script:realCfg = Join-Path $script:realCfgDir 'connections.json'
+    $script:cfgBackup = Join-Path $labAppData 'connections.backup.json'
+    $script:cfgExisted = Test-Path $script:realCfg
+    if ($script:cfgExisted) { Copy-Item $script:realCfg $script:cfgBackup -Force }
+    if ($script:cfgExisted) { Remove-Item $script:realCfg -Force }   # arrancar SIN perfiles previos
+    "realAppData=$script:realAppData" | Out-File artifacts_perfil.txt -Encoding utf8
+    "cfgExisted=$script:cfgExisted" | Out-File artifacts_perfil.txt -Append -Encoding utf8
+    Ok "perfil controlado: $script:realCfgDir (backup=$script:cfgExisted; sin connections.json al arrancar)"
 
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
@@ -388,10 +401,11 @@ public static class Win32Geom {
             for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { break } }
             if (-not $script:proc.HasExited) { $script:proc.Kill(); $script:proc.WaitForExit() }
         }
-        # escribir '[]' en el LOCALAPPDATA temporal (aislado, nunca el perfil real del usuario)
-        $cfgB = Join-Path $labAppData 'DataExtractor'
-        New-Item -ItemType Directory -Force -Path $cfgB | Out-Null
-        '[]' | Out-File (Join-Path $cfgB 'connections.json') -Encoding ascii
+        # escribir '[]' en el directorio REAL que resuelve .NET (mismo mecanismo que [2];
+        # la restauración del perfil previo ocurre en el finally del script)
+        New-Item -ItemType Directory -Force -Path $script:realCfgDir | Out-Null
+        [System.IO.File]::WriteAllText($script:realCfg, '[]')   # sin BOM ni CRLF: JSON exacto
+        "escenario B: escrito '[]' en $script:realCfg" | Out-File artifacts_perfil.txt -Append -Encoding utf8
         $psiB = New-Object System.Diagnostics.ProcessStartInfo
         $psiB.FileName = "$PWD\publish\DataExtractor.exe"
         $psiB.WorkingDirectory = "$PWD\publish"
@@ -502,6 +516,19 @@ try {
             }
         } catch { }
     }
+    # Restaurar el perfil del usuario del runner si existía antes del smoke (o eliminar
+    # el fixture '[]' del escenario B si no). Runner efímero, pero restauración garantizada.
+    try {
+        if ($null -ne $script:realCfg) {
+            if ($script:cfgExisted -and (Test-Path $script:cfgBackup)) {
+                Copy-Item $script:cfgBackup $script:realCfg -Force
+                "finally: perfil del runner restaurado desde backup" | Out-File artifacts_perfil.txt -Append -Encoding utf8
+            } elseif (Test-Path $script:realCfg) {
+                Remove-Item $script:realCfg -Force
+                "finally: fixture '[]' del escenario B eliminado (no había perfil previo)" | Out-File artifacts_perfil.txt -Append -Encoding utf8
+            }
+        }
+    } catch { Write-Output "finally: no se pudo restaurar el perfil: $($_.Exception.Message)" }
 }
 
 Write-Summary
