@@ -76,9 +76,27 @@ public sealed class ConnectionProfileStore
     }
 }
 
-/// <summary>Cifrado DPAPI (CurrentUser) para contraseñas; degrada a Base64 marcado si no hay DPAPI.</summary>
+/// <summary>
+/// Cifrado DPAPI (CurrentUser) para contraseñas SQL.
+///
+/// FINAL REVIEW 007 (fail-closed, P1): si DPAPI falla NO se persiste el secreto en
+/// ninguna forma reversible (Base64 de texto claro incluido). Protect lanza una
+/// excepción controlada y el llamador debe abortar el guardado con un mensaje claro.
+/// En sistemas sin DPAPI (p. ej. Linux) tampoco se simula seguridad: se lanza.
+/// Unprotect rechaza los legados isProtected=false (contraseñas guardadas en claro
+/// por versiones anteriores) con PasswordLegacyInsecureException para exigir su
+/// reintroducción — nunca los devuelve en claro silenciosamente.
+/// </summary>
 public static class PasswordProtector
 {
+    /// <summary>Contraseña guardada por una versión anterior sin DPAPI (isProtected=false). Debe reintroducirse.</summary>
+    public sealed class PasswordLegacyInsecureException : Exception
+    {
+        public PasswordLegacyInsecureException() : base(
+            "La contraseña guardada usa un formato antiguo inseguro (sin DPAPI). " +
+            "Vuelva a introducirla para volver a guardarla cifrada.") { }
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static byte[] ProtectWin(string plain) =>
         System.Security.Cryptography.ProtectedData.Protect(
@@ -90,28 +108,41 @@ public static class PasswordProtector
         System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
             bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
 
-    public static (string protectedValue, bool isProtected) Protect(string plain)
+    /// <summary>FAIL-CLOSED: devuelve el valor DPAPI o lanza; jamás persiste texto claro ni Base64 de texto claro.</summary>
+    public static string Protect(string plain)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            try { return (Convert.ToBase64String(ProtectWin(plain)), true); }
-            catch { /* cae al fallback */ }
-        }
-        return (Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(plain)), false);
-    }
-
-    public static string Unprotect(string stored, bool isProtected)
-    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException(
+                "El cifrado de contraseñas requiere Windows (DPAPI CurrentUser). " +
+                "No se guarda la contraseña sin cifrar.");
         try
         {
-            var bytes = Convert.FromBase64String(stored);
-            if (isProtected)
-                return OperatingSystem.IsWindows() ? UnprotectWin(bytes) : "";
-            return System.Text.Encoding.UTF8.GetString(bytes);
+            return Convert.ToBase64String(ProtectWin(plain));
         }
-        catch
+        catch (Exception ex)
         {
-            return "";
+            throw new InvalidOperationException(
+                "No se pudo cifrar la contraseña con DPAPI; NO se guardará sin cifrar (fail closed). " +
+                "Vuelva a intentarlo o utilice autenticación de Windows.", ex);
+        }
+    }
+
+    /// <summary>Des cifra un valor DPAPI. Rechaza legados sin protección (isProtected=false).</summary>
+    public static string Unprotect(string stored, bool isProtected)
+    {
+        if (!isProtected)
+            throw new PasswordLegacyInsecureException();
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException(
+                "Las contraseñas cifradas con DPAPI solo pueden leerse en Windows.");
+        try
+        {
+            return UnprotectWin(Convert.FromBase64String(stored));
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidOperationException(
+                "El valor guardado de la contraseña no es un blob DPAPI válido.", ex);
         }
     }
 }

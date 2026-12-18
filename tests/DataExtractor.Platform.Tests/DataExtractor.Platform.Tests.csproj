@@ -13,5 +13,7 @@
     <ProjectReference Include="../../src/DataExtractor.Platform.Application/DataExtractor.Platform.Application.csproj" />
     <ProjectReference Include="../../src/DataExtractor.Platform.Infrastructure/DataExtractor.Platform.Infrastructure.csproj" />
     <ProjectReference Include="../../src/DataExtractor.Modules.PlanReal/DataExtractor.Modules.PlanReal.csproj" />
+    <!-- FINAL REVIEW 007 [U9]: PasswordProtector fail-closed (seguridad de perfiles). -->
+    <ProjectReference Include="../../src/DataExtractor.Core/DataExtractor.Core.csproj" />
   </ItemGroup>
 </Project>

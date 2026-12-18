@@ -50,9 +50,11 @@ public partial class ConexionesView : UserControl
         p.TrustServerCertificate = CkTrust.IsChecked == true;
         if (!p.WindowsAuth && PbPass.Password.Length > 0)
         {
-            var (enc, prot) = PasswordProtector.Protect(PbPass.Password);
-            p.EncryptedPassword = enc;
-            p.IsProtected = prot;
+            // FINAL REVIEW 007: fail closed — si DPAPI falla, Protect lanza y NO se
+            // guarda la contraseña. El usuario debe ver un error claro (y puede usar
+            // autenticación de Windows). Nunca Base64 de texto claro.
+            p.EncryptedPassword = PasswordProtector.Protect(PbPass.Password);
+            p.IsProtected = true;
         }
         return p;
     }
@@ -68,10 +70,19 @@ public partial class ConexionesView : UserControl
 
     private async void Probar(object sender, RoutedEventArgs e)
     {
+        string? pass;
+        try
+        {
+            pass = CapturarPasswordTemporal();
+        }
+        catch (PasswordProtector.PasswordLegacyInsecureException)
+        {
+            // FINAL REVIEW 007: legado isProtected=false — no se lee en claro; se pide reintroducir.
+            Mostrar(false, "La contraseña guardada usa un formato antiguo inseguro. Reintrodúzcala y guarde el perfil para cifrarla con DPAPI.");
+            PbPass.Password = "";
+            return;
+        }
         var p = LeerEditor();
-        var pass = p.WindowsAuth ? null : (PbPass.Password.Length > 0
-            ? PbPass.Password
-            : (p.IsProtected ? PasswordProtector.Unprotect(p.EncryptedPassword ?? "", p.IsProtected) : null));
         SetBusy(true, "Probando conexión…");
         var (ok, msg) = await AppState.Instance.ProbarYActivarAsync(p, pass);
         SetBusy(false, "");
@@ -84,16 +95,42 @@ public partial class ConexionesView : UserControl
         }
     }
 
+    /// <summary>
+    /// Contraseña para probar: la escrita, o la guardada (solo si es DPAPI válido).
+    /// FINAL REVIEW 007: los legados isProtected=false lanzan y se manejan arriba;
+    /// el resto de errores de des cifrado también se muestran sin exponer secretos.
+    /// </summary>
+    private string? CapturarPasswordTemporal()
+    {
+        if (PbPass.Password.Length > 0) return PbPass.Password;
+        var p = (ListaPerfiles.SelectedItem as ConnectionProfile);
+        if (p is { WindowsAuth: false, IsProtected: true, EncryptedPassword: not null })
+            return PasswordProtector.Unprotect(p.EncryptedPassword, p.IsProtected);
+        return null;
+    }
+
     private void Guardar(object sender, RoutedEventArgs e)
     {
-        var p = LeerEditor();
+        ConnectionProfile p;
+        try
+        {
+            p = LeerEditor();   // fail closed: lanza si DPAPI falla y no guarda la contraseña
+        }
+        catch (Exception ex)
+        {
+            Mostrar(false, ex.Message);
+            return;
+        }
         var lista = AppState.Instance.Perfiles;
         var ix = lista.FindIndex(x => x.Name == p.Name);
         if (ix >= 0) lista[ix] = p; else lista.Add(p);
         AppState.Instance.Store.Save(lista);
         CargarLista();
         ListaPerfiles.SelectedItem = p;
-        ((MainWindow)Application.Current.MainWindow).Notificar($"Perfil «{p.Name}» guardado (contraseña cifrada con DPAPI)");
+        ((MainWindow)Application.Current.MainWindow).Notificar(
+            p.WindowsAuth || string.IsNullOrEmpty(p.EncryptedPassword)
+                ? $"Perfil «{p.Name}» guardado"
+                : $"Perfil «{p.Name}» guardado (contraseña cifrada con DPAPI)");
     }
 
     private void Desconectar(object sender, RoutedEventArgs e)

@@ -664,6 +664,71 @@ else
     }
 }
 
+// [U9] SEGURIDAD — PasswordProtector fail-closed (FINAL REVIEW 007, Fase C)
+// Verifica el contrato: DPAPI o nada; sin fallback Base64; legados isProtected=false
+// rechazados. En CI (Windows real) cubre DPAPI; en Linux cubre los rechazos.
+// NUNCA imprime contraseñas de prueba: solo nombres de aserción y hechos booleanos.
+Console.WriteLine("\n[U9] Seguridad PasswordProtector (fail-closed, FINAL REVIEW 007)");
+try
+{
+    var thrown = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
+    catch (PlatformNotSupportedException) { thrown = true; }
+    catch (InvalidOperationException) { thrown = true; } // DPAPI presente pero falló -> fail closed
+    Check("U9-1: Protect en no-Windows (o con DPAPI roto) lanza y NO devuelve Base64 en claro", thrown);
+
+    // U9-2: en Windows, el roundtrip DPAPI debe funcionar y devolver el mismo valor.
+    if (OperatingSystem.IsWindows())
+    {
+        var prot = DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret");
+        Check("U9-2a: Protect en Windows devuelve Base64 de blob DPAPI (no vacío)", !string.IsNullOrEmpty(prot));
+        var back = DataExtractor.Core.Services.PasswordProtector.Unprotect(prot, isProtected: true);
+        Check("U9-2b: roundtrip DPAPI restaura el valor original", back == "dummy-not-a-real-secret");
+        // U9-3: un blob corrupto (Base64 válido pero no DPAPI) lanza controlado, sin devolver nada.
+        var corrupto = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }), isProtected: true); }
+        catch (Exception) { corrupto = true; }
+        Check("U9-3: blob DPAPI inválido lanza error controlado (fail closed)", corrupto);
+    }
+    else
+    {
+        Skip("U9-2/3: roundtrip DPAPI requiere Windows (CI windows-latest lo cubre)");
+    }
+
+    // U9-4: legado isProtected=false — NUNCA se devuelve en claro; lanza PasswordLegacyInsecureException.
+    var legado = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("x")), isProtected: false); }
+    catch (DataExtractor.Core.Services.PasswordProtector.PasswordLegacyInsecureException) { legado = true; }
+    Check("U9-4: contraseña legada sin DPAPI se RECHAZA (exige reintroducción, no expone claro)", legado);
+
+    // U9-5: Unprotect en no-Windows de un valor isProtected=true también es fail-closed.
+    if (!OperatingSystem.IsWindows())
+    {
+        var noWin = false;
+        try { DataExtractor.Core.Services.PasswordProtector.Unprotect(Convert.ToBase64String(new byte[] { 9, 9 }), isProtected: true); }
+        catch (PlatformNotSupportedException) { noWin = true; }
+        catch (InvalidOperationException) { noWin = true; }
+        Check("U9-5: Unprotect en no-Windows lanza (no simula seguridad)", noWin);
+    }
+    else { Skip("U9-5: variante no-Windows (solo Linux)"); }
+
+    // U9-6: los mensajes de error de los wrappers NO contienen la contraseña de prueba.
+    var leak = false;
+    try { DataExtractor.Core.Services.PasswordProtector.Protect("dummy-not-a-real-secret"); }
+    catch (Exception ex) { leak = ex.Message.Contains("dummy-not-a-real-secret") || (ex.InnerException?.Message.Contains("dummy-not-a-real-secret") ?? false); }
+    Check("U9-6: los mensajes de error no filtran la contraseña", !leak);
+
+    // U9-7: ningún perfil cargado expone contraseña legada en claro sin marcar.
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var perfiles = store.Load();   // LOCALAPPDATA del entorno de pruebas
+    Check("U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI)",
+          perfiles.All(p => string.IsNullOrEmpty(p.EncryptedPassword) || p.IsProtected));
+}
+catch (Exception ex)
+{
+    Check($"U9: bloque de seguridad abortó inesperadamente ({ex.GetType().Name})", false);
+}
+
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");
