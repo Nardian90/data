@@ -723,6 +723,49 @@ try
     var perfiles = store.Load();   // LOCALAPPDATA del entorno de pruebas
     Check("U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI)",
           perfiles.All(p => string.IsNullOrEmpty(p.EncryptedPassword) || p.IsProtected));
+
+    // U9-8 (Fase F de la misión): contrato del Store — connections.json con "[]" es
+    // AUSENCIA de perfiles (lista vacía), NO dispara el perfil predeterminado. Solo
+    // la INEXISTENCIA del archivo crea la plantilla. Se prueba en LOCALAPPDATA temporal.
+    // La ruta del Store es estática (se congela con el LOCALAPPDATA del proceso), así
+    // que ambos escenarios se verifican EN PROCESOS NUEVOS con LOCALAPPDATA propio.
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var coreCsproj = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.Core", "DataExtractor.Core.csproj"));
+    var probe = Path.Combine(Path.GetTempPath(), "dx_u9_store_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(probe, "Probe"));
+    System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.cs"),
+        "using DataExtractor.Core.Services; var s = new ConnectionProfileStore(); System.Console.WriteLine(s.Load().Count);",
+        System.Text.Encoding.UTF8);
+    System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
+        "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
+        $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
+    int ProbeCon(string labAppData)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probe, "Probe", "Probe.csproj")}\" -c Release")
+        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        // GetFolderPath(LocalApplicationData): en Windows lee LOCALAPPDATA; en Linux
+        // (donde corre esta suite) lee XDG_DATA_HOME. Se fija AMBOS para portabilidad.
+        psi.EnvironmentVariables["LOCALAPPDATA"] = labAppData;
+        if (!OperatingSystem.IsWindows()) psi.EnvironmentVariables["XDG_DATA_HOME"] = labAppData;
+        psi.EnvironmentVariables["LOCALAPPDATA"] = labAppData;
+        var p = System.Diagnostics.Process.Start(psi)!;
+        var outp = p.StandardOutput.ReadToEnd().Trim();
+        p.WaitForExit();
+        return int.TryParse(outp, out var n) ? n : -1;
+    }
+    // Escenario A ([] = ausencia de perfiles) — Fase F de la misión.
+    var labA = Path.Combine(probe, "labA");
+    Directory.CreateDirectory(Path.Combine(labA, "DataExtractor"));
+    System.IO.File.WriteAllText(Path.Combine(labA, "DataExtractor", "connections.json"), "[]");
+    Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(labA) == 0);
+    // Escenario B (instalación limpia sin archivo) — plantilla de conveniencia.
+    var labB = Path.Combine(probe, "labB");
+    Directory.CreateDirectory(labB);
+    Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(labB) == 1);
+    try { Directory.Delete(probe, true); } catch { }
 }
 catch (Exception ex)
 {

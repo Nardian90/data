@@ -373,6 +373,73 @@ public static class Win32Geom {
     } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
     "cierre exit=$($script:proc.ExitCode)" | Out-File artifacts_cierre.txt -Append -Encoding utf8
 
+    # ══════════ [12] Escenario B: perfiles VACÍOS ('[]') → estado de conexión ausente ══════════
+    # FINAL REVIEW 007 (Fase F). Contrato verificado en la suite (U9-8a): connections.json
+    # con '[]' es ausencia de perfiles (NO dispara la plantilla). En ese estado,
+    # PerfilActivo == null y PlanRealView debe mostrar su rama de CONEXIÓN ausente:
+    # «No hay una conexión activa.». El proceso actual (escenario A: plantilla) se
+    # cierra y se relanza con '[]' en el MISMO perfil temporal aislado del runner.
+    Write-Output "=== [12] escenario B: perfiles '[]' → rama conexión ausente ==="
+    try {
+        # cerrar la instancia del escenario A (cierre limpio, ya clasificado en [11]prev)
+        $script:proc.Refresh()
+        if (-not $script:proc.HasExited) {
+            $null = $script:proc.CloseMainWindow()
+            for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { break } }
+            if (-not $script:proc.HasExited) { $script:proc.Kill(); $script:proc.WaitForExit() }
+        }
+        # escribir '[]' en el LOCALAPPDATA temporal (aislado, nunca el perfil real del usuario)
+        $cfgB = Join-Path $labAppData 'DataExtractor'
+        New-Item -ItemType Directory -Force -Path $cfgB | Out-Null
+        '[]' | Out-File (Join-Path $cfgB 'connections.json') -Encoding ascii
+        $psiB = New-Object System.Diagnostics.ProcessStartInfo
+        $psiB.FileName = "$PWD\publish\DataExtractor.exe"
+        $psiB.WorkingDirectory = "$PWD\publish"
+        $psiB.UseShellExecute = $false
+        $psiB.RedirectStandardOutput = $true
+        $psiB.RedirectStandardError = $true
+        $psiB.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+        $script:proc = [System.Diagnostics.Process]::Start($psiB)
+        Start-Sleep -Seconds 10
+        $script:proc.Refresh()
+        if ($script:proc.HasExited) { Fail "escenario B: proceso murió al arrancar (exit=$($script:proc.ExitCode))" }
+        else {
+            $procIdB = [string]$script:proc.Id
+            Ok "escenario B: proceso vivo con perfiles '[]' (PID=$procIdB)"
+            $r = Run-Tool winapp @('ui', 'wait-for', 'DataExtractor', '-a', $procIdB, '--timeout', '30000')
+            if ($r.code -ne 0) { Fail "escenario B: wait-for falló (exit=$($r.code))" }
+            else {
+                $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
+                if ($r.code -ne 0) { Fail "escenario B: invoke 'Plan vs Real' falló (exit=$($r.code))" }
+                else {
+                    Start-Sleep -Seconds 3
+                    $script:proc.Refresh()
+                    if ($script:proc.HasExited) { Fail "escenario B: proceso murió al navegar (exit=$($script:proc.ExitCode))" }
+                    else {
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdB, '--depth', '6')
+                        Save-Evidence "artifacts_uia_tree_planreal_escB.txt" $r.out
+                        $treeB = ConvertTo-Plain $r.out
+                        if ($r.code -ne 0) { Fail "escenario B: inspect falló (exit=$($r.code))" }
+                        elseif ($treeB -match 'No hay una conexión activa') { Ok "escenario B: PlanRealView rama-CONEXIÓN ('No hay una conexión activa') con perfiles '[]' — sin plantilla, sin SQL, sin crash" }
+                        elseif ($treeB -match 'Falta el libro del plan') { Fail "escenario B: se esperaba rama-conexión pero apareció rama-libro (¿'[]' no vació los perfiles?)" }
+                        else { Fail "escenario B: PlanRealView sin estado controlado reconocible" }
+                        if ($treeB -match 'Reintentar') { Ok "escenario B: botón Reintentar presente" } else { Fail "escenario B: botón Reintentar ausente" }
+                    }
+                }
+            }
+            # cierre del escenario B (limpio; su clasificación se registra como advertencia si falla)
+            $script:proc.Refresh()
+            if (-not $script:proc.HasExited) {
+                $null = $script:proc.CloseMainWindow()
+                $closedB = $false
+                for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { $closedB = $true; break } }
+                if ($closedB) { Ok "escenario B: cierre limpio (exit=$($script:proc.ExitCode))" }
+                else { try { $script:proc.Kill(); $script:proc.WaitForExit(); Warn "escenario B: cierre FORZADO con Kill" } catch { Fail "escenario B: imposible finalizar el proceso" } }
+            }
+        }
+    } catch { Fail "escenario B abortó por excepción: $($_.Exception.GetType().Name): $($_.Exception.Message)" }
+
     # ══════════ [13] Entorno del runner ══════════
     [System.Environment]::OSVersion.VersionString | Out-File artifacts_entorno.txt -Encoding utf8
     $PSVersionTable.PSVersion.ToString() | Out-File artifacts_entorno.txt -Append -Encoding utf8
