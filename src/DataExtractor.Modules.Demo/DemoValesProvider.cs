@@ -82,8 +82,17 @@ public sealed class DemoValesProvider : IValesProvider
         // El repo real recibe las consultas fijas de SqlQueries; el demo resuelve
         // por contenido de la cadena (sin ejecutar SQL). Reconocimiento por claves.
         var s = sql ?? "";
+        // REM-001 Fase F: TODOS los catálogos que consumen las vistas devuelven datos
+        // sintéticos coherentes (nunca vacíos con datos existentes) con IDs que
+        // corresponden a los registros del dataset (DemoData.Id*De).
         List<CatalogoItem> items;
-        if (s.Contains("Almacen") || s.Contains("almacen"))
+        if (s.Contains("inv_documentoestado"))
+            items = DemoData.CatalogoEstados();
+        else if (s.Contains("cos_centro"))
+            items = DemoData.CatalogoCentros();
+        else if (s.Contains("gen_usuario"))
+            items = DemoData.CatalogoUsuarios();
+        else if (s.Contains("Almacen") || s.Contains("almacen"))
             items = DemoData.CatalogoAlmacenes();
         else if (s.Contains("Concepto") || s.Contains("concepto") || s.Contains("AConceptos"))
             items = DemoData.CatalogoConceptos();
@@ -185,7 +194,9 @@ public sealed class DemoValesProvider : IValesProvider
         if (!string.IsNullOrWhiteSpace(f.RecursoCodigo)) q = q.Where(v => v.CodRecurso.Contains(f.RecursoCodigo.Trim(), StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(f.RecursoDescripcion)) q = q.Where(v => v.Recurso.Contains(f.RecursoDescripcion.Trim(), StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(f.AlmacenCodigo)) q = q.Where(v => v.CodAlmacen == f.AlmacenCodigo.Trim());
-        if (f.IdEstado is { } est) q = q.Where(v => (v.Estado == "CONFIRMADO" ? 1 : 0) == est);
+        if (f.IdEstado is { } est) q = q.Where(v => DemoData.IdEstadoDe(v) == est);
+        if (f.IdCentro is { } cen) q = q.Where(v => DemoData.IdCentroDe(v) == cen);
+        if (f.IdUsuario is { } usr) q = q.Where(v => DemoData.IdUsuarioDe(v) == usr);
         if (f.IdConceptos.Count > 0)
             q = q.Where(v => f.IdConceptos.Contains(DemoData.Conceptos.First(c => c.cod == v.CodConcepto).id));
         return q;

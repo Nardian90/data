@@ -15,6 +15,46 @@ namespace DataExtractor.Modules.Demo;
 /// </summary>
 public static class DemoData
 {
+    // ─────────── aleatoriedad DETERMINISTA entre procesos (REM-001 Fase E) ───────────
+    // SplitMix32 con semilla explícita: secuencia idéntica en cualquier proceso y
+    // versión (System.Random NO garantiza estabilidad entre versiones; HashCode.Combine
+    // es aleatorizado POR PROCESO y jamás fue determinismo real).
+    private static uint SplitMix(ref uint state)
+    {
+        state += 0x9E3779B9u;
+        var z = state;
+        z ^= z >> 16; z *= 0x21F0AAABu;
+        z ^= z >> 15; z *= 0x735A2D97u;
+        z ^= z >> 15;
+        return z;
+    }
+
+    /// <summary>Entero uniforme en [0, maxExclusive) a partir del estado dado.</summary>
+    private static int NextInt(ref uint state, int maxExclusive) =>
+        (int)(SplitMix(ref state) % (uint)maxExclusive);
+
+    /// <summary>Decimal uniforme en [0,1) con 9 decimales estables.</summary>
+    private static decimal NextUnit(ref uint state) =>
+        Math.Round(SplitMix(ref state) / 4294967296m, 9, MidpointRounding.AwayFromZero);
+
+    /// <summary>FNV-1a 32 bits (estable entre procesos): hash completo.</summary>
+    private static uint FnvFull(string s)
+    {
+        unchecked
+        {
+            var h = 2166136261u;
+            foreach (var b in System.Text.Encoding.UTF8.GetBytes(s))
+            {
+                h ^= b;
+                h *= 16777619u;
+            }
+            return h;
+        }
+    }
+
+    /// <summary>Índice determinista [0,89) de una clave textual (FNV-1a, sin Math.Abs).</summary>
+    private static int Idx(string s) => (int)(FnvFull(s) % 89u);
+
     public const int Semilla = 42;
     public const int AñoBase = 2026;
 
@@ -42,7 +82,6 @@ public static class DemoData
         (105, "CON-05", "Venta minorista"),
     };
 
-    private static readonly Random R = new(Semilla);
 
     // ─────────── Plan ───────────
 
@@ -98,7 +137,7 @@ public static class DemoData
     public static List<RealRow> GenerarReal(int año)
     {
         var filas = new List<RealRow>();
-        var rnd = new Random(Semilla);
+        uint rnd = unchecked((uint)Semilla);   // SplitMix32: secuencia idéntica entre procesos
         foreach (var plan in GenerarPlan(año))
         {
             var area = plan.Area;
@@ -109,15 +148,15 @@ public static class DemoData
             var cc = CcDe(area);
             var (cuenta, codSub) = CuentaSubDe(partida, subgrupo);
             var importe = plan.Importe.Valor;
-            long filasOrigen = 3 + rnd.Next(12);
+            long filasOrigen = 3 + NextInt(ref rnd, 12);
 
-            var tirada = rnd.Next(100);
+            var tirada = NextInt(ref rnd, 100);
             decimal real;
             if (tirada < 60) real = Desviar(importe, 0.05m);            // ±5 % (marcha normal)
             else if (tirada < 85) real = Desviar(importe, 0.20m);        // ±20 % (moderada)
             else if (tirada < 95)                                        // casos especiales
             {
-                var caso = rnd.Next(4);
+                var caso = NextInt(ref rnd, 4);
                 real = caso switch
                 {
                     0 => 0m,                                             // real 0 con plan > 0
@@ -184,18 +223,18 @@ public static class DemoData
     /// <summary>~500 líneas de vales sintéticas distribuidas en 12 meses del año base.</summary>
     public static List<ValeSalida> GenerarVales(int año)
     {
-        var rnd = new Random(Semilla);
+        uint rnd = unchecked((uint)Semilla);   // SplitMix32: secuencia idéntica entre procesos
         var filas = new List<ValeSalida>();
         var recursos = _recursos;
         for (var i = 0; i < 500; i++)
         {
             var mes = 1 + i % 12;
-            var dia = 1 + rnd.Next(27);
+            var dia = 1 + NextInt(ref rnd, 27);
             var (almCod, almNom) = Almacenes[i % Almacenes.Length];
-            var (cId, cCod, cDesc) = Conceptos[rnd.Next(Conceptos.Length)];
-            var recurso = recursos[rnd.Next(recursos.Length)];
-            var cantidad = Math.Round(1m + (decimal)rnd.NextDouble() * 40m, 2, MidpointRounding.AwayFromZero);
-            var precio = Math.Round(2.50m + (decimal)rnd.NextDouble() * 120m, 2, MidpointRounding.AwayFromZero);
+            var (cId, cCod, cDesc) = Conceptos[NextInt(ref rnd, Conceptos.Length)];
+            var recurso = recursos[NextInt(ref rnd, recursos.Length)];
+            var cantidad = Math.Round(1m + NextUnit(ref rnd) * 40m, 2, MidpointRounding.AwayFromZero);
+            var precio = Math.Round(2.50m + NextUnit(ref rnd) * 120m, 2, MidpointRounding.AwayFromZero);
             filas.Add(new ValeSalida
             {
                 IdDocumento = 10_000 + i / 2,
@@ -229,9 +268,60 @@ public static class DemoData
     public static List<CatalogoItem> CatalogoConceptos() =>
         Conceptos.Select(c => new CatalogoItem { Id = c.id, Codigo = c.cod, Descripcion = c.desc, Extra = "SALIDA" }).ToList();
 
-    /// <summary>Catálogo de almacenes.</summary>
+    /// <summary>Catálogo de almacenes (IDs = 1000+i; coherentes con los vales).</summary>
     public static List<CatalogoItem> CatalogoAlmacenes() =>
         Almacenes.Select((a, i) => new CatalogoItem { Id = 1000 + i, Codigo = a.cod, Descripcion = a.nombre }).ToList();
+
+    /// <summary>
+    /// REM-001 Fase F — catálogos COMPLETOS con identificadores que corresponden a
+    /// registros reales del dataset: el proveedor asigna IdCentro/IdUsuario/IdEstado
+    /// a cada vale con la MISMA función determinista que genera estos catálogos.
+    /// </summary>
+
+    /// <summary>Estados de documento (1=CONFIRMADO, 0=PENDIENTE — igual que el dataset).</summary>
+    public static List<CatalogoItem> CatalogoEstados() => new()
+    {
+        new CatalogoItem { Id = 1, Codigo = "CONFIRMADO", Descripcion = "Documento confirmado" },
+        new CatalogoItem { Id = 0, Codigo = "PENDIENTE", Descripcion = "Documento pendiente" },
+    };
+
+    /// <summary>Centros de costo (2001..2003, uno por área del dataset).</summary>
+    public static List<CatalogoItem> CatalogoCentros() => new()
+    {
+        new CatalogoItem { Id = 2001, Codigo = "01", Descripcion = Areas[0] },
+        new CatalogoItem { Id = 2002, Codigo = "02", Descripcion = Areas[1] },
+        new CatalogoItem { Id = 2003, Codigo = "03", Descripcion = Areas[2] },
+    };
+
+    /// <summary>Usuarios responsables (301..305, uno por responsable del dataset).</summary>
+    public static List<CatalogoItem> CatalogoUsuarios() => new()
+    {
+        new CatalogoItem { Id = 301, Codigo = "malvarez", Descripcion = Responsables[0] },
+        new CatalogoItem { Id = 302, Codigo = "rbetancourt", Descripcion = Responsables[1] },
+        new CatalogoItem { Id = 303, Codigo = "lcabrera", Descripcion = Responsables[2] },
+        new CatalogoItem { Id = 304, Codigo = "jdominguez", Descripcion = Responsables[3] },
+        new CatalogoItem { Id = 305, Codigo = "tescalona", Descripcion = Responsables[4] },
+    };
+
+    /// <summary>IdEstado efectivo de un vale (contrato del filtro real: int).</summary>
+    public static int IdEstadoDe(ValeSalida v) => v.Estado == "CONFIRMADO" ? 1 : 0;
+
+    /// <summary>
+    /// IdCentro determinista de un vale: 2001..2003 alineado con el Área destino del
+    /// propio vale (mismo índice modular con que se generó AreaDestino).
+    /// </summary>
+    public static int IdCentroDe(ValeSalida v)
+    {
+        var idx = Array.FindIndex(Areas, a => a == v.AreaDestino);
+        return 2001 + (idx < 0 ? 0 : idx);
+    }
+
+    /// <summary>IdUsuario determinista de un vale: 301..305 por responsable del vale.</summary>
+    public static int IdUsuarioDe(ValeSalida v)
+    {
+        var idx = Array.FindIndex(Responsables, r => r == v.Responsable);
+        return 301 + (idx < 0 ? 0 : idx);
+    }
 
     public static readonly string[] Responsables =
         { "M. Álvarez", "R. Betancourt", "L. Cabrera", "J. Domínguez", "T. Escalona" };
@@ -250,12 +340,14 @@ public static class DemoData
 
     // ─────────── helpers deterministas ───────────
 
-    private static int Idx(string s) => Math.Abs(HashCode.Combine(s)) % 89;
 
     private static decimal Desviar(decimal baseImporte, decimal amplitud)
     {
-        var tirada = new Random(unchecked(Semilla + baseImporte.GetHashCode() + amplitud.GetHashCode())).NextDouble();
-        var factor = 1m + ((decimal)tirada * 2m - 1m) * amplitud;
+        // REM-001 Fase E: semilla estable desde los VALORES (FNV-1a invariante + SplitMix).
+        var clave = $"{baseImporte.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{amplitud.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{Semilla}";
+        var estado = FnvFull(clave);
+        var tirada = NextUnit(ref estado);
+        var factor = 1m + (tirada * 2m - 1m) * amplitud;
         return baseImporte * factor;
     }
 
