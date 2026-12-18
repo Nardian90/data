@@ -72,7 +72,7 @@ public partial class App : Application
         // PR #5: tema global ANTES de crear cualquier ventana. La preferencia la
         // fija el splash (que hace trabajo real de carga); si no existe o falla,
         // ThemeSettings.Load es tolerante y cae al defecto oscuro.
-        var tema = _splashTema ?? ThemeSettings.Load();
+        var tema = ThemeSettings.Load();
         BootTrace("tema=" + tema);
         ThemeManager.ApplyTheme(tema);
         BootTrace("tema-aplicado");
@@ -106,8 +106,6 @@ public partial class App : Application
         BootTrace("mainwindow-show-ok");
     }
 
-    // Preferencia de tema fijada por el splash durante la precarga.
-    internal static ThemeKind? _splashTema;
 
     /// <summary>Traducción de errores SQL (SqlException) — capa con Microsoft.Data.SqlClient.</summary>
     private static string TraducirErrorSql(Exception ex) => ex switch
