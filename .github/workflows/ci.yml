@@ -1,8 +1,13 @@
-# CI de DataExtractor (REM-003 Fase G)
+# CI de DataExtractor (REM-003 Fase G; endurecido en FINAL REVIEW 007)
 # Windows real (runtime de WPF): compila la solución completa y ejecuta las suites
 # que NO dependen de bases de datos ni del libro privado (02-GE.xlsm).
 # Las secciones [W] (libro) e [I] (integración) requieren fuentes privadas y se
 # marcan [SKIP] explícitamente en la suite — nunca se simulan.
+# FINAL REVIEW 007:
+#  - SDK reproducible: global.json fija 10.0.405 (rollForward=disable) y este
+#    workflow lo instala EXACTO y verifica que dotnet lo seleccionó (si no, falla).
+#    En 006A el runner usó 11.0.101 (preinstalado) con '10.0.x': ambiguo y no reproducible.
+#  - permissions minimizados (contents: read) y acciones fijadas por SHA.
 name: ci-windows
 
 on:
@@ -11,24 +16,50 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+env:
+  SDK_VERSION: '10.0.405'
+
 jobs:
   build-and-unit-tests:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - name: 'Checkout'
-        uses: actions/checkout@v4
-      - name: 'Setup .NET 10'
-        uses: actions/setup-dotnet@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: 'Setup .NET (versión exacta del global.json)'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.405'
+      - name: 'Verificar SDK reproducible (debe ser exactamente 10.0.405)'
+        shell: powershell
+        run: |
+          $sdk = (dotnet --version) | Out-String
+          $sdk = $sdk.Trim()
+          Write-Output "SDK seleccionado: $sdk"
+          "SDK=$sdk" | Out-File artifacts_entorno_ci.txt -Encoding utf8
+          if ($sdk -ne $env:SDK_VERSION) {
+            throw "SDK no reproducible: se esperaba $env:SDK_VERSION y dotnet selecciono $sdk (revise global.json)"
+          }
+          Write-Host "SDK-REPRODUCIBLE-PASS"
       - name: 'Build Debug'
         run: dotnet build src/DataExtractor.slnx -c Debug
       - name: 'Build Release'
         run: dotnet build src/DataExtractor.slnx -c Release
-      - name: 'Suite de plataforma (unitarias; libro e integración se saltan con SKIP sin fuentes privadas)'
+      - name: 'Suite de plataforma (unitarias+seguridad; libro e integración se saltan con SKIP sin fuentes privadas)'
         run: dotnet run --project tests/DataExtractor.Platform.Tests -c Release
       - name: 'Regresion Vales (solo si existe conexion; la suite exige laboratorio y devuelve error 2 sin el)'
         if: env.DATAEXTRACTOR_TEST_CS != ''
         run: dotnet run --project tests/DataExtractor.Tests -c Release
         env:
           DATAEXTRACTOR_TEST_CS: ${{ secrets.DATAEXTRACTOR_TEST_CS }}
+      - name: 'Subir evidencia de entorno aunque falle'
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-windows-entorno
+          path: artifacts_entorno_ci.txt
+          if-no-files-found: warn
+          retention-days: 7
