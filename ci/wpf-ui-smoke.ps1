@@ -415,6 +415,9 @@ public static class Win32Geom {
         $script:proc.StandardOutput.ReadToEnd() | Out-File artifacts_app_stdout.log -Encoding utf8
         $script:proc.StandardError.ReadToEnd()  | Out-File artifacts_app_stderr.log -Encoding utf8
     } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
+    # PR #5: traza de arranque de la propia app (diagnóstico de smoke).
+    $bootTrace = Join-Path $PWD 'publish' 'boot_trace.txt'
+    if (Test-Path $bootTrace) { Copy-Item $bootTrace "artifacts_boot_trace.txt" -Force }
     # PR #5: crash log de arranque de la propia app (si la app lo dejó).
     $crashLog = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
     if (Test-Path $crashLog) {
