@@ -114,8 +114,9 @@ public static class SelftestRecursos
 
         // Escritura de evidencia + veredicto.
         var fallas = resultados.Where(r => !r.ok).ToList();
+        var veredicto = fallas.Count == 0 ? "PASS" : "FAIL";
         var json = "{" +
-            "\"veredicto\":\"" + (fallas.Count == 0 ? "PASS" : "FAIL") + "\"," +
+            "\"veredicto\":\"" + veredicto + "\",\"verdict\":\"" + veredicto + "\"," +
             "\"total\":" + resultados.Count + ",\"fallas\":" + fallas.Count + "," +
             "\"checks\":[" + string.Join(",",
                 resultados.Select(r => $"{{\"id\":\"{Escape(r.id)}\",\"ok\":{(r.ok ? "true" : "false")},\"detalle\":\"{Escape(r.detalle)}\"}}")) +
