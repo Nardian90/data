@@ -29,7 +29,7 @@ Criterio: cualquiera que clone el repositorio debe poder reconstruir la aplicaci
 
 **Cómo gestiona los secretos la aplicación:**
 
-- Las contraseñas de los perfiles de conexión se cifran con **DPAPI de Windows** (ámbito usuario actual) en `%LOCALAPPDATA%\DataExtractor\connections.json`; si DPAPI no está disponible, se degrada a Base64 marcado y el perfil lo indica. Nunca se guardan en texto plano ni en el repositorio.
+- Las contraseñas de los perfiles de conexión se cifran con **DPAPI de Windows** (ámbito usuario actual) en `%LOCALAPPDATA%\DataExtractor\connections.json`. **Fail closed (FINAL REVIEW 007):** si DPAPI falla o no hay Windows, la contraseña NO se guarda — el usuario ve un error claro y puede usar autenticación de Windows; las contraseñas guardadas por versiones anteriores en el formato inseguro antiguo (`isProtected=false`) se rechazan y hay que reintroducirlas. Nunca se guardan en texto plano, ni en Base64 de texto claro, ni en el repositorio. La suite de plataforma lo verifica en el bloque [U9].
 - La cadena de conexión se construye en código (`ConnectionProfileStore.BuildConnectionString`) con `Encrypt=true` por defecto; `TrustServerCertificate` solo se activa manualmente para instancias locales de prueba.
 - La suite de pruebas lee la conexión de la variable de entorno `DATAEXTRACTOR_TEST_CS` y los valores de referencia de `oracle.local.json`, archivo local **excluido por `.gitignore`** (contiene cifras reales de la base).
 

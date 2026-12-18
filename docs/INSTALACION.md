@@ -50,6 +50,8 @@ O en Visual Studio: abrir `src/DataExtractor.slnx` y pulsar `F5`. Detalles y pub
 
 En la aplicación, módulo **Conexiones**: servidor `.\SQLEXPRESS`, base `PacoCabrera_ANALISIS`, autenticación de Windows → **Probar conexión** (debe mostrar la versión del motor). Las credenciales nunca se guardan en el repositorio — ver [CONFIGURACION_CONEXION.md](CONFIGURACION_CONEXION.md).
 
+**Nota sobre el perfil predeterminado (FINAL REVIEW 007):** en una instalación limpia la aplicación muestra un perfil de conveniencia «Local (predeterminado)» con esos mismos valores. Es una **plantilla editable, no una conexión activa**: la aplicación nunca conecta sola — el indicador permanece en «Sin conexión» hasta que usted pulsa **Probar conexión** con éxito. Ajuste servidor/base a su entorno y pruebe antes de usar cualquier módulo.
+
 ## 7. Verificación final de la instalación
 
 Checklist tras el primer arranque:
