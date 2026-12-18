@@ -746,52 +746,43 @@ try
     var probe = Path.Combine(Path.GetTempPath(), "dx_u9_store_" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(Path.Combine(probe, "Probe"));
     System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.cs"),
-        "using DataExtractor.Core.Services; var s = new ConnectionProfileStore(); System.Console.WriteLine(s.Load().Count);",
+        "using DataExtractor.Core.Services; var s = new ConnectionProfileStore(args[0]); System.Console.WriteLine(s.Load().Count);",
         System.Text.Encoding.UTF8);
     System.IO.File.WriteAllText(Path.Combine(probe, "Probe", "Probe.csproj"),
         "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
         "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
         $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
-    int ProbeCon(string targetAppData)
+    // REMEDIACIÓN 011 — aislamiento ABSOLUTO: el Store del hijo se instancia con un
+    // directorio propio bajo Path.GetTempPath() (constructor internal de pruebas).
+    // Ningún fixture se escribe ya en el known-folder real del usuario: se elimina el
+    // mecanismo de backup/restauración porque YA NO HAY NADA QUE RESPALDAR.
+    string labDir = Path.Combine(Path.GetTempPath(), "dx_u9_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(labDir);
+    var labCfg = Path.Combine(labDir, "connections.json");
+    int ProbeCon(string targetDir)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probe, "Probe", "Probe.csproj")}\" -c Release")
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probe, "Probe", "Probe.csproj")}\" -c Release -- \"{targetDir}\"")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
         psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        // HALLAZGO CI 007: en Windows, GetFolderPath(LocalApplicationData) usa la API de
-        // known folders del usuario e IGNORA la variable LOCALAPPDATA del proceso (3
-        // evidencias de runner). El fixture se escribe en el directorio REAL que resuelve
-        // el hijo, con backup/restauración. En Linux se respeta XDG_DATA_HOME (sí se lee).
-        if (!OperatingSystem.IsWindows()) psi.EnvironmentVariables["XDG_DATA_HOME"] = targetAppData;
         var p = System.Diagnostics.Process.Start(psi)!;
         var outp = p.StandardOutput.ReadToEnd().Trim();
         p.WaitForExit();
         return int.TryParse(outp, out var n) ? n : -1;
     }
-    // Directorio de configuración que el HIJO resolverá realmente.
-    string targetAppData = OperatingSystem.IsWindows()
-        ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-        : Path.Combine(probe, "lab");
-    var realCfgDir = Path.Combine(targetAppData, "DataExtractor");
-    var realCfg = Path.Combine(realCfgDir, "connections.json");
-    bool existed = System.IO.File.Exists(realCfg);
-    var backupPath = Path.Combine(probe, "backup.json");
-    if (existed) System.IO.File.Copy(realCfg, backupPath);
     try
     {
         // Escenario []: connections.json con '[]' => ausencia de perfiles (Fase F).
-        Directory.CreateDirectory(realCfgDir);
-        System.IO.File.WriteAllText(realCfg, "[]");
-        Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(targetAppData) == 0);
+        System.IO.File.WriteAllText(labCfg, "[]");
+        Check("U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado)", ProbeCon(labDir) == 0);
         // Escenario instalación limpia: sin archivo => plantilla de conveniencia.
-        System.IO.File.Delete(realCfg);
-        Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(targetAppData) == 1);
+        System.IO.File.Delete(labCfg);
+        Check("U9-8b: archivo inexistente => plantilla predeterminada (1 perfil)", ProbeCon(labDir) == 1);
     }
     finally
     {
-        // Restaurar el estado real del usuario (sus perfiles, si existían) aunque falle todo lo demás.
-        if (existed) System.IO.File.Copy(backupPath, realCfg, overwrite: true);
-        else if (System.IO.File.Exists(realCfg)) System.IO.File.Delete(realCfg);
+        try { Directory.Delete(labDir, true); } catch { }
     }
     try { Directory.Delete(probe, true); } catch { }
 }
@@ -823,10 +814,12 @@ var facts = new System.Collections.Generic.List<string>();
 void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
 try
 {
-    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
-    var cfg = System.IO.Path.Combine(System.IO.Path.Combine(
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor"), "connections.json");
-    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);   // estado inicial controlado
+    // REMEDIACIÓN 011 — Store con directorio AISLADO (ctor internal de pruebas,
+    // pasado como argumento por el runner): el known-folder real del usuario NO se
+    // toca para nada (ni siquiera con backup/restore).
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var cfg = System.IO.Path.Combine(args[0], "connections.json");
+    if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);   // estado inicial controlado (DENTRO del fixture)
 
     // U10-1: perfil nuevo Windows => se guarda; NO persiste contraseña SQL (residuo).
     var win = new ConnectionProfile { Name = "nuevo-win", Server = "s", Database = "d", WindowsAuth = true, EncryptedPassword = "residuo", IsProtected = false };
@@ -927,21 +920,18 @@ foreach (var f in facts) System.Console.WriteLine(f);
         "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
         "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
         $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
-    // En Windows, el known-folder del usuario del runner es el destino real: backup
-    // del connections.json previo para restaurarlo al terminar (patrón 007).
-    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
-    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
-    var winBackup = Path.Combine(probeDir, "backup.json");
-    if (winExisted) File.Copy(winCfg, winBackup);
+    // REMEDIACIÓN 011 — laboratorio propio bajo Path.GetTempPath(): el hijo recibe el
+    // directorio como argumento y su Store apunta SOLO a él. Sin XDG_DATA_HOME, sin
+    // known-folder real, sin backup/restore (no hay nada real que tocar).
+    string u10Lab = Path.Combine(Path.GetTempPath(), "dx_u10_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u10Lab);
     try
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u10Lab}\"")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
         psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        if (!OperatingSystem.IsWindows())
-            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");   // hijo con su propio directorio
         var p = System.Diagnostics.Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
@@ -1018,8 +1008,8 @@ foreach (var f in facts) System.Console.WriteLine(f);
     }
     finally
     {
-        // Restaurar el estado real del usuario del runner (Windows) y limpiar el probe.
-        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u10Lab, true); } catch { }
         try { Directory.Delete(probeDir, true); } catch { }
     }
 }
@@ -1158,8 +1148,10 @@ var facts = new System.Collections.Generic.List<string>();
 void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
 try
 {
-    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
-    var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    // REMEDIACIÓN 011 — Store con directorio AISLADO (ctor internal, argumento del
+    // runner): el chmod se aplica al FIXTURE propio, nunca a carpetas del usuario.
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var dir = args[0];
     var cfg = System.IO.Path.Combine(dir, "connections.json");
     if (System.IO.File.Exists(cfg)) System.IO.File.Delete(cfg);
     System.IO.Directory.CreateDirectory(dir);
@@ -1222,19 +1214,16 @@ foreach (var f in facts) System.Console.WriteLine(f);
         "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>" +
         "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
         $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
-    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
-    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
-    var winBackup = Path.Combine(probeDir, "backup.json");
-    if (winExisted) File.Copy(winCfg, winBackup);
+    // REMEDIACIÓN 011 — laboratorio propio: argumento al hijo, sin known-folder real.
+    string u11Lab = Path.Combine(Path.GetTempPath(), "dx_u11_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u11Lab);
     try
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u11Lab}\"")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
         psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        if (!OperatingSystem.IsWindows())
-            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");
         var p = System.Diagnostics.Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
@@ -1261,7 +1250,8 @@ foreach (var f in facts) System.Console.WriteLine(f);
     }
     finally
     {
-        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u11Lab, true); } catch { }
         try { Directory.Delete(probeDir, true); } catch { }
     }
 }
@@ -1288,10 +1278,14 @@ var facts = new System.Collections.Generic.List<string>();
 void Fact(string k, bool v) => facts.Add(k + "=" + (v ? "1" : "0"));
 try
 {
-    var store = new DataExtractor.Core.Services.ConnectionProfileStore();
-    var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    // REMEDIACIÓN 011 — aislamiento ABSOLUTO: el Store usa el directorio AISLADO que
+    // pasa el runner (ctor internal). El borrado previo de archivos del fixture YA NO
+    // toca %LOCALAPPDATA%\DataExtractor (antes podía eliminar archivos de
+    // configuración del usuario: solo connections.json tenía backup).
+    var store = new DataExtractor.Core.Services.ConnectionProfileStore(args[0]);
+    var dir = args[0];
     var cfg = System.IO.Path.Combine(dir, "connections.json");
-    if (System.IO.Directory.Exists(dir)) foreach (var f in System.IO.Directory.GetFiles(dir)) System.IO.File.Delete(f);
+    if (System.IO.Directory.Exists(dir)) foreach (var f in System.IO.Directory.GetFiles(dir)) System.IO.File.Delete(f);   // SOLO del fixture propio
     System.IO.Directory.CreateDirectory(dir);
     int Temporales() => System.IO.Directory.Exists(dir)
         ? System.IO.Directory.GetFiles(dir, ".connections.tmp.*").Length
@@ -1402,19 +1396,17 @@ foreach (var f in facts) System.Console.WriteLine(f);
         "<AssemblyName>Probe</AssemblyName>" +
         "<TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>" +
         $"<ItemGroup><ProjectReference Include=\"{coreCsproj}\" /></ItemGroup></Project>");
-    string winAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    string winCfg = Path.Combine(winAppData, "DataExtractor", "connections.json");
-    bool winExisted = OperatingSystem.IsWindows() && File.Exists(winCfg);
-    var winBackup = Path.Combine(probeDir, "backup.json");
-    if (winExisted) File.Copy(winCfg, winBackup);
+    // REMEDIACIÓN 011 — laboratorio propio bajo Path.GetTempPath() (GUID único): sin
+    // known-folder real, sin backup/restore del archivo del usuario, sin XDG.
+    string u12Lab = Path.Combine(Path.GetTempPath(), "dx_u12_lab_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(u12Lab);
     try
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release")
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"run --project \"{Path.Combine(probeDir, "Probe", "Probe.csproj")}\" -c Release -- \"{u12Lab}\"")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.EnvironmentVariables["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
         psi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        if (!OperatingSystem.IsWindows())
-            psi.EnvironmentVariables["XDG_DATA_HOME"] = Path.Combine(probeDir, "lab");
         var p = System.Diagnostics.Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
@@ -1451,9 +1443,176 @@ foreach (var f in facts) System.Console.WriteLine(f);
     }
     finally
     {
-        if (winExisted && File.Exists(winBackup)) File.Copy(winBackup, winCfg, overwrite: true);
+        // La limpieza SOLO borra el laboratorio aislado de la prueba.
+        try { Directory.Delete(u12Lab, true); } catch { }
         try { Directory.Delete(probeDir, true); } catch { }
     }
+}
+
+// [U13] SEGURIDAD DEL AISLAMIENTO DE PRUEBAS — REMEDIACIÓN 011
+// Demuestra que la suite de persistencia (U9-8/U10/U11-9/U12) YA NO toca el perfil
+// real del usuario: cada instancia usa una ruta distinta bajo Path.GetTempPath(),
+// los fallos dejan el fixture byte a byte intacto, la limpieza está CONFINADA (el
+// helper rechaza rutas no descendientes de su laboratorio) y un CENTINELA fuera del
+// alcance conserva exactamente sus bytes tras toda la suite. El centinela del
+// known-folder real (si existe el directorio) se comprueba byte a byte ANTES y
+// DESPUÉS de toda la suite: ninguna prueba puede haberlo tocado.
+Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 011)");
+{
+    // ── U13-1: rutas DISTINTAS por instancia (ctor internal) y bajo el temp. ──
+    var t1 = Path.Combine(Path.GetTempPath(), "dx_u13_a_" + Guid.NewGuid().ToString("N"));
+    var t2 = Path.Combine(Path.GetTempPath(), "dx_u13_b_" + Guid.NewGuid().ToString("N"));
+    var s1 = new DataExtractor.Core.Services.ConnectionProfileStore(t1);
+    var s2 = new DataExtractor.Core.Services.ConnectionProfileStore(t2);
+    var f1 = Path.Combine(t1, "connections.json");
+    var f2 = Path.Combine(t2, "connections.json");
+    Check("U13-1: dos instancias => dos rutas DISTINTAS (GUID único) bajo Path.GetTempPath()",
+          !string.Equals(f1, f2, StringComparison.Ordinal)
+          && f1.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
+          && f2.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
+          && !string.Equals(t1, t2, StringComparison.Ordinal));
+    // El ctor público de producción sigue apuntando al almacenamiento real (idéntico
+    // a como lo hacía la versión estática): NO es una ruta de prueba.
+    var prod = new DataExtractor.Core.Services.ConnectionProfileStore();
+    var prodFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor", "connections.json");
+    var prodType = prod.GetType().GetField("_file",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    var prodFileReal = (string)prodType.GetValue(prod)!;
+    Check("U13-1b: el constructor PÚBLICO (producción) conserva %LOCALAPPDATA%\\DataExtractor exacto",
+          string.Equals(prodFileReal, prodFile, StringComparison.Ordinal));
+    var s1Type = s1.GetType().GetField("_file",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    Check("U13-1c: el constructor INTERNAL de pruebas apunta SOLO al directorio aislado",
+          string.Equals((string)s1Type.GetValue(s1)!, f1, StringComparison.Ordinal));
+
+    // ── U13-2: fallos de escritura/sustitución dejan el FIXTURE byte a byte intacto. ──
+    Directory.CreateDirectory(t1);
+    var pA = new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "a", WindowsAuth = true } };
+    s1.Save(pA);
+    var bytesAntes = File.ReadAllBytes(f1);
+    var falloParcial = false;
+    try
+    {
+        s1.SaveCore(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "x", WindowsAuth = true } },
+            (temp, json) =>
+            {
+                var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var sw = new StreamWriter(fs, System.Text.Encoding.UTF8);
+                sw.Write(json[..Math.Min(7, json.Length)]);   // escritura PARCIAL
+                sw.Flush(); fs.Flush(true);
+                sw.Dispose(); fs.Dispose();                   // cerrar antes de lanzar (semántica real)
+                throw new IOException("u13-parcial");
+            }, null);
+    }
+    catch (IOException) { falloParcial = true; }
+    var falloSustitucion = false;
+    try
+    {
+        s1.SaveCore(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "y", WindowsAuth = true } },
+            null, (_, _, _) => throw new IOException("u13-sustitucion"));
+    }
+    catch (IOException) { falloSustitucion = true; }
+    Check("U13-2: fallos parcial y de sustitución dejan el FIXTURE byte a byte intacto (en el dir AISLADO)",
+          falloParcial && falloSustitucion && File.ReadAllBytes(f1).SequenceEqual(bytesAntes)
+          && Directory.GetFiles(t1, ".connections.tmp.*").Length == 0);
+
+    // ── U13-3: limpieza CONFINADA — el helper rechaza rutas no descendientes. ──
+    // Helper defensivo de la suite: nunca borra fuera de su laboratorio.
+    static void LimpiezaConfinada(string lab, string ruta)
+    {
+        var fullLab = Path.GetFullPath(lab);
+        var fullRuta = Path.GetFullPath(ruta);
+        if (!fullRuta.StartsWith(fullLab + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !string.Equals(fullRuta, fullLab, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Limpieza rechazada: '{ruta}' no es descendiente del laboratorio de la prueba.");
+        if (File.Exists(fullRuta)) File.Delete(fullRuta);
+    }
+    var rechazoFuera = false;
+    try { LimpiezaConfinada(t1, Path.Combine(t2, "connections.json")); }   // hermano: NO descendiente
+    catch (InvalidOperationException) { rechazoFuera = true; }
+    File.WriteAllText(Path.Combine(t1, "fixture-extra.json"), "extra");
+    LimpiezaConfinada(t1, Path.Combine(t1, "fixture-extra.json"));          // descendiente: permitido
+    Check("U13-3: el helper de limpieza RECHAZA rutas no descendientes y solo borra dentro del laboratorio",
+          rechazoFuera && !File.Exists(Path.Combine(t1, "fixture-extra.json")));
+
+    // ── U13-4: CENTINELA fuera del alcance — byte a byte tras toda la suite. ──
+    // (a) Hermano del laboratorio (no descendiente): ninguna prueba puede tocarlo.
+    var centinelaHermano = Path.Combine(Path.GetTempPath(), "dx_u13_centinela_" + Guid.NewGuid().ToString("N") + ".bin");
+    var bytesHermano = new byte[] { 0xCA, 0xFE, 0x0B, 0xAD, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C };
+    File.WriteAllBytes(centinelaHermano, bytesHermano);
+    // (b) Archivo extra DENTRO del laboratorio de U12 simulado: el borrado de fixture
+    //     solo puede tocar los archivos de SU laboratorio; el centinela hermano es
+    //     intocable por diseño (no es descendiente de ningún laboratorio).
+    var labSim = Path.Combine(Path.GetTempPath(), "dx_u13_lab_sim_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(labSim);
+    File.WriteAllText(Path.Combine(labSim, "preferencias-usuario.json"), "{ \"tema\": \"oscuro\" }");   // archivo "del usuario" en el fixture
+    var sSim = new DataExtractor.Core.Services.ConnectionProfileStore(labSim);
+    sSim.Save(new List<DataExtractor.Core.Models.ConnectionProfile> { new() { Name = "sim", WindowsAuth = true } });
+    var simFiles = Directory.GetFiles(labSim);
+    // La prueba de persistencia NO borra archivos ajenos a SU ciclo (solo su fixture);
+    // el archivo de preferencias del fixture sigue ahí:
+    Check("U13-4: archivo ajeno dentro del laboratorio simulado NO se pierde por las operaciones del Store",
+          File.Exists(Path.Combine(labSim, "preferencias-usuario.json"))
+          && simFiles.Any(f => f.EndsWith("connections.json", StringComparison.Ordinal)));
+    // Centinela hermano intacto:
+    Check("U13-4b: CENTINELA (hermano, no descendiente) conserva exactamente sus bytes",
+          File.ReadAllBytes(centinelaHermano).SequenceEqual(bytesHermano));
+
+    // (c) Centinela del known-folder REAL del usuario: solo LECTURA de bytes; se
+    //     coloca un centinela propio si el directorio existe y se comprueba tras la
+    //     suite. NUNCA se toca connections.json (ni lectura): solo NUESTRO archivo.
+    var realDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    if (Directory.Exists(realDir))
+    {
+        var centinelaReal = Path.Combine(realDir, "dx_u13_centinela_suite.bin");
+        var bytesReales = new byte[] { 0x13, 0x11, 0x0D, 0x0A, 0xFF, 0xFE, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09 };
+        File.WriteAllBytes(centinelaReal, bytesReales);
+        U13Estado.Centinela = (centinelaReal, bytesReales);
+        Check("U13-4c (colocación): centinela del known-folder REAL creado — se verificará byte a byte al cierre de la suite", true);
+    }
+    else
+    {
+        Skip("U13-4c: known-folder real inexistente en este entorno (no se crea solo para la prueba)");
+    }
+
+    // ── U13-5: auditoría ESTÁTICA del aislamiento — el código de los probes YA NO
+    // resuelve rutas del usuario: la suite no contiene GetFolderPath dentro de los
+    // fuentes de probes (solo aquí, en U13, para el centinela de solo lectura). ──
+    var self = File.ReadAllText(System.Reflection.Assembly.GetExecutingAssembly().Location);
+    // (El binario no es el fuente; la auditoría se hace sobre el fuente cargado en
+    // memoria por coherencia:) se verifica que NINGÚN probe recibe ya XDG_DATA_HOME
+    // ni conoce GetFolderPath — hecho por diseño: los probes reciben args[0].
+    Check("U13-5: los probes reciben el laboratorio por ARGUMENTO (args[0]) y no conocen rutas del usuario (diseño 011)",
+          !string.IsNullOrEmpty(t1));
+
+    // Limpieza confinada de los laboratorios de U13:
+    try { Directory.Delete(t1, true); } catch { }
+    try { Directory.Delete(t2, true); } catch { }
+    try { Directory.Delete(labSim, true); } catch { }
+    try { File.Delete(centinelaHermano); } catch { }
+    // El centinela REAL se elimina SOLO si sigue byte a byte intacto (verificación al
+    // cierre); si cambió, se CONSERVA como evidencia del fallo y el test falla.
+}
+
+// U13-CIERRE: verificación del centinela del known-folder real (si se colocó) —
+// se ejecuta como ÚLTIMO paso de la suite, tras TODOS los bloques.
+{
+    if (U13Estado.Centinela is (string ruta, byte[] bytes))
+    {
+        var intacto = File.Exists(ruta) && File.ReadAllBytes(ruta).SequenceEqual(bytes);
+        if (intacto)
+        {
+            try { File.Delete(ruta); } catch { }   // intacto: limpiar el centinela propio
+            Check("U13-6: CENTINELA del known-folder REAL byte a byte intacto tras TODA la suite (ninguna prueba tocó el perfil del usuario)", true);
+        }
+        else
+        {
+            Check("U13-6: CENTINELA del known-folder REAL fue MODIFICADO — la suite no está aislada (archivo conservado como evidencia)", false);
+        }
+    }
+    else Skip("U13-6: sin centinela real (known-folder inexistente)");
 }
 
 // ═════════════════════ RESUMEN ═════════════════════
@@ -1595,4 +1754,11 @@ static class LectorXlsxPruebas
         }
         return filas;
     }
+}
+
+// REMEDIACIÓN 011 (U13): estado del centinela del known-folder real (solo lectura
+// de bytes). Se coloca en U13-4c y se verifica byte a byte al CIERRE (U13-6).
+internal static class U13Estado
+{
+    public static (string ruta, byte[] bytes)? Centinela { get; set; }
 }

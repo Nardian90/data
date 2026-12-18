@@ -8,9 +8,31 @@ namespace DataExtractor.Core.Services;
 /// <summary>Gestor de perfiles de conexión (JSON en %LOCALAPPDATA%\DataExtractor).</summary>
 public sealed class ConnectionProfileStore
 {
-    private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
-    private static readonly string File = Path.Combine(Dir, "connections.json");
+    // REMEDIACIÓN 011 — rutas de INSTANCIA (antes estáticas): el constructor público
+    // conserva exactamente el almacenamiento de producción; el constructor internal
+    // SOLO para pruebas recibe un directorio aislado. Ningún ajuste público permite
+    // redirigir el almacenamiento de producción.
+    private readonly string _dir;
+    private readonly string _file;
+
+    /// <summary>
+    /// Producción: almacenamiento en <c>%LOCALAPPDATA%\DataExtractor</c> (idéntico
+    /// a como era estático). Los consumidores existentes no cambian.
+    /// </summary>
+    public ConnectionProfileStore()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor"))
+    { }
+
+    /// <summary>
+    /// REMEDIACIÓN 011 — constructor SOLO para pruebas: directorio aislado propio de
+    /// cada prueba (bajo <c>Path.GetTempPath()</c>). internal: invisible para la app
+    /// y para cualquier consumidor externo; no constituye configuración pública.
+    /// </summary>
+    internal ConnectionProfileStore(string dir)
+    {
+        _dir = dir;
+        _file = Path.Combine(dir, "connections.json");
+    }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -22,8 +44,8 @@ public sealed class ConnectionProfileStore
     {
         try
         {
-            if (!System.IO.File.Exists(File)) return NewDefault();
-            var json = System.IO.File.ReadAllText(File);
+            if (!System.IO.File.Exists(_file)) return NewDefault();
+            var json = System.IO.File.ReadAllText(_file);
             var list = JsonSerializer.Deserialize<List<ConnectionProfile>>(json, JsonOpts);
             return list ?? NewDefault();
         }
@@ -73,8 +95,8 @@ public sealed class ConnectionProfileStore
         // Paso 1: serializar TODO el contenido nuevo en memoria.
         var json = JsonSerializer.Serialize(profiles, JsonOpts);
 
-        Directory.CreateDirectory(Dir);
-        var temp = Path.Combine(Dir, ".connections.tmp." + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        var temp = Path.Combine(_dir, ".connections.tmp." + Guid.NewGuid().ToString("N"));
         var backup = temp + ".bak";
         try
         {
@@ -98,17 +120,17 @@ public sealed class ConnectionProfileStore
             }
 
             // Paso 4: sustitución atómica del archivo definitivo.
-            var existe = System.IO.File.Exists(File);
+            var existe = System.IO.File.Exists(_file);
             if (replacer is null)
             {
                 if (existe)
-                    System.IO.File.Replace(temp, File, backup);   // atómico: NTFS/Windows 10, mismo volumen
+                    System.IO.File.Replace(temp, _file, backup);   // atómico: NTFS/Windows 10, mismo volumen
                 else
-                    System.IO.File.Move(temp, File);              // atómico cuando el destino no existe
+                    System.IO.File.Move(temp, _file);              // atómico cuando el destino no existe
             }
             else
             {
-                replacer(temp, File, existe);   // solo pruebas
+                replacer(temp, _file, existe);   // solo pruebas
             }
         }
         catch
