@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using DataExtractor.Modules.PlanReal;
 using DataExtractor.Platform.Application;
+using DataExtractor.Platform.Runtime;
 using DataExtractor.Platform.Domain;
 using DataExtractor.Platform.Infrastructure;
 
@@ -205,7 +206,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     private async Task ExportarAsync()
     {
         // PR #5 (spec §3.6): en Demo, nombre con sufijo _DEMO obligatorio.
-        var esDemo = AppState.Instance.Modo == Services.ModoApp.Demo;
+        var esDemo = AppState.Instance.Modo == ModoApp.Demo;
         var sufijo = esDemo ? "_DEMO" : "";
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
@@ -225,53 +226,13 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             // C5: TODA la población del filtro (el caso de uso expone el flujo completo)
             var filasExport = await _useCase.GetFilasExportacionAsync(AñoSel, meses, partida, area, ct);
 
-            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Comparabilidad", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
-            // PR #5 (spec §3.6): el export del Demo lleva UNA primera fila de metadatos
-            // que identifica inequívocamente el origen sintético, ANTES de los datos y
-            // en el MISMO archivo (una sola llamada al exportador en flujo).
-            if (esDemo)
-            {
-                cab = new[] { "ORIGEN" }.Concat(cab).ToArray();
-            }
-            // REM-003 C/E: celdas TIPADAS con Moneda y Estado de comparación visibles;
-            // la desviación AUSENTE (fila no comparable) se exporta como texto «—»,
-            // nunca como cero. Escritura en flujo: sin materializar la población.
-            IEnumerable<PlanRealRow> filas = filasExport;
-            if (esDemo)
-            {
-                // Fila de metadatos con la MISMA forma (12 columnas): texto de origen
-                // en la primera columna, resto neutro comparable. Moneda CUP con ceros.
-                var meta = new PlanRealRow
-                {
-                    Area = "Entorno: DEMO — datos sintéticos no productivos",
-                    Partida = "—", Subgrupo = "—",
-                    Periodo = new Periodo(AñoSel, 1),
-                    Moneda = Moneda.CUP,
-                    EsComparable = false,
-                    Plan = Money.Zero(Moneda.CUP),
-                    Real = Money.Zero(Moneda.CUP),
-                    Desviacion = null, DesviacionPct = null,
-                    FilasReal = 0,
-                    EstadoClasificacion = ClassificationStatus.None,
-                    HayPlan = false,
-                    HayReal = false,
-                    Evidencia = null,
-                };
-                filas = new[] { meta }.Concat(filasExport);
-            }
-            long n = await _exporter.ExportAsync(dlg.FileName, cab, filas, f => new CeldaExport[]
-            {
-                f.Area, f.Partida, f.Subgrupo,
-                f.Periodo.Mes,
-                f.Moneda.ToString(),
-                f.EstadoComparacion,
-                f.Plan.Valor,
-                f.Real.Valor,
-                f.Desviacion is { } d ? d.Valor : "—",
-                f.DesviacionPct is { } pct ? pct : "—",
-                f.EstadoTexto,
-                f.FilasReal,
-            }, ct);
+            // REM-001 Fase D: construcción ALINEADA testeable (ExportadorPlanReal):
+            // encabezados y celdas SIEMPRE con el mismo número de columnas (12 Real,
+            // 13 Demo con ORIGEN en cada registro + fila de metadatos de 13 celdas).
+            var exportador = new ExportadorPlanReal();
+            var (cab, filas) = exportador.Preparar(filasExport, esDemo, AñoSel);
+            long n = await _exporter.ExportAsync(dlg.FileName, cab, filas,
+                f => exportador.Celdas(f, esDemo), ct);
             Estado = $"Exportación completada: {n:N0} filas en {Path.GetFileName(dlg.FileName)}.";
         }
         catch (OperationCanceledException)
