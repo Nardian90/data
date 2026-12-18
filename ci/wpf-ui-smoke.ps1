@@ -159,10 +159,14 @@ function Invoke-MainFlow {
         if ($script:proc.HasExited) { Fail "proceso murió esperando la ventana (exit=$($script:proc.ExitCode))"; return }
         # señal de progreso: la app escribe hitos de arranque junto al exe (diagnóstico
         # PR5: distingue «sigue extrayendo/cargando» de «WPF no dibujó»).
-        if (Test-Path $bootTracePath) {
-            $traza = Get-Content $bootTracePath -ErrorAction SilentlyContinue
-            $traza | Out-File artifacts_boot_trace.txt -Encoding utf8
-            if ($traza -match 'splash-show-ok') { $bootSplash = $true }
+        if (Test-Path -LiteralPath $bootTracePath) {
+            try {
+                $traza = @(Get-Content -LiteralPath $bootTracePath -ErrorAction SilentlyContinue)
+                if ($traza.Count -gt 0) {
+                    $traza | Out-File -FilePath "artifacts_boot_trace.txt" -Encoding utf8
+                    foreach ($linea in $traza) { if ("$linea" -match 'splash-show-ok') { $bootSplash = $true } }
+                }
+            } catch { }
         }
         if ($script:proc.MainWindowHandle -ne 0 -and $script:proc.MainWindowTitle) {
             $hwnd = $script:proc.MainWindowHandle
@@ -436,13 +440,13 @@ public static class Win32Geom {
     } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
     # PR #5: traza de arranque de la propia app (diagnóstico de smoke).
     $bootTrace = Join-Path $PWD 'publish' 'boot_trace.txt'
-    if (Test-Path $bootTrace) { Copy-Item $bootTrace "artifacts_boot_trace.txt" -Force }
+    if (Test-Path -LiteralPath $bootTrace) { Copy-Item -LiteralPath $bootTrace -Destination "artifacts_boot_trace.txt" -Force }
     # PR #5: crash log de arranque de la propia app (si la app lo dejó).
     $crashLog = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
-    if (Test-Path $crashLog) {
-        Copy-Item $crashLog "artifacts_app_crash.txt" -Force
+    if (Test-Path -LiteralPath $crashLog) {
+        Copy-Item -LiteralPath $crashLog -Destination "artifacts_app_crash.txt" -Force
         Warn "la app dejó crash_log.txt (ver artifacts_app_crash.txt)"
-        Remove-Item $crashLog -Force
+        Remove-Item -LiteralPath $crashLog -Force
     }
     "cierre exit=$($script:proc.ExitCode)" | Out-File artifacts_cierre.txt -Append -Encoding utf8
 
@@ -737,13 +741,16 @@ try {
     # temprano por Fallo — el boot_trace dice exactamente hasta dónde llegó la app).
     try {
         $bootTraceFinally = Join-Path $PWD 'publish' 'boot_trace.txt'
-        if (Test-Path $bootTraceFinally) { Copy-Item $bootTraceFinally "artifacts_boot_trace.txt" -Force }
-        $crashLogFinally = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
-        if (Test-Path $crashLogFinally) {
-            Copy-Item $crashLogFinally "artifacts_app_crash.txt" -Force
-            Remove-Item $crashLogFinally -Force
+        if (Test-Path -LiteralPath $bootTraceFinally) {
+            Copy-Item -LiteralPath $bootTraceFinally -Destination "artifacts_boot_trace.txt" -Force
         }
-    } catch { }
+        $crashDirFinally = Join-Path $script:realAppData 'DataExtractor'
+        $crashLogFinally = Join-Path $crashDirFinally 'crash_log.txt'
+        if ((Test-Path -LiteralPath $crashLogFinally)) {
+            Copy-Item -LiteralPath $crashLogFinally -Destination "artifacts_app_crash.txt" -Force
+            Remove-Item -LiteralPath $crashLogFinally -Force
+        }
+    } catch { Write-Output "finally-diag: $($_.Exception.Message)" }
     if ($null -ne $script:proc) {
         try {
             $script:proc.Refresh()
