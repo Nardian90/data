@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ═══════════════════════════════════════════════════════════════════════
+     DATAEXTRACTOR — ICONO MAESTRO (art/icon_master.svg)
+     Monograma «DX»: la D es un cilindro de extracción (arco incompleto) y la
+     X un cruce de barras de datos; tres barras ascendentes disuelven la base
+     como hoja de cálculo que se convierte en análisis. Verde de marca #10B981
+     sobre superficie #0D1117, radio 22% (identidad ADNegocio reinterpretada
+     para escritorio). ÚNICA fuente de verdad: .ico y .png se generan de aquí.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Fondo redondeado 22% -->
+  <rect x="16" y="16" width="480" height="480" rx="106" fill="#0D1117"/>
+  <rect x="16" y="16" width="480" height="480" rx="106" fill="none" stroke="#1F2937" stroke-width="4"/>
+
+  <!-- D: cilindro de extracción (arco abierto a la derecha) -->
+  <path d="M 150 132
+           L 150 380
+           L 232 380
+           Q 314 380 314 256
+           Q 314 132 232 132
+           Z"
+        transform="translate(-14,0)"
+        fill="none" stroke="#10B981" stroke-width="34" stroke-linejoin="round"/>
+
+  <!-- X: cruce de barras de datos -->
+  <path d="M 262 158 L 388 354" stroke="#10B981" stroke-width="34" stroke-linecap="round"/>
+  <path d="M 388 158 L 262 354" stroke="#34D399" stroke-width="34" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Tres barras ascendentes: hoja de cálculo disuelta en análisis (vales) -->
+  <rect x="96"  y="404" width="52" height="0"  rx="8" fill="#10B981" opacity="0"/>
+  <rect x="150" y="402" width="52" height="26" rx="8" fill="#0F9D6E" opacity="0.95"/>
+  <rect x="204" y="392" width="52" height="36" rx="8" fill="#10B981"/>
+  <rect x="258" y="380" width="52" height="48" rx="8" fill="#34D399"/>
+
+  <!-- Punto de extracción: dato capturado en el vértice de la X -->
+  <circle cx="325" cy="256" r="20" fill="#34D399"/>
+</svg>
