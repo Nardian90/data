@@ -127,6 +127,24 @@ function Invoke-MainFlow {
     "cfgExisted=$script:cfgExisted" | Out-File artifacts_perfil.txt -Append -Encoding utf8
     Ok "perfil controlado: $script:realCfgDir (backup=$script:cfgExisted; sin connections.json al arrancar)"
 
+    # ══════════ [2b] REM-001/U17: autoprueba REAL de recursos WPF (STA) ══════════
+    # El exe se ejecuta con --selftest-resources: construye SplashWindow+MainWindow
+    # en un Application real, verifica TODOS los tokens/iconos, alterna Dark→Light→Dark
+    # con Switch() y valida la persistencia. FAIL inmediato con evidencia JSON si un
+    # recurso no resuelve (el defecto histórico del PR #5: UnsetValue en Foreground).
+    Write-Output "=== [2b] selftest de recursos WPF (--selftest-resources, STA real) ==="
+    $r = Run-Tool "$PWD\publish\DataExtractor.exe" @('--selftest-resources')
+    Save-Evidence "artifacts_selftest_recursos.txt" $r.out
+    if ($r.code -eq 0 -and (Test-Path "$PWD\publish\selftest_resources.json")) {
+        Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force
+        $st = (Get-Content "$PWD\publish\selftest_resources.json" -Raw) | ConvertFrom-Json
+        Ok "U17 REAL: recursos WPF resueltos y ventanas construidas en STA ($($st.total) checks, 0 fallas)"
+    } else {
+        Fail "U17 REAL: el selftest de recursos WPF falló (exit=$($r.code)); ver artifacts_selftest_resources.json"
+        if (Test-Path "$PWD\publish\selftest_resources.json") { Copy-Item "$PWD\publish\selftest_resources.json" "artifacts_selftest_resources.json" -Force }
+        return
+    }
+
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -180,6 +198,41 @@ function Invoke-MainFlow {
         }
     }
     if ($hwnd -eq [IntPtr]::Zero -and $bootSplash) { $hwnd = $script:proc.MainWindowHandle }
+
+    # REM-001/B3: verificación por ENUMERACIÓN de ventanas del PID (MainWindowHandle
+    # no siempre fiable con splash frameless): EnumWindows + IsWindowVisible + título.
+    if ($hwnd -eq [IntPtr]::Zero) {
+        try {
+            Add-Type -TypeDefinition '
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class EnumWin {
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    delegate bool EnumWindowsProc(IntPtr h, IntPtr lp);
+    public static List<string> VisiblesDe(uint targetPid) {
+        var res = new List<string>();
+        EnumWindows((h, lp) => {
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            if (pid == targetPid && IsWindowVisible(h)) {
+                var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+                res.Add(sb.ToString());
+            }
+            return true;
+        }, IntPtr.Zero);
+        return res;
+    }
+}' -Language CSharp -ErrorAction SilentlyContinue
+            $visibles = [EnumWin]::VisiblesDe([uint32]$procId)
+            "enumWindows=$($visibles -join ' | ')" | Out-File artifacts_arranque.txt -Append -Encoding utf8
+            if ($visibles.Count -gt 0) { Ok "PR5: EnumWindows confirma ventana(s) visible(s) del PID: $($visibles -join ' | ')" }
+            else { Warn "PR5: EnumWindows no halló ventanas visibles del PID (WPF sin dibujar)" }
+        } catch { Warn "EnumWindows no disponible: $($_.Exception.Message)" }
+    }
     "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     if ($hwnd -eq [IntPtr]::Zero -and -not $splashOk) { Fail "sin ventana tras 45 s (ni splash: WPF no dibujó)"; return }
@@ -643,10 +696,23 @@ public static class Win32Geom {
                                 if ($darkC -and $lightC -and ($darkC -ne $lightC)) { Ok "D7b: capturas dark/light difieren en pixeles reales (cambio de tema efectivo)" }
                                 else { Fail "D7b: las capturas dark y light son iguales: el cambio de tema no aplicó" }
                             }
+                            # D7c: PERSISTENCIA REAL — appsettings.json con la preferencia aplicada
+                            $cfgTema = Join-Path $script:realAppData 'DataExtractor' 'appsettings.json'
+                            if (Test-Path -LiteralPath $cfgTema) {
+                                Copy-Item -LiteralPath $cfgTema "artifacts_appsettings.json" -Force
+                                $raw = Get-Content -LiteralPath $cfgTema -Raw
+                                if ("$raw" -match '"theme"\s*:\s*"light"') { Ok "D7c: PERSISTENCIA REAL del tema claro en appsettings.json (verificado en disco)" }
+                                else { Fail "D7c: appsettings.json no refleja 'light': $raw" }
+                            } else { Fail "D7c: appsettings.json no fue creado al cambiar el tema" }
                             # volver a Oscuro (estado original del entorno)
                             $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
                             Start-Sleep -Seconds 1
-                            Ok "D7c: tema restaurado a Oscuro (preferencia de trabajo)"
+                            if (Test-Path -LiteralPath $cfgTema) {
+                                $raw2 = Get-Content -LiteralPath $cfgTema -Raw
+                                if ("$raw2" -match '"theme"\s*:\s*"dark"') { Ok "D7d: preferencia restaurada a Oscuro en disco" }
+                                else { Warn "D7d: appsettings.json aún no refleja 'dark' tras restaurar (best-effort)" }
+                            }
+                            Ok "D7e: tema restaurado a Oscuro (preferencia de trabajo)"
                         } else { Fail "D7: invoke 'Claro' falló (exit=$($r.code))" }
                     } else { Fail "D7: invoke 'Configuración' falló en Demo" }
 
