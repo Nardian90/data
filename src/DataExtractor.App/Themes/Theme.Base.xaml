@@ -4,7 +4,7 @@
     <!-- Iconografía vectorial local (PR #5): disponible para TODA la app desde la
          raíz de forma (los controles Icon resuelven Geometry por StaticResource). -->
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/DataExtractor.App;component/Assets/Icons.xaml" />
+        <ResourceDictionary Source="../Assets/Icons.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <!-- ═══════════════════════════════════════════════════════════════════
          THEME.BASE — esqueleton semántico de DataExtractor (PR #5)

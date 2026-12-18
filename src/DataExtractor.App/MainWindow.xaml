@@ -7,7 +7,7 @@
         Width="1280" Height="800" MinWidth="1024" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Brush.Background}"
-        Icon="/DataExtractor.App;component/Assets/dataextractor.ico"
+        Icon="Assets/dataextractor.ico"
         FontFamily="Segoe UI" KeyboardNavigation.TabNavigation="Continue">
 
     <!-- PR #5 — composición Zen: sidebar contraíble (232↔56) + área de contenido

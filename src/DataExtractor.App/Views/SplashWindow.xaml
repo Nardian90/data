@@ -22,7 +22,7 @@
 
             <!-- Marca: icono vectorial + nombre + versión -->
             <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                <Image Source="/DataExtractor.App;component/Assets/icon_256.png" Width="64" Height="64"
+                <Image Source="Assets/icon_256.png" Width="64" Height="64"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Text="DataExtractor" FontSize="24" FontWeight="SemiBold"

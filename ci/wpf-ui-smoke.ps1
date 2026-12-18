@@ -415,6 +415,13 @@ public static class Win32Geom {
         $script:proc.StandardOutput.ReadToEnd() | Out-File artifacts_app_stdout.log -Encoding utf8
         $script:proc.StandardError.ReadToEnd()  | Out-File artifacts_app_stderr.log -Encoding utf8
     } catch { Warn "no se pudo leer stdout/stderr del proceso: $($_.Exception.Message)" }
+    # PR #5: crash log de arranque de la propia app (si la app lo dejó).
+    $crashLog = Join-Path $script:realAppData 'DataExtractor' 'crash_log.txt'
+    if (Test-Path $crashLog) {
+        Copy-Item $crashLog "artifacts_app_crash.txt" -Force
+        Warn "la app dejó crash_log.txt (ver artifacts_app_crash.txt)"
+        Remove-Item $crashLog -Force
+    }
     "cierre exit=$($script:proc.ExitCode)" | Out-File artifacts_cierre.txt -Append -Encoding utf8
 
     # ══════════ [12] Escenario B: perfiles VACÍOS ('[]') → estado de conexión ausente ══════════
