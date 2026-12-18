@@ -33,6 +33,14 @@ public partial class PlanRealView : UserControl
 
     private void Componer()
     {
+        // PR #5: en modo Demo la vista se compone con las fuentes SINTÉTICAS del
+        // entorno (mismo UseCase real, mismos contratos; sin SQL ni libro 02-GE).
+        if (AppState.Instance.Modo == Services.ModoApp.Demo)
+        {
+            ComponerDemo();
+            return;
+        }
+
         // E: validar el perfil activo ANTES de construir la conexión (sin 'PerfilActivo!' inseguro)
         var perfil = AppState.Instance.PerfilActivo;
         if (perfil is null)
@@ -83,6 +91,22 @@ public partial class PlanRealView : UserControl
         DataContext = _vm;
     }
 
+    /// <summary>
+    /// PR #5: composición con las fuentes del Demo (contratos reales; motor REAL).
+    /// El UseCase es el MISMO de producción: solo cambian los puertos inyectados.
+    /// </summary>
+    private void ComponerDemo()
+    {
+        var real = new DataExtractor.Modules.Demo.DemoRealDataSource();
+        var plan = new DataExtractor.Modules.Demo.DemoPlanDataSource();
+        var useCase = PlanRealModule.BuildUseCase(plan, real, new DataExtractor.Modules.Demo.DemoClassifierProvider());
+        var registry = new ModuleRegistry();
+        PlanRealModule.Register(registry, useCase);
+        DataExtractor.Modules.Demo.DemoModule.Register(registry);
+        _vm = new PlanRealViewModel(useCase, real, new StreamReportExporter());
+        DataContext = _vm;
+    }
+
     /// <summary>Pantalla de estado con reintento (E: la vista nunca queda inutilizable en silencio).</summary>
     private void MostrarPendiente(string titulo, string detalle, bool conSeleccionLibro = false)
     {
@@ -115,8 +139,11 @@ public partial class PlanRealView : UserControl
         if (dlg.ShowDialog() != true) return;
         if (!ValidarEstructuraLibro(dlg.FileName, out var error))
         {
-            MessageBox.Show($"El libro no tiene la estructura esperada: {error}", "DataExtractor",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            // PR #5: diálogo propio con tema (sin MessageBox nativo: no sigue el tema).
+            Controls.AlertDialog.Mostrar(
+                "El libro no tiene la estructura esperada",
+                error,
+                Controls.AlertDialog.Nivel.Aviso);
             return;
         }
         GuardarRutaLibro(dlg.FileName);

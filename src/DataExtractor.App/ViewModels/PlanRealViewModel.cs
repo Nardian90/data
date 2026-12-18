@@ -183,7 +183,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
                 var desglose = string.Join(", ", r.ImportePorMonedaNoComparable.Select(kv => $"{kv.Value:N2} {kv.Key}"));
                 partes.Add($"{r.FilasMonedaNoComparable} filas en moneda no comparable con el plan (visibles, sin sumar: {desglose})");
             }
-            MensajePendientes = partes.Count == 0 ? "" : $"ℹ {string.Join(" · ", partes)} (visibles, no ocultos).";
+            MensajePendientes = partes.Count == 0 ? "" : $"Información: {string.Join(" · ", partes)} (visibles, no ocultos).";
             Estado = $"Consulta completada: {FilasVisibles} filas visibles de {TotalRegistros:N0} (página {PaginaActual} de {tablaTask.Result.TotalPaginas:N0}).";
         }
         catch (OperationCanceledException)
@@ -204,10 +204,13 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     // C5: exportar TODAS las filas que cumplen los filtros (no solo la página visible)
     private async Task ExportarAsync()
     {
+        // PR #5 (spec §3.6): en Demo, nombre con sufijo _DEMO obligatorio.
+        var esDemo = AppState.Instance.Modo == Services.ModoApp.Demo;
+        var sufijo = esDemo ? "_DEMO" : "";
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "Libro de Excel (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv",
-            FileName = $"PlanReal_{AñoSel}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
+            FileName = $"PlanReal{sufijo}_{AñoSel}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
         };
         if (dlg.ShowDialog() != true) return;
         Ocupado = true;
@@ -223,10 +226,40 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             var filasExport = await _useCase.GetFilasExportacionAsync(AñoSel, meses, partida, area, ct);
 
             var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Comparabilidad", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
+            // PR #5 (spec §3.6): el export del Demo lleva UNA primera fila de metadatos
+            // que identifica inequívocamente el origen sintético, ANTES de los datos y
+            // en el MISMO archivo (una sola llamada al exportador en flujo).
+            if (esDemo)
+            {
+                cab = new[] { "ORIGEN" }.Concat(cab).ToArray();
+            }
             // REM-003 C/E: celdas TIPADAS con Moneda y Estado de comparación visibles;
             // la desviación AUSENTE (fila no comparable) se exporta como texto «—»,
             // nunca como cero. Escritura en flujo: sin materializar la población.
-            long n = await _exporter.ExportAsync(dlg.FileName, cab, filasExport, f => new CeldaExport[]
+            IEnumerable<PlanRealRow> filas = filasExport;
+            if (esDemo)
+            {
+                // Fila de metadatos con la MISMA forma (12 columnas): texto de origen
+                // en la primera columna, resto neutro comparable. Moneda CUP con ceros.
+                var meta = new PlanRealRow
+                {
+                    Area = "Entorno: DEMO — datos sintéticos no productivos",
+                    Partida = "—", Subgrupo = "—",
+                    Periodo = new Periodo(AñoSel, 1),
+                    Moneda = Moneda.CUP,
+                    EsComparable = false,
+                    Plan = Money.Zero(Moneda.CUP),
+                    Real = Money.Zero(Moneda.CUP),
+                    Desviacion = null, DesviacionPct = null,
+                    FilasReal = 0,
+                    EstadoClasificacion = ClassificationStatus.None,
+                    HayPlan = false,
+                    HayReal = false,
+                    Evidencia = null,
+                };
+                filas = new[] { meta }.Concat(filasExport);
+            }
+            long n = await _exporter.ExportAsync(dlg.FileName, cab, filas, f => new CeldaExport[]
             {
                 f.Area, f.Partida, f.Subgrupo,
                 f.Periodo.Mes,

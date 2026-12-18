@@ -5,6 +5,8 @@ using System.Windows;
 using DataExtractor.Core.Data;
 using DataExtractor.Core.Models;
 using DataExtractor.Core.Services;
+using DataExtractor.App.Services;
+using DataExtractor.Modules.Demo;
 using Microsoft.Data.SqlClient;
 
 namespace DataExtractor.App;
@@ -14,10 +16,17 @@ public sealed class AppState
 {
     public static AppState Instance { get; } = new();
     public ConnectionProfileStore Store { get; } = new();
+
+    /// <summary>PR #5: entorno activo (Real SQL / Demo sintético). Real por defecto.</summary>
+    public ModoApp Modo { get; internal set; } = ModoApp.Real;
+
+    /// <summary>Proveedor sintético del modo Demo (null en Real). Aislado por construcción.</summary>
+    public DemoValesProvider? RepoDemo { get; internal set; }
+
     public List<ConnectionProfile> Perfiles { get; internal set; } = new();
     public ConnectionProfile? PerfilActivo { get; private set; }
     public string? PasswordActiva { get; set; }
-    public ValesRepository? Repo { get; private set; }
+    private IValesProvider? _repo;
     public EngineInfo? Motor { get; private set; }
 
     public void SetMotor(EngineInfo m) => Motor = m;
@@ -41,7 +50,7 @@ public sealed class AppState
     public void DesactivarYOlvidar()
     {
         PerfilActivo = null;
-        Repo = null;
+        _repo = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -51,13 +60,16 @@ public sealed class AppState
         PerfilActivo = p;
         PasswordActiva = plainPassword;
         var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
-        Repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
+        _repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
         EstadoCambio?.Invoke();
     }
 
+    /// <summary>PR #5: el Repo SQL solo es accesible en modo Real (fail-closed).</summary>
+    public IValesProvider? Repo => Modo == ModoApp.Demo ? null : _repo;
+
     public void Desactivar()
     {
-        Repo = null;
+        _repo = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -71,7 +83,7 @@ public sealed class AppState
             var motor = await repo.GetEngineInfoAsync(CancellationToken.None);
             PerfilActivo = p;
             PasswordActiva = plainPassword;
-            Repo = repo;
+            _repo = repo;
             Motor = motor;
             EstadoCambio?.Invoke();
             return (true, motor.Version);
@@ -119,13 +131,31 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public MainWindowViewModel()
     {
-        AppState.Instance.CargarPerfiles();
+        // PR #5: los perfiles reales SOLO se cargan en modo Real (en Demo el Store
+        // ni se toca: aislamiento fail-closed de la spec §3.2).
+        if (AppState.Instance.Modo != ModoApp.Demo)
+            AppState.Instance.CargarPerfiles();
         AppState.Instance.EstadoCambio += () => _ = RefrescarEstadoAsync();
     }
+
+    /// <summary>PR #5: estado fijo del entorno Demo (chip permanente de la sidebar).</summary>
+    public void FijarEstadoDemo()
+    {
+        EstadoConexion = "DEMO — datos sintéticos";
+        ConexionDetalle = "Dataset sintético determinista (sin SQL Server)";
+        OnPropertyChanged(nameof(EstadoBarra));
+    }
+
+    /// <summary>PR #5: texto de la barra de estado inferior (entorno/versión).</summary>
+    public string EstadoBarra =>
+        AppState.Instance.Modo == ModoApp.Demo
+            ? "Entorno: DEMO — datos sintéticos no productivos · Sin conexión SQL"
+            : $"Entorno: Real · {EstadoConexion}";
 
     public async Task RefrescarEstadoAsync()
     {
         var st = AppState.Instance;
+        if (st.Modo == ModoApp.Demo) { FijarEstadoDemo(); OnPropertyChanged(nameof(EstadoBarra)); return; }
         if (st.Repo is null)
         {
             EstadoConexion = "Sin conexión";
@@ -145,6 +175,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             EstadoConexion = "Error de conexión";
             ConexionDetalle = $"{st.PerfilActivo?.Server} · {st.PerfilActivo?.Database}";
         }
+        OnPropertyChanged(nameof(EstadoBarra));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
