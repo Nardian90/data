@@ -1,6 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!-- Iconografía vectorial local (PR #5): disponible para TODA la app desde la
+         raíz de forma (los controles Icon resuelven Geometry por StaticResource). -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/DataExtractor.App;component/Assets/Icons.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <!-- ═══════════════════════════════════════════════════════════════════
          THEME.BASE — esqueleton semántico de DataExtractor (PR #5)
          · Theme.Dark.xaml / Theme.Light.xaml definen SOLO los valores de los

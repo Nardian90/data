@@ -30,7 +30,7 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock x:Name="LbEsquema" Foreground="{StaticResource Brush.TextSuave}" FontSize="12" Margin="0,8,0,0"
+                    <TextBlock x:Name="LbEsquema" Foreground="{StaticResource Brush.TextSecondary}" FontSize="12" Margin="0,8,0,0"
                                Text="Las 19 tablas del modelo Versat deben existir. Recuerde: en otras empresas los ids de concepto pueden diferir; los códigos son estables."/>
                 </StackPanel>
             </Border>
