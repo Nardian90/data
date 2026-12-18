@@ -4,7 +4,7 @@
         xmlns:ctl="clr-namespace:DataExtractor.App.Controls"
         Title="DataExtractor"
         Width="480" Height="300" WindowStartupLocation="CenterScreen"
-        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="True"
         Background="Transparent" AllowsTransparency="True"
         MouseLeftButtonDown="Arrastrar">
     <!-- Splash PR #5: frameless, centrado, identidad. 5 pasos REALES publicados

@@ -120,6 +120,10 @@ public partial class SplashWindow : Window
     {
         var vm = new MainWindowViewModel();
         var win = new MainWindow(vm);
+        // ShutdownMode=OnMainWindowClose: Application.MainWindow es el SPLASH (primera
+        // ventana creada); hay que traspasar la titularidad ANTES de cerrarlo o la
+        // app se apagaría con el splash (bug real de ciclo de vida).
+        System.Windows.Application.Current.MainWindow = win;
         win.Show();
         Close();
     }
