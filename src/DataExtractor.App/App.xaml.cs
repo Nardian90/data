@@ -19,7 +19,7 @@ public partial class App : Application
             BootTrace("Dispatcher-unhandled: " + ex.Exception);
             ex.Handled = true;   // el splash no debe tumbar la sesión por un fallo de render
         };
-    {
+
         base.OnStartup(e);
         // PR #5: captura global de arranque — un fallo de recursos/XAML deja evidencia
         // en disco (crash_log.txt junto al exe) en lugar de un exit mudo; la app muere
