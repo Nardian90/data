@@ -19,9 +19,13 @@
            las vistas existentes migren sin reescribirse.
          ═══════════════════════════════════════════════════════════════════ -->
 
-    <!-- ─────────── Tipografía (pila local, sin descargas) ─────────── -->
-    <sys:String x:Key="Font.Body">Segoe UI</sys:String>
-    <sys:String x:Key="Font.Heading">Segoe UI Semibold</sys:String>
+    <!-- ─────────── Tipografía (pila local, sin descargas) ───────────
+         REM-001/CAUSA-RAÍZ-RENDER: como FontFamily REAL, no sys:String — un Setter
+         de FontFamily con String crudo lanza InvalidCastException en
+         TextBlock.MeasureOverride (DynamicPropertyReader.GetTypeface) al medir el
+         primer elemento; el selftest no renderiza y por eso no lo detectaba. -->
+    <FontFamily x:Key="Font.Body">Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Heading">Segoe UI Semibold</FontFamily>
 
     <!-- ─────────── Espaciado (escala 4/8) ─────────── -->
     <sys:Double x:Key="Space.XS">4</sys:Double>
