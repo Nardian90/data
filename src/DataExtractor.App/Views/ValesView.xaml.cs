@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using DataExtractor.Platform.Runtime;
 using DataExtractor.Core.Data;
 using DataExtractor.Core.Models;
 using DataExtractor.Core.Services;
@@ -42,7 +43,7 @@ public partial class ValesView : UserControl
     private static Core.Data.IValesProvider? Proveedor()
     {
         var st = AppState.Instance;
-        if (st.Modo == Services.ModoApp.Demo) return st.RepoDemo;
+        if (st.Modo == ModoApp.Demo) return st.RepoDemo;
         return st.Repo;
     }
 
@@ -303,7 +304,7 @@ public partial class ValesView : UserControl
         if (Proveedor() is null) return;
         var ext = formato == "xlsx" ? "xlsx" : "csv";
         // PR #5 (spec §3.6): en modo Demo el nombre propuesto lleva sufijo _DEMO.
-        var sufijo = AppState.Instance.Modo == Services.ModoApp.Demo ? "_DEMO" : "";
+        var sufijo = AppState.Instance.Modo == ModoApp.Demo ? "_DEMO" : "";
         var dlg = new SaveFileDialog
         {
             FileName = $"vales_salida{sufijo}_{DateTime.Now:yyyyMMdd_HHmm}.{ext}",
@@ -318,7 +319,7 @@ public partial class ValesView : UserControl
         BtnCancelar.Visibility = Visibility.Visible;
         var filtros = LeerFiltros();
         filtros.Pagina = 1;
-        var repo = Services.EntornoFactory.ProveedorVales();
+        var repo = EntornoFactory.ProveedorVales();
 
         try
         {

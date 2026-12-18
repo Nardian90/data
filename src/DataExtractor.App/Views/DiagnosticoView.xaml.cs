@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using DataExtractor.Platform.Runtime;
 using DataExtractor.Core.Data;
 using DataExtractor.Core.Models;
 
@@ -19,7 +20,7 @@ public partial class DiagnosticoView : UserControl
     private static Core.Data.IValesProvider? Proveedor()
     {
         var st = AppState.Instance;
-        if (st.Modo == Services.ModoApp.Demo) return st.RepoDemo;
+        if (st.Modo == ModoApp.Demo) return st.RepoDemo;
         return st.Repo;
     }
 

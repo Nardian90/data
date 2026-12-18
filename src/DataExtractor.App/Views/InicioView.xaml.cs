@@ -1,4 +1,5 @@
 using System.Windows;
+using DataExtractor.Platform.Runtime;
 using System.Windows.Controls;
 
 namespace DataExtractor.App.Views;

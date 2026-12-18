@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using DataExtractor.Platform.Runtime;
 using System.Windows.Controls;
 using DataExtractor.App.ViewModels;
 using DataExtractor.Modules.PlanReal;
@@ -35,7 +36,7 @@ public partial class PlanRealView : UserControl
     {
         // PR #5: en modo Demo la vista se compone con las fuentes SINTÉTICAS del
         // entorno (mismo UseCase real, mismos contratos; sin SQL ni libro 02-GE).
-        if (AppState.Instance.Modo == Services.ModoApp.Demo)
+        if (AppState.Instance.Modo == ModoApp.Demo)
         {
             ComponerDemo();
             return;

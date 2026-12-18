@@ -1,4 +1,5 @@
 using System.Windows;
+using DataExtractor.Platform.Runtime;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DataExtractor.Core.Models;
@@ -179,7 +180,7 @@ public partial class ConexionesView : UserControl
             return;
         }
         // Escritura confirmada: ahora sí se actualiza el estado en memoria y la UI.
-        AppState.Instance.Perfiles = listaNueva;
+        AppState.Instance.ReemplazarPerfiles(listaNueva);
         CargarLista();
         ListaPerfiles.SelectedItem = p;
         ((MainWindow)Application.Current.MainWindow).Notificar(
@@ -224,7 +225,7 @@ public partial class ConexionesView : UserControl
             return;
         }
         // Reemplazo del archivo confirmado: ahora sí se actualiza el estado vivo.
-        AppState.Instance.Perfiles = listaNueva;
+        AppState.Instance.ReemplazarPerfiles(listaNueva);
         if (ReferenceEquals(AppState.Instance.PerfilActivo, p))
             AppState.Instance.DesactivarYOlvidar();   // el eliminado ya no puede seguir activo
         CargarLista();
