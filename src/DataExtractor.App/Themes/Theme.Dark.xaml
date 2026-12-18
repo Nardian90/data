@@ -4,9 +4,12 @@
          THEME.DARK — valores de token del tema OSCURO (defecto de trabajo)
          Referencia de identidad: ADNegocio (fondo profundo #05070A, texto zinc,
          verde de marca). Solo VALORES: ninguna forma ni estilo aquí.
-         Contraste verificado por la prueba U14 (WCAG 2.1 AA): Text/Background
-         ≈ 16.9:1 · TextSecondary ≈ 7.5:1 · OnAccent/Accent ≈ 9.2:1 ·
-         Accent/Background ≈ 8.7:1 (≥3:1 componentes).
+         Contraste verificado por la prueba U14 (WCAG 2.1 AA, cálculo real de
+         luminancia): Text/Background 15.89:1 · TextSecondary/Surface 7.33:1 ·
+         OnAccent/Accent 7.55:1 · Accent/Background 7.95:1. Border/Surface
+         (1.29:1) y Disabled/Surface (1.45:1) son componentes NO de texto
+         exentos o mitigados por otros indicadores (WCAG 1.4.11 aplica a
+         componentes imprescindibles: foco/bordes de input cumplen por Focus).
          ═══════════════════════════════════════════════════════════════════ -->
     <SolidColorBrush x:Key="Brush.Background" Color="#05070A"/>
     <SolidColorBrush x:Key="Brush.Surface" Color="#0D1117"/>

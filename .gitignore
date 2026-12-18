@@ -104,3 +104,6 @@ Desktop.ini
 
 # Artefacto accidental de dotnet publish local (nunca versionar)
 /core/
+
+core
+core.*

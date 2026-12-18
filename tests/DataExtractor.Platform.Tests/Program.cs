@@ -1727,7 +1727,7 @@ Console.WriteLine("\n[U14] Sistema de temas (PR #5): tokens + contraste AA");
         var darkText2 = ValorToken(dark, "Brush.TextSecondary");
         var darkAccent = ValorToken(dark, "Brush.Accent");
         var darkOnAccent = ValorToken(dark, "Brush.OnAccent");
-        CheckEq("U14-2a: DARK Text/Background ≥ 4.5:1 (AA texto)", (decimal)Math.Round(Ratio(darkText, darkBg), 2), 16.5m, 12m);
+        CheckEq("U14-2a: DARK Text/Background ≥ 4.5:1 (AA texto, valor calculado exacto)", (decimal)Math.Round(Ratio(darkText, darkBg), 2), 15.89m, 0.5m);
         Check("U14-2b: DARK Text/Background ≥ 4.5:1", Ratio(darkText, darkBg) >= 4.5);
         Check("U14-2c: DARK TextSecondary/Surface ≥ 4.5:1", Ratio(darkText2, darkSurface) >= 4.5);
         Check("U14-2d: DARK Accent/Background ≥ 3:1 (componentes)", Ratio(darkAccent, darkBg) >= 3.0);
@@ -1801,12 +1801,20 @@ Console.WriteLine("\n[U15] Modo Demo (PR #5): dataset sintético con el motor RE
 
     // U15-2: composición EXIGIDA por la misión — 12 meses × 3 áreas × 6 partidas × 4 subgrupos.
     var meses = plan1.Select(p => p.Periodo.Mes).Distinct().OrderBy(m => m).ToList();
-    Check("U15-2: composición 12 meses × 3 áreas × 6 partidas × 4 subgrupos (celdas con plan)",
+    // REM-001/A2: composición con los DOS huecos INTENCIONALES de plan:
+    //   Portadores/50/03-Comercial (12 meses, caso «solo Real») y
+    //   Otros Gastos/80 (meses 7-12, celdas vacías del libro) ⇒ 71 y 70 celdas/mes.
+    Check("U15-2: composición 12 meses × 3 áreas × 6 partidas × 4 subgrupos (71/70 celdas con los huecos intencionales)",
           meses.Count == 12 && meses.SequenceEqual(Enumerable.Range(1, 12))
           && plan1.Select(p => p.Area).Distinct().Count() == 3
           && plan1.Select(p => p.Partida).Distinct().Count() == 6
           && plan1.Where(p => p.Periodo.Mes == 1).Select(p => p.Subgrupo).Distinct().Count() == 4
-          && plan1.Count(p => p.Periodo.Mes == 1) == 3 * 6 * 4);
+          && plan1.Count(p => p.Periodo.Mes == 1) == 3 * 6 * 4 - 1   // −Portadores/50/Com
+          && plan1.Count(p => p.Periodo.Mes == 7) == 3 * 6 * 4 - 4   // −Portadores −OtrosGastos×3áreas
+          && plan1.Count == 71 * 6 + 68 * 6);
+    Check("U15-2b: los huecos de plan son EXACTAMENTE los intencionales (Portadores/50/Com en todo el año; Otros Gastos/80 en 7-12)",
+          !plan1.Any(p => p.Area == "03-Comercial" && p.Partida == "50" && p.Subgrupo == "Portadores")
+          && !plan1.Any(p => p.Subgrupo == "Otros Gastos" && p.Partida == "80" && p.Periodo.Mes >= 7));
 
     // U15-3: el MOTOR REAL (PlanVsRealUseCase) procesa el dataset demo: los TOTALES
     // cuadran (la suma de subgrupos por (área, partida, mes) == plan del renglón).
@@ -1818,6 +1826,20 @@ Console.WriteLine("\n[U15] Modo Demo (PR #5): dataset sintético con el motor RE
     Check("U15-3: el UseCase REAL procesa el dataset Demo (resumen con grupos y totales > 0)",
           resumen.TotalPlan.Valor > 0m && resumen.TotalReal.Valor > 0m,
           $"plan={resumen.TotalPlan.Valor:N2} real={resumen.TotalReal.Valor:N2}");
+    // REM-001/A1+A2 (auditoría): el CRUCE debe EMPAREJAR Plan↔Real de verdad.
+    var tabla = useCase.GetTablaAsync(2026, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, null, null, 1, PagedResult<PlanRealRow>.MaxPorPagina, CancellationToken.None).GetAwaiter().GetResult();
+    var filasCruce = tabla.Items;
+    Check("U15-3b: CERO filas pendientes de clasificación de subgrupo (el clasificador catsubgrupos empareja)",
+          filasCruce.All(f => !f.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending)),
+          $"pendientes={filasCruce.Count(f => f.EstadoClasificacion.HasFlag(ClassificationStatus.SubgroupPending))} de {filasCruce.Count}");
+    Check("U15-3c: existen renglones EMPAREJADOS (plan+real) con desviación medida",
+          filasCruce.Count(f => f.HayPlan && f.HayReal && f.Desviacion is not null) > 0);
+    Check("U15-3d: el caso «solo Real» (Portadores/50/Comercial) existe SIN plan y sin duplicar agregados",
+          filasCruce.Any(f => f.HayReal && !f.HayPlan)
+          && filasCruce.Count(f => f.HayReal && !f.HayPlan) <= 13,
+          $"soloReal={filasCruce.Count(f => f.HayReal && !f.HayPlan)}");
+    Check("U15-3e: el Plan NO suma el Real de renglones sin plan (REM-002 B4 intacto)",
+          filasCruce.Where(f => !f.HayPlan).All(f => f.Plan.Valor == 0m));
 
     // U15-4: casos extremos presentes — desviación negativa por ajuste, real 0 con
     // plan > 0, fila «solo Real» (sin plan) y moneda NO comparable (CUC) visible.
@@ -1843,8 +1865,9 @@ Console.WriteLine("\n[U15] Modo Demo (PR #5): dataset sintético con el motor RE
     Check("U15-6a: Vales Demo: 500 líneas en 12 meses, paginación y totales consistentes",
           totales.Lineas == 500 && totales.Vales == 250 && paginaVales.Count == 200,
           $"lineas={totales.Lineas} vales={totales.Vales}");
-    var conceptos = vales.GetCatalogoAsync("SELECT Id, Codigo, Descripcion FROM AConceptos", CancellationToken.None).GetAwaiter().GetResult();
-    Check("U15-6b: catálogo de conceptos reconocido por SQL whitelist (5 conceptos de salida)",
+    // REM-001/C10: la prueba usa la SQL REAL de la vista (whitelist exacta).
+    var conceptos = vales.GetCatalogoAsync(DataExtractor.Core.Data.SqlQueries.ConceptosSalida, CancellationToken.None).GetAwaiter().GetResult();
+    Check("U15-6b: catálogo de conceptos reconocido por la SQL REAL de la vista (5 conceptos de salida)",
           conceptos.Count == 5 && conceptos.All(c => c.Extra == "SALIDA"));
 
     // U15-7: identidad del entorno — EngineInfo del Demo marcado Edition=DEMO.
@@ -1935,8 +1958,10 @@ Console.WriteLine("\n[U16] Splash y arranque (PR #5): pasos reales, sin teatro")
         var mainXaml = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml"));
         var vmPlanReal = File.ReadAllText(Path.Combine(appDir, "ViewModels", "PlanRealViewModel.cs"));
         var valesView = File.ReadAllText(Path.Combine(appDir, "Views", "ValesView.xaml.cs"));
+        var mainCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"));
         Check("U16-7a: título «— DEMO» y badge «DEMO — DATOS SINTÉTICOS» permanentes",
-              mainXaml.Contains("DEMO — DATOS SINTÉTICOS") && src.Contains("TituloDemo") || mainXaml.Contains("DEMO — DATOS SINTÉTICOS"));
+              mainXaml.Contains("DEMO — DATOS SINTÉTICOS") && mainCs.Contains("TituloDemo")
+              && mainCs.Contains("Title = demo ? TituloDemo : TituloReal"));
         var exportador = File.ReadAllText(Path.GetFullPath(Path.Combine(appDir, "..", "DataExtractor.Modules.PlanReal", "ExportadorPlanReal.cs")));
         Check("U16-7b: exportaciones Demo con sufijo _DEMO y metadatos de origen (componente alineado)",
               vmPlanReal.Contains("_DEMO") && exportador.Contains("datos sintéticos no productivos")
@@ -1979,7 +2004,7 @@ Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural (parte Linux; WP
     // U17-4: ThemeManager con orden arquitectónico [0]=valores, [1]=forma y Switch→índice 0.
     var tm = File.ReadAllText(Path.Combine(themesDir, "ThemeManager.cs"));
     var cuerpoApply = tm[tm.IndexOf("public static void ApplyTheme")..];
-    var finApply = cuerpoApply.IndexOf("\\n    }");
+    var finApply = cuerpoApply.IndexOf("public static string NameOf");   // siguiente miembro: corte exacto del cuerpo
     if (finApply > 0) cuerpoApply = cuerpoApply[..finApply];
     var posValores = cuerpoApply.IndexOf("UriOf(theme)", StringComparison.Ordinal);
     var posForma = cuerpoApply.IndexOf("BaseUri", StringComparison.Ordinal);
@@ -2083,22 +2108,6 @@ Console.WriteLine("\n[U20] Determinismo: dos PROCESOS independientes producen el
     // OS distinto (semilla de HashCode distinta obligatoriamente) que vuelca el dataset
     // serializado con hashes estables. La comparación de los DOS dumps acredita
     // reproducibilidad real, no intra-proceso.
-    static string DumpDemo(string rutaSalida)
-    {
-        var plan = DataExtractor.Modules.Demo.DemoData.GenerarPlan(DataExtractor.Modules.Demo.DemoData.AñoBase);
-        var real = DataExtractor.Modules.Demo.DemoData.GenerarReal(DataExtractor.Modules.Demo.DemoData.AñoBase);
-        var vales = DataExtractor.Modules.Demo.DemoData.GenerarVales(DataExtractor.Modules.Demo.DemoData.AñoBase);
-        var sb = new StringBuilder();
-        sb.AppendLine($"plan={plan.Count} real={real.Count} vales={vales.Count}");
-        foreach (var p in plan) sb.AppendLine($"P|{p.Area}|{p.Periodo.Mes}|{p.Partida}|{p.Subgrupo}|{p.Importe.Valor}");
-        foreach (var r in real) sb.AppendLine($"R|{r.Cuenta}|{r.CentroCosto}|{r.Periodo.Mes}|{r.Partida}|{r.CodSubelemento}|{r.Importe.Valor}");
-        foreach (var v in vales) sb.AppendLine($"V|{v.NumeroVale}|{v.Fecha:yyyy-MM-dd}|{v.CodConcepto}|{v.ImporteCUP}");
-        var texto = sb.ToString();
-        File.WriteAllText(rutaSalida, texto);
-        using var sha = System.Security.Cryptography.SHA256.Create();
-        var h = Convert.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(texto)));
-        return h;
-    }
     var asm = System.Reflection.Assembly.GetExecutingAssembly().Location;
     var dump1 = Path.Combine(Path.GetTempPath(), $"rem001_dump1_{Guid.NewGuid():N}.txt");
     var dump2 = Path.Combine(Path.GetTempPath(), $"rem001_dump2_{Guid.NewGuid():N}.txt");
@@ -2125,7 +2134,7 @@ Console.WriteLine("\n[U20] Determinismo: dos PROCESOS independientes producen el
         Check("U20-1: DOS procesos independientes (HashCode con semilla distinta) generan datasets IDÉNTICOS",
               p1.ExitCode == 0 && p2.ExitCode == 0 && d1 == d2 && d1.Length > 1000,
               $"bytes1={d1.Length} bytes2={d2.Length}");
-        Check("U20-2: el dump cubre Plan+Real+Vales completos (≥ 900 líneas: 864 plan + 219 real + 500 vales aprox)",
+        Check("U20-2: el dump cubre Plan+Real+Vales completos (834 plan + 847 real + 500 vales ≈ 2181 líneas)",
               d1.Split('\n').Length >= 900);
         File.Delete(dump1); File.Delete(dump2);
     }
@@ -2221,9 +2230,13 @@ Console.WriteLine("\n[U22] Filtros Demo: totales/paginación/combinados equivale
           pag1.Count == 50 && pag2.Count > 0
           && pag1.Zip(pag1.Skip(1)).All(p => p.First.ImporteCUP >= p.Second.ImporteCUP)
           && !pag1.Select(v => v.IdMovimiento).Intersect(pag2.Select(v => v.IdMovimiento)).Any());
-    Check("U22-6: totales del combinado coherentes con la suma de sus dos páginas",
-          totComb.Lineas == pag1.Count + pag2.Count || totComb.Lineas > pag1.Count,
-          $"total={totComb.Lineas} p1={pag1.Count} p2={pag2.Count}");
+    // REM-001/C9c: verificación EXACTA (la 2ª rama anterior era casi siempre verdadera).
+    var pag3 = provider.GetValesAsync(new DataExtractor.Core.Models.ValesFiltros
+    { FechaIni = todos.FechaIni, FechaFin = todos.FechaFin, AlmacenCodigo = "ALM-01", IdEstado = 1, Orden = "importecup", OrdenDesc = true, PorPagina = 5000, Pagina = 1 },
+        CancellationToken.None).GetAwaiter().GetResult();
+    Check("U22-6: total del combinado == filas de la página completa (cuenta independiente exacta)",
+          totComb.Lineas == pag3.Count && totComb.Lineas >= pag1.Count + pag2.Count,
+          $"total={totComb.Lineas} completa={pag3.Count}");
 
     // Filtro por concepto (selección del diálogo Conceptos).
     var concepto1 = new DataExtractor.Core.Models.ValesFiltros { FechaIni = todos.FechaIni, FechaFin = todos.FechaFin, IdConceptos = { 101 } };
