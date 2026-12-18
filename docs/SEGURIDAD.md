@@ -59,6 +59,8 @@ Nota: borrar el archivo en un commit nuevo NO lo elimina del historial; por eso 
 ## 4. Sin carpetas temporales ni generadas
 
 - `bin/`, `obj/`, `.vs/`, `publish/` y `*.log` están excluidos en `.gitignore`.
+- **REMEDIACIÓN 010 (persistencia atómica):** ninguna escritura de `connections.json` toca directamente el archivo definitivo. `ConnectionProfileStore.SaveCore` es el único núcleo de escritura: serializa el contenido nuevo (mismo formato), crea un temporal único en el MISMO directorio (mismo volumen), escribe el contenido completo con `Flush(true)` y sustituye el definitivo con `File.Replace` (o `File.Move` atómico si el original no existe). Ante cualquier fallo —temporal incompleto o sustitución fallida— el archivo original queda **byte a byte intacto** y los temporales se eliminan. La eliminación de perfiles (`TryDelete`/`BorrarPerfil`) es transaccional: la lista viva de `AppState` y la interfaz solo se actualizan DESPUÉS de confirmar el reemplazo del archivo. Verificado por el bloque [U12] (incluida la sustitución real `File.Replace` de NTFS en el runner Windows).
+
 - Antes de `git add .`, comprobar que `git status` solo muestra código fuente, documentación y consultas SQL.
 
 ## 5. Copia de respaldo externa
