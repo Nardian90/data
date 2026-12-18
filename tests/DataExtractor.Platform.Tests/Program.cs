@@ -27,6 +27,24 @@ using System.Security.Cryptography;
 using System.Text;
 
 int passed = 0, failed = 0, skipped = 0;
+
+// REMEDIACIÓN 011 (U13): SNAPSHOT de solo lectura del known-folder REAL tomado al
+// ARRANQUE de la suite — antes de que corra cualquier bloque (U9..U13). U13-6 lo
+// verifica byte a byte al cierre: la suite no puede tocar el perfil del usuario.
+try
+{
+    var realDir0 = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
+    if (System.IO.Directory.Exists(realDir0))
+    {
+        var snap0 = new List<(string ruta, byte[] bytes)>();
+        foreach (var f in System.IO.Directory.GetFiles(realDir0))
+            snap0.Add((f, System.IO.File.ReadAllBytes(f)));
+        U13Estado.SnapshotDir = realDir0;
+        U13Estado.Snapshot = snap0;
+    }
+}
+catch { /* si el known-folder no es legible, U13-4c/6 harán SKIP honesto */ }
+
 void Check(string nombre, bool ok, string detalle = "")
 {
     if (ok) { passed++; Console.WriteLine($"  [OK]   {nombre} {detalle}"); }
@@ -1560,17 +1578,19 @@ Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 01
     Check("U13-4b: CENTINELA (hermano, no descendiente) conserva exactamente sus bytes",
           File.ReadAllBytes(centinelaHermano).SequenceEqual(bytesHermano));
 
-    // (c) Centinela del known-folder REAL del usuario: solo LECTURA de bytes; se
-    //     coloca un centinela propio si el directorio existe y se comprueba tras la
-    //     suite. NUNCA se toca connections.json (ni lectura): solo NUESTRO archivo.
+    // (c) CENTINELA de solo lectura sobre el known-folder REAL: SNAPSHOT de los
+    //     archivos EXISTENTES (nombre + bytes) al inicio de la suite; se comprueba
+    //     byte a byte al CIERRE (U13-6). La suite NO ESCRIBE NADA en el perfil real:
+    //     ni crea centinelas, ni respalda, ni borra — estrictamente lectura.
+    //     (Registrar el snapshot aquí —antes de que corran los demás bloques— no
+    //     basta: el orden de ejecución es lineal, así que el U13 se ejecuta tras
+    //     U9-U12; por eso el snapshot se toma en el ARRANQUE de la suite, en
+    //     MainInicio(), y U13-6 lo verifica al cierre.)
     var realDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DataExtractor");
-    if (Directory.Exists(realDir))
+    if (U13Estado.Snapshot is not null && realDir is not null)
     {
-        var centinelaReal = Path.Combine(realDir, "dx_u13_centinela_suite.bin");
-        var bytesReales = new byte[] { 0x13, 0x11, 0x0D, 0x0A, 0xFF, 0xFE, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09 };
-        File.WriteAllBytes(centinelaReal, bytesReales);
-        U13Estado.Centinela = (centinelaReal, bytesReales);
-        Check("U13-4c (colocación): centinela del known-folder REAL creado — se verificará byte a byte al cierre de la suite", true);
+        var nArchivos = U13Estado.Snapshot.Count;
+        Check($"U13-4c: snapshot de solo lectura del known-folder REAL tomado al ARRANQUE ({nArchivos} archivos existentes; sin escribir nada)", nArchivos >= 0);
     }
     else
     {
@@ -1596,23 +1616,33 @@ Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 01
     // cierre); si cambió, se CONSERVA como evidencia del fallo y el test falla.
 }
 
-// U13-CIERRE: verificación del centinela del known-folder real (si se colocó) —
-// se ejecuta como ÚLTIMO paso de la suite, tras TODOS los bloques.
+// U13-CIERRE: verificación del SNAPSHOT del known-folder real (solo lectura) —
+// se ejecuta como ÚLTIMO paso de la suite, tras TODOS los bloques. Cada archivo
+// EXISTENTE al arranque debe conservar nombre y bytes exactos; ningún archivo
+// nuevo puede haber aparecido en el directorio del perfil real del usuario.
 {
-    if (U13Estado.Centinela is (string ruta, byte[] bytes))
+    if (U13Estado.Snapshot is { } snap && snap.Count >= 0 && U13Estado.SnapshotDir is not null)
     {
-        var intacto = File.Exists(ruta) && File.ReadAllBytes(ruta).SequenceEqual(bytes);
-        if (intacto)
+        var todosIntactos = true;
+        var detalle = "";
+        foreach (var (ruta, bytes) in snap)
         {
-            try { File.Delete(ruta); } catch { }   // intacto: limpiar el centinela propio
-            Check("U13-6: CENTINELA del known-folder REAL byte a byte intacto tras TODA la suite (ninguna prueba tocó el perfil del usuario)", true);
+            if (!File.Exists(ruta)) { todosIntactos = false; detalle += " PERDIDO:" + Path.GetFileName(ruta); continue; }
+            if (!File.ReadAllBytes(ruta).SequenceEqual(bytes)) { todosIntactos = false; detalle += " MODIFICADO:" + Path.GetFileName(ruta); }
         }
-        else
+        // Ningún archivo NUEVO puede haber creado la suite en el perfil real:
+        if (Directory.Exists(U13Estado.SnapshotDir))
         {
-            Check("U13-6: CENTINELA del known-folder REAL fue MODIFICADO — la suite no está aislada (archivo conservado como evidencia)", false);
+            var actuales = Directory.GetFiles(U13Estado.SnapshotDir);
+            var conocidos = snap.Select(k => Path.GetFullPath(k.ruta)).ToHashSet();
+            foreach (var f in actuales)
+                if (!conocidos.Contains(Path.GetFullPath(f)))
+                { todosIntactos = false; detalle += " APARECIDO:" + Path.GetFileName(f); }
         }
+        Check($"U13-6: known-folder REAL INTACTO tras TODA la suite — {snap.Count} archivos existentes byte a byte, sin archivos nuevos (solo lectura){(detalle.Length > 0 ? " →" + detalle : "")}",
+              todosIntactos);
     }
-    else Skip("U13-6: sin centinela real (known-folder inexistente)");
+    else Skip("U13-6: sin snapshot real (known-folder inexistente en este entorno)");
 }
 
 // ═════════════════════ RESUMEN ═════════════════════
@@ -1756,9 +1786,11 @@ static class LectorXlsxPruebas
     }
 }
 
-// REMEDIACIÓN 011 (U13): estado del centinela del known-folder real (solo lectura
-// de bytes). Se coloca en U13-4c y se verifica byte a byte al CIERRE (U13-6).
+// REMEDIACIÓN 011 (U13): estado del SNAPSHOT de solo lectura del known-folder real.
+// Se toma al ARRANQUE de la suite (antes de U9-U13) y se verifica byte a byte al
+// CIERRE (U13-6): nombres y bytes de TODOS los archivos existentes, sin escribir nada.
 internal static class U13Estado
 {
-    public static (string ruta, byte[] bytes)? Centinela { get; set; }
+    public static string? SnapshotDir { get; set; }
+    public static List<(string ruta, byte[] bytes)>? Snapshot { get; set; }
 }
