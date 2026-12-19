@@ -1745,8 +1745,12 @@ Console.WriteLine("\n[U14] Sistema de temas (PR #5): tokens + contraste AA");
         // U14-3: 0 colores literales en las VISTAS (solo Themes tiene valores).
         var vistasDir = Path.GetFullPath(Path.Combine(appThemes, "..", "Views"));
         var mainWindow = Path.GetFullPath(Path.Combine(appThemes, "..", "MainWindow.xaml"));
+        // REV-001: sin comentarios XML — los hex en <!-- --> son documentación
+        // (p. ej. 'medía #000000 en Dark'); SOLO el marcado activo cuenta.
+        static string SinComentariosXml(string xaml) =>
+            System.Text.RegularExpressions.Regex.Replace(xaml, @"<!--[\s\S]*?-->", "");
         var hexEnVistas = Directory.GetFiles(vistasDir, "*.xaml")
-            .Select(f => (f, contenido: File.ReadAllText(f)))
+            .Select(f => (f, contenido: SinComentariosXml(File.ReadAllText(f))))
             .Where(kv => System.Text.RegularExpressions.Regex.IsMatch(kv.contenido, @"#\d{6}") && !kv.contenido.Contains("02-GE"))
             .Select(kv => Path.GetFileName(kv.f)).ToList();
         if (File.Exists(mainWindow) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(mainWindow), @"Foreground=""#\d{6}"))

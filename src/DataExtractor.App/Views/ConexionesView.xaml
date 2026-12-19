@@ -22,7 +22,11 @@
                     </Grid>
                     <ListBox x:Name="ListaPerfiles" Margin="0,10,0,0" MinHeight="90" MaxHeight="190"
                              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface}"
+                             Foreground="{DynamicResource Brush.Text}"
                              SelectionChanged="Lista_SelectionChanged">
+                        <!-- REV-001: Foreground en el ListBox — los items materializados en
+                             ContentPresenter heredan del ListBox (raíz lógica propia), NO de la
+                             vista; sin esto el nombre del perfil medía #000000 en Dark (1.11:1). -->
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="4,6">

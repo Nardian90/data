@@ -36,11 +36,11 @@
                 <WrapPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
                         <TextBlock Text="Año:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox ItemsSource="{Binding Años}" SelectedItem="{Binding AñoSel}" Width="90" Margin="6,0,0,0"/>
+                        <ComboBox ItemsSource="{Binding Años}" SelectedItem="{Binding AñoSel}" Width="90" Margin="6,0,0,0" Style="{StaticResource Combo}"/><!-- REV-001: estilo Combo (default WPF = texto negro s/fondo blanco fijo) -->
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
                         <TextBlock Text="Partida:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox Text="{Binding PartidaSel}" IsEditable="True" Width="90" Margin="6,0,0,0">
+                        <ComboBox Text="{Binding PartidaSel}" IsEditable="True" Width="90" Margin="6,0,0,0" Style="{StaticResource Combo}">
                             <ComboBoxItem Content="(Todas)"/>
                             <ComboBoxItem Content="10"/><ComboBoxItem Content="30"/><ComboBoxItem Content="40"/>
                             <ComboBoxItem Content="50"/><ComboBoxItem Content="70"/><ComboBoxItem Content="80"/>
@@ -49,13 +49,13 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
                         <TextBlock Text="Área:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox ItemsSource="{Binding Areas}" SelectedItem="{Binding AreaSel}" Width="180" Margin="6,0,0,0"/>
+                        <ComboBox ItemsSource="{Binding Areas}" SelectedItem="{Binding AreaSel}" Width="180" Style="{StaticResource Combo}" Margin="6,0,0,0"/>
                     </StackPanel>
                     <Button Content="Consultar" Command="{Binding ConsultarCommand}" Style="{StaticResource BtnPrimario}" Margin="0,0,8,0"/>
                     <Button Content="Cancelar" Command="{Binding CancelarCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,8,0"/>
                     <Button Content="Exportar…" Command="{Binding ExportarCommand}" Style="{StaticResource BtnSecundario}"/>
                 </WrapPanel>
-                <ItemsControl ItemsSource="{Binding Meses}" Margin="0,8,0,0">
+                <ItemsControl ItemsSource="{Binding Meses}" Margin="0,8,0,0" Foreground="{DynamicResource Brush.Text}"><!-- REV-001: herencia para los CheckBox de items -->
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
