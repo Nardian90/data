@@ -771,7 +771,7 @@ public static class Win32Geom {
                                 else { Fail "D7b: las capturas dark y light son iguales: el cambio de tema no aplicó" }
                             }
                             # D7c: PERSISTENCIA REAL — appsettings.json con la preferencia aplicada
-                            $cfgTema = Join-Path ($script:realAppData ) 'appsettings.json'
+                            $cfgTema = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'appsettings.json'
                             if (Test-Path -LiteralPath $cfgTema) {
                                 Copy-Item -LiteralPath $cfgTema "artifacts_appsettings.json" -Force
                                 $raw = Get-Content -LiteralPath $cfgTema -Raw
