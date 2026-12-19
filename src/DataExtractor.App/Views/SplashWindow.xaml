@@ -59,9 +59,9 @@
                         Margin="0,0,6,0" Click="IrDemo"
                         AutomationProperties.AutomationId="BtnDemo"
                         AutomationProperties.Name="Probar Demo">
-                    <!-- REM-003: AutomationId/Name explícitos — el nombre UIA del botón
-                         NO debe depender del contenido visual interno (TextBlock hijo);
-                         los invoke del smoke (winapp) apuntan por AutomationId. -->
+                    <!-- REM-003: Name UIA explícito — el nombre del botón NO debe depender
+                         del contenido visual interno (TextBlock hijo); el smoke invoca por
+                         AutomationProperties.Name. AutomationId queda para a11y/estabilidad. -->
                     <StackPanel Orientation="Horizontal">
                         <ctl:Icon Geometry="{StaticResource Icon.Demo.Pill}" Width="16" Height="16"
                                   Foreground="{DynamicResource Brush.OnAccent}" VerticalAlignment="Center"/>

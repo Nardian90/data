@@ -802,9 +802,13 @@ public static class Win32Geom {
                     $cfgPath = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'connections.json'
                     $cfgTrasDemo = Test-Path $cfgPath
                     "cfgTrasDemo=$cfgTrasDemo (cfgExisted=$script:cfgExisted)" | Out-File artifacts_demo.txt -Append -Encoding utf8
-                    if (-not $cfgTrasDemo -and -not $script:cfgExisted) { Ok "D8: Demo SIN SQL: no creó connections.json (arranque limpio intacto)" }
-                    elseif ($cfgTrasDemo -and $script:cfgExisted) { Ok "D8: Demo no alteró el connections.json preexistente (contenido restaurado por el finally)" }
-                    else { Fail "D8: el Demo dejó connections.json en un arranque limpio (contaminación del perfil)" }
+                    # REM-003/H1 (auditoría): en [2] el perfil previo SIEMPRE se respalda y se
+                    # elimina antes de arrancar; tras el escenario B su fixture también se quita.
+                    # Por tanto, connections.json tras el Demo SOLO puede existir si lo escribió
+                    # la propia aplicación: la semántica correcta es exigir su AUSENCIA siempre
+                    # (antes, con cfgExisted=True daba un falso FAIL en máquinas con perfil previo).
+                    if (-not $cfgTrasDemo) { Ok "D8: Demo SIN SQL: no creó connections.json (arranque limpio intacto)" }
+                    else { Fail "D8: el Demo dejó connections.json (contaminación del perfil)" }
 
                     # D9 (REM-001/C7): icono REAL del ejecutable via ExtractAssociatedIcon
                     # (la firma de bytes 00 00 01 00 era trivialmente común en binarios).
