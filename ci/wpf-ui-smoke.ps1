@@ -271,9 +271,18 @@ public static class EnumWin {
     Save-Evidence "artifacts_uia_splash_continuar.txt" $r.out
     if ($r.code -eq 0) { Ok "PR5: splash muestra botón 'Continuar' tras la precarga (UIA)" }
     else { Fail "PR5: botón 'Continuar' no presente en el splash tras precarga (exit=$($r.code))"; return }
-    $r = Run-Tool winapp @('ui', 'invoke', 'Continuar', '-a', $procId, '--type', 'Button')
+    # REM-003: reintentos con backoff — el botón EXISTE pero IsEnabled llega al fin de
+    # la precarga (~6.5 s de animación); wait-for acredita existencia, invoke necesita
+    # habilitación.
+    $r = $null
+    $invokedA = $false
+    for ($try = 1; $try -le 12 -and -not $invokedA; $try++) {
+        Start-Sleep -Seconds 2
+        $r = Run-Tool winapp @('ui', 'invoke', 'Continuar', '-a', $procId, '--type', 'Button')
+        if ($r.code -eq 0) { $invokedA = $true } else { Write-Output "  A intento $try : botón aún no habilitado (exit=$($r.code))" }
+    }
     Save-Evidence "artifacts_uia_invoke_continuar.txt" $r.out
-    if ($r.code -ne 0) { Fail "PR5: invoke 'Continuar' falló (exit=$($r.code))"; return }
+    if (-not $invokedA) { Fail "PR5: invoke 'Continuar' falló tras 12 intentos/24 s (exit=$($r.code))"; return }
     Ok "PR5: 'Continuar' invocado — MainWindow en modo Real"
 
     # Ahora sí: MainWindow con el título exacto original del XAML.
@@ -566,9 +575,17 @@ public static class Win32Geom {
             $r = Run-Tool winapp @('ui', 'wait-for', 'DataExtractor', '-a', $procIdB, '--timeout', '30000')
             if ($r.code -ne 0) { Fail "escenario B: wait-for falló (exit=$($r.code))" }
             else {
-                $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                # REM-003: reintentos con backoff (MainWindow recién construida tras
+                # 'Continuar'; la precarga habilita los controles).
+                $r = $null
+                $invokedB = $false
+                for ($try = 1; $try -le 12 -and -not $invokedB; $try++) {
+                    Start-Sleep -Seconds 2
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                    if ($r.code -eq 0) { $invokedB = $true } else { Write-Output "  B intento $try : control aún no habilitado (exit=$($r.code))" }
+                }
                 Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
-                if ($r.code -ne 0) { Fail "escenario B: invoke 'Plan vs Real' falló (exit=$($r.code))" }
+                if (-not $invokedB) { Fail "escenario B: invoke 'Plan vs Real' falló tras 12 intentos/24 s (exit=$($r.code))" }
                 else {
                     Start-Sleep -Seconds 3
                     $script:proc.Refresh()
@@ -636,9 +653,16 @@ public static class Win32Geom {
             Ok "D1b: captura del splash tomada (evidencia visual)"
 
             # D2: entrar al Demo → título 'DataExtractor — DEMO' + badge permanente.
-            $r = Run-Tool winapp @('ui', 'invoke', 'Probar Demo', '-a', $procIdD, '--type', 'Button')
+            # REM-003: reintentos con backoff (habilitación al fin de la precarga).
+            $r = $null
+            $invokedDemo = $false
+            for ($try = 1; $try -le 12 -and -not $invokedDemo; $try++) {
+                Start-Sleep -Seconds 2
+                $r = Run-Tool winapp @('ui', 'invoke', 'Probar Demo', '-a', $procIdD, '--type', 'Button')
+                if ($r.code -eq 0) { $invokedDemo = $true } else { Write-Output "  D2 intento $try : botón aún no habilitado (exit=$($r.code))" }
+            }
             Save-Evidence "artifacts_uia_invoke_probar_demo.txt" $r.out
-            if ($r.code -ne 0) { Fail "D2: invoke 'Probar Demo' falló (exit=$($r.code))" }
+            if (-not $invokedDemo) { Fail "D2: invoke 'Probar Demo' falló tras 12 intentos/24 s (exit=$($r.code))" }
             else {
                 Start-Sleep -Seconds 4
                 $script:proc.Refresh()
