@@ -575,30 +575,54 @@ public static class Win32Geom {
             $r = Run-Tool winapp @('ui', 'wait-for', 'DataExtractor', '-a', $procIdB, '--timeout', '30000')
             if ($r.code -ne 0) { Fail "escenario B: wait-for falló (exit=$($r.code))" }
             else {
-                # REM-003: reintentos con backoff (MainWindow recién construida tras
-                # 'Continuar'; la precarga habilita los controles).
+                # REM-003 (causa raíz): el proceso está en el SPLASH — 'Plan vs Real'
+                # pertenece a MainWindow, que SOLO existe tras pulsar 'Continuar'.
+                # Antes se invocaba Plan vs Real sobre el splash → 'No element found'.
+                # Secuencia real: Continuar (reintentos hasta habilitación) → MainWindow → navegar.
                 $r = $null
-                $invokedB = $false
-                for ($try = 1; $try -le 12 -and -not $invokedB; $try++) {
+                $invokedCont = $false
+                for ($try = 1; $try -le 12 -and -not $invokedCont; $try++) {
                     Start-Sleep -Seconds 2
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
-                    if ($r.code -eq 0) { $invokedB = $true } else { Write-Output "  B intento $try : control aún no habilitado (exit=$($r.code))" }
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Continuar', '-a', $procIdB, '--type', 'Button')
+                    if ($r.code -eq 0) { $invokedCont = $true } else { Write-Output "  B intento $try : Continuar aún no habilitado (exit=$($r.code))" }
                 }
-                Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
-                if (-not $invokedB) { Fail "escenario B: invoke 'Plan vs Real' falló tras 12 intentos/24 s (exit=$($r.code))" }
+                Save-Evidence "artifacts_uia_invoke_continuar_escB.txt" $r.out
+                if (-not $invokedCont) {
+                    Fail "escenario B: invoke 'Continuar' falló tras 12 intentos/24 s (exit=$($r.code))"
+                }
                 else {
-                    Start-Sleep -Seconds 3
-                    $script:proc.Refresh()
-                    if ($script:proc.HasExited) { Fail "escenario B: proceso murió al navegar (exit=$($script:proc.ExitCode))" }
+                    Ok "escenario B: 'Continuar' invocado — construyendo MainWindow (modo Real)"
+                    $r = Run-Tool winapp @('ui', 'wait-for', 'Resumen del estado de DataExtractor', '-a', $procIdB, '--timeout', '45000')
+                    if ($r.code -ne 0) {
+                        Fail "escenario B: MainWindow no apareció tras Continuar (exit=$($r.code))"
+                    }
                     else {
-                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdB, '--depth', '6')
-                        Save-Evidence "artifacts_uia_tree_planreal_escB.txt" $r.out
-                        $treeB = ConvertTo-Plain $r.out
-                        if ($r.code -ne 0) { Fail "escenario B: inspect falló (exit=$($r.code))" }
-                        elseif ($treeB -match 'No hay una conexión activa') { Ok "escenario B: PlanRealView rama-CONEXIÓN ('No hay una conexión activa') con perfiles '[]' — sin plantilla, sin SQL, sin crash" }
-                        elseif ($treeB -match 'Falta el libro del plan') { Fail "escenario B: se esperaba rama-conexión pero apareció rama-libro (¿'[]' no vació los perfiles?)" }
-                        else { Fail "escenario B: PlanRealView sin estado controlado reconocible" }
-                        if ($treeB -match 'Reintentar') { Ok "escenario B: botón Reintentar presente" } else { Fail "escenario B: botón Reintentar ausente" }
+                        $r = $null
+                        $invokedB = $false
+                        for ($try = 1; $try -le 6 -and -not $invokedB; $try++) {
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                            if ($r.code -eq 0) { $invokedB = $true } else { Write-Output "  B intento $try : Plan vs Real aún no disponible (exit=$($r.code))" }
+                        }
+                        Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
+                        if (-not $invokedB) {
+                            Fail "escenario B: invoke 'Plan vs Real' falló tras MainWindow (exit=$($r.code))"
+                        }
+                        else {
+                            Start-Sleep -Seconds 3
+                            $script:proc.Refresh()
+                            if ($script:proc.HasExited) { Fail "escenario B: proceso murió al navegar (exit=$($script:proc.ExitCode))" }
+                            else {
+                                $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdB, '--depth', '6')
+                                Save-Evidence "artifacts_uia_tree_planreal_escB.txt" $r.out
+                                $treeB = ConvertTo-Plain $r.out
+                                if ($r.code -ne 0) { Fail "escenario B: inspect falló (exit=$($r.code))" }
+                                elseif ($treeB -match 'No hay una conexión activa') { Ok "escenario B: PlanRealView rama-CONEXIÓN ('No hay una conexión activa') con perfiles '[]' — sin plantilla, sin SQL, sin crash" }
+                                elseif ($treeB -match 'Falta el libro del plan') { Fail "escenario B: se esperaba rama-conexión pero apareció rama-libro (¿'[]' no vació los perfiles?)" }
+                                else { Fail "escenario B: PlanRealView sin estado controlado reconocible" }
+                                if ($treeB -match 'Reintentar') { Ok "escenario B: botón Reintentar presente" } else { Fail "escenario B: botón Reintentar ausente" }
+                            }
+                        }
                     }
                 }
             }
