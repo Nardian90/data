@@ -44,7 +44,15 @@ public static class SelftestRecursos
                 Check($"token:{b}", v is SolidColorBrush sb && sb.Color != default,
                       v is SolidColorBrush sb2 ? sb2.Color.ToString() : v?.ToString() ?? "AUSENTE");
             }
-            Check("token:Font.Body", Application.Current.TryFindResource("Font.Body") is string);
+            // REM-003/B: Font.Body y Font.Heading son <FontFamily> reales desde REM-001
+            // (un sys:String aplicado a TextElement.FontFamily lanza InvalidCastException
+            // en GetTypeface al medir). Se verifica el tipo CORRECTO y SU CONTENIDO.
+            var fb = Application.Current.TryFindResource("Font.Body") as System.Windows.Media.FontFamily;
+            Check("token:Font.Body", fb is not null && !string.IsNullOrEmpty(fb.Source),
+                  fb?.Source ?? "AUSENTE");
+            var fh = Application.Current.TryFindResource("Font.Heading") as System.Windows.Media.FontFamily;
+            Check("token:Font.Heading", fh is not null && !string.IsNullOrEmpty(fh.Source),
+                  fh?.Source ?? "AUSENTE");
             Check("token:Space.S", Application.Current.TryFindResource("Space.S") is double);
             Check("token:Radius.Card", Application.Current.TryFindResource("Radius.Card") is CornerRadius);
 
@@ -65,6 +73,35 @@ public static class SelftestRecursos
                 var g = Application.Current.TryFindResource(key);
                 Check($"icono:{key}", g is Geometry geo && !geo.IsEmpty(),
                       g is Geometry ? "Geometry ok" : $"tipo={g?.GetType().Name ?? "AUSENTE"}");
+            }
+
+            // REM-003/B: medición REAL de TextBlock con los tokens tipográficos
+            // aplicados por los estilos (reproduce el camino que lanzaba
+            // InvalidCastException en GetTypeface: FontFamily inválida → aquí fallaría).
+            {
+                var tbBody = new System.Windows.Controls.TextBlock { Text = "Prueba de render tipográfico 123" };
+                tbBody.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "Font.Body");
+                tbBody.Measure(new System.Windows.Size(400, 200));
+                Check("render:textblock-body-medible",
+                      tbBody.DesiredSize.Width > 0 && tbBody.DesiredSize.Height > 0,
+                      $"{tbBody.DesiredSize.Width:F1}x{tbBody.DesiredSize.Height:F1}px");
+
+                var tbHead = new System.Windows.Controls.TextBlock { Text = "Título de prueba" };
+                tbHead.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "Font.Heading");
+                tbHead.Measure(new System.Windows.Size(400, 200));
+                Check("render:textblock-heading-medible",
+                      tbHead.DesiredSize.Width > 0 && tbHead.DesiredSize.Height > 0,
+                      $"{tbHead.DesiredSize.Width:F1}x{tbHead.DesiredSize.Height:F1}px");
+
+                // Estilo de vista (TxtTitulo): aplicación por estilo + medición real — el
+                // camino EXACTO que lanzaba InvalidCastException con sys:String.
+                var tbEstilo = new System.Windows.Controls.TextBlock { Text = "Estilo TxtTitulo" };
+                tbEstilo.Style = (Style)Application.Current.FindResource("TxtTitulo");
+                tbEstilo.Measure(new System.Windows.Size(400, 200));
+                var ffEstilo = tbEstilo.GetValue(System.Windows.Documents.TextElement.FontFamilyProperty) as System.Windows.Media.FontFamily;
+                Check("render:textblock-estilo-txttitulo",
+                      tbEstilo.DesiredSize.Width > 0 && ffEstilo is not null && !string.IsNullOrEmpty(ffEstilo.Source),
+                      $"medida={tbEstilo.DesiredSize.Width:F1}x{tbEstilo.DesiredSize.Height:F1}px familia={ffEstilo?.Source}");
             }
 
             // 3) Construcción REAL de las ventanas del producto (sin Show).
