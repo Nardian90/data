@@ -214,6 +214,10 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             FileName = $"PlanReal{sufijo}_{AñoSel}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
         };
         if (dlg.ShowDialog() != true) return;
+        // REV-001/DEF-03: paridad pantalla-export — ConsultarAsync exige al menos un
+        // mes; sin este guard, desmarcar todos los meses tras una consulta válida
+        // exportaba TODO el año (población que la pantalla se niega a mostrar).
+        if (MesesSeleccionados().Count == 0) { Estado = "Seleccione al menos un mes."; return; }
         Ocupado = true;
         Estado = "Exportando todas las filas de la consulta…";
         _cts = new CancellationTokenSource();

@@ -184,7 +184,10 @@ public partial class ValesView : UserControl
 
     private async void IrPagina(int pagina)
     {
-        if (Proveedor() is null) return;
+        // REV-001/DEF-02: guard de CONSULTA PREVIA (regresión del PR: se eliminó la
+        // comprobación de _totales; Grid_Sorting llamaba IrPagina(1) sin consulta y
+        // disparaba una consulta no solicitada con rango por defecto).
+        if (Proveedor() is null || _totales is null) return;
         _filtrosActuales.Pagina = pagina;
         _filtrosActuales.PorPagina = PorPagina();
         _cts = new CancellationTokenSource();

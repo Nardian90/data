@@ -8,7 +8,8 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Brush.Background}"
         Icon="Assets/dataextractor.ico"
-        FontFamily="Segoe UI" KeyboardNavigation.TabNavigation="Continue">
+        FontFamily="Segoe UI" KeyboardNavigation.TabNavigation="Continue"
+        TextElement.Foreground="{DynamicResource Brush.Text}">
 
     <!-- PR #5 — composición Zen: sidebar contraíble (232↔56) + área de contenido
          + barra de estado inferior con entorno/conexión/versión. Título dinámico

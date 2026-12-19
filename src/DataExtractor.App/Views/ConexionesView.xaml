@@ -1,7 +1,8 @@
 <UserControl x:Class="DataExtractor.App.Views.ConexionesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:DataExtractor.App.Controls">
+             xmlns:controls="clr-namespace:DataExtractor.App.Controls"
+    TextElement.Foreground="{DynamicResource Brush.Text}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10,6" MaxWidth="860" HorizontalAlignment="Left">
             <TextBlock Text="Conexiones" Style="{StaticResource TxtTitulo}"/>

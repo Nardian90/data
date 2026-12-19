@@ -22,10 +22,15 @@
     <SolidColorBrush x:Key="Brush.OnAccent" Color="#04120B"/>
     <SolidColorBrush x:Key="Brush.AccentSurface" Color="#0B331A"/>
     <SolidColorBrush x:Key="Brush.Border" Color="#1F2937"/>
-    <SolidColorBrush x:Key="Brush.Success" Color="#2E9E6B"/>
+    <!-- REV-001: #2E9E6B → #3FBF8A: el anterior daba 4.14:1 sobre AccentSurface
+         (texto de estado «Conexión correcta»); AA exige 4.5. Mismo rol, identidad verde. -->
+    <SolidColorBrush x:Key="Brush.Success" Color="#3FBF8A"/>
     <SolidColorBrush x:Key="Brush.Warning" Color="#F0B03C"/>
     <SolidColorBrush x:Key="Brush.OnWarning" Color="#241703"/>
     <SolidColorBrush x:Key="Brush.Danger" Color="#F87171"/>
     <SolidColorBrush x:Key="Brush.Disabled" Color="#2A3140"/>
     <SolidColorBrush x:Key="Brush.Focus" Color="#34D399"/>
+    <!-- REV-001: superficie translúcida de overlay modal (scrim). Oscuro sobre
+         oscuro: el texto Brush.Text encima mantiene contraste AA real. -->
+    <SolidColorBrush x:Key="Brush.Overlay" Color="#D905070A"/>
 </ResourceDictionary>

@@ -166,6 +166,34 @@ function Invoke-MainFlow {
     if ($selfProc.ExitCode -ne 0) { Fail "U17 REAL: JSON PASS pero exit=$($selfProc.ExitCode) (inconsistencia del proceso)"; return }
     Ok "U17 REAL: recursos WPF resueltos y ventanas construidas en STA ($($st.total) checks, 0 fallas)"
 
+    # ══════════ [2c] REV-001: selftest de CONTRASTE WCAG (--selftest-contraste) ══════════
+    # Aplica Dark y Light, construye las vistas reales, mide fg/bg EFECTIVOS del
+    # árbol visual (herencia incluida) y falla si algún texto incumple AA
+    # (4.5:1 normal / 3:1 grande). Detectó el defecto reportado (texto negro
+    # heredado sobre tarjetas oscuras: 1.11:1) que el smoke anterior no veía.
+    Write-Output "=== [2c] selftest de contraste WCAG (--selftest-contraste, árbol visual real) ==="
+    $evidenciaContraste = "$PWD\publish\selftest_contraste.json"
+    $psiCon = New-Object System.Diagnostics.ProcessStartInfo
+    $psiCon.FileName = "$PWD\publish\DataExtractor.exe"
+    $psiCon.Arguments = "--selftest-contraste"
+    $psiCon.UseShellExecute = $false
+    $psiCon.RedirectStandardOutput = $true
+    $psiCon.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+    $conProc = [System.Diagnostics.Process]::Start($psiCon)
+    $conOut = $conProc.StandardOutput.ReadToEnd()
+    $conProc.WaitForExit(120000) | Out-Null
+    Save-Evidence "artifacts_selftest_contraste.txt" $conOut
+    if (Test-Path -LiteralPath $evidenciaContraste) { Copy-Item -LiteralPath $evidenciaContraste "artifacts_selftest_contraste.json" -Force }
+    if ($conProc.ExitCode -ne 0) {
+        Fail "REV-001: selftest de contraste FAIL (exit=$($conProc.ExitCode)) — ver artifacts_selftest_contraste.txt/json"
+        return
+    }
+    $contraste = $null
+    if (Test-Path -LiteralPath "artifacts_selftest_contraste.json") {
+        $contraste = (Get-Content -LiteralPath "artifacts_selftest_contraste.json" -Raw) | ConvertFrom-Json
+        Ok "REV-001: contraste WCAG AA sobre árbol visual real: $($contraste.checks - $contraste.fallas)/$($contraste.checks) pares OK en Dark+Light (0 incumplimientos)"
+    } else { Ok "REV-001: contraste WCAG superado (sin JSON de detalle: $conOut)" }
+
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -795,6 +823,46 @@ public static class Win32Geom {
                                 else { Warn "D7d: appsettings.json aún no refleja 'dark' tras restaurar (best-effort)" }
                             }
                             Ok "D7e: tema restaurado a Oscuro (preferencia de trabajo)"
+
+                            # ═══ REV-001 Fase F: MATRIZ DE CAPTURAS Dark+Light por superficie ═══
+                            # Navega TODAS las vistas en cada tema y captura PNG real de cada una.
+                            # Evidencia visual auténtica del runner para la auditoría de contraste.
+                            $superficies = @(
+                                @{ nav = 'Inicio';         ficha = 'inicio' },
+                                @{ nav = 'Plan vs Real';   ficha = 'planreal' },
+                                @{ nav = 'Consultas';      ficha = 'consultas' },
+                                @{ nav = 'Vales de salida'; ficha = 'vales' },
+                                @{ nav = 'Diagnóstico';    ficha = 'diagnostico' },
+                                @{ nav = 'Configuración';  ficha = 'config' }
+                            )
+                            foreach ($temaCaptura in @('dark', 'light')) {
+                                if ($temaCaptura -eq 'light') {
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                                    Start-Sleep -Seconds 2
+                                }
+                                foreach ($sup in $superficies) {
+                                    $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton')
+                                    if ($r.code -ne 0) {
+                                        # navegación por UIA no disponible para esta superficie: reintentos cortos
+                                        $navOk = $false
+                                        for ($t2 = 1; $t2 -le 3 -and -not $navOk; $t2++) { Start-Sleep -Seconds 2; $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton'); if ($r.code -eq 0) { $navOk = $true } }
+                                        if (-not $navOk) { Fail "REV-001 F: navegar a '$($sup.nav)' falló en tema $temaCaptura (exit=$($r.code))"; continue }
+                                    }
+                                    Start-Sleep -Seconds 2
+                                    $shot = "artifacts_superficie_$($sup.ficha)_$($temaCaptura).png"
+                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\$shot")
+                                    if ($r.code -eq 0 -and (Test-Path $shot)) { Ok "REV-001 F: captura $temaCaptura de '$($sup.nav)' → $shot" }
+                                    else { Fail "REV-001 F: captura $temaCaptura de '$($sup.nav)' falló (exit=$($r.code))" }
+                                }
+                            }
+                            # volver al estado de trabajo (Oscuro, Inicio)
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'RadioButton')
                         } else { Fail "D7: invoke 'Claro' falló (exit=$($r.code))" }
                     } else { Fail "D7: invoke 'Configuración' falló en Demo" }
 

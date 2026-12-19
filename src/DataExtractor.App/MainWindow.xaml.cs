@@ -78,6 +78,10 @@ public partial class MainWindow : Window
             System.Windows.Input.Key.D6 => NavDiagnostico,
             _ => NavConfig,
         };
+        // REV-001/DEF-01: IsChecked programático NO respeta IsEnabled (WPF), y en
+        // Demo 'Conexiones' está deshabilitado → Ctrl+2 navegaba igualmente a la
+        // vista de perfiles reales. Se salta cualquier destino deshabilitado.
+        if (destino.IsEnabled == false) { e.Handled = true; return; }
         destino.IsChecked = true;
         destino.Focus();
         e.Handled = true;

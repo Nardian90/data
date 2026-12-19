@@ -1,6 +1,7 @@
 <UserControl x:Class="DataExtractor.App.Views.ValesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    TextElement.Foreground="{DynamicResource Brush.Text}">
     <Grid Margin="10,6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -222,7 +223,9 @@
 
         <!-- Overlay de carga -->
         <Border x:Name="Overlay" Grid.Row="0" Grid.RowSpan="4" Visibility="Collapsed"
-                Background="#B3FFFFFF">
+                Background="{DynamicResource Brush.Overlay}"><!-- REV-001: era #B3FFFFFF
+                hardcoded (blanco 70%): en Dark componía ~#B4B5B6 con texto E4E4E7 → 1.62:1.
+                Token semántico por tema. -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ProgressBar Style="{StaticResource Progreso}" Width="260" Margin="0,0,0,12"/>
                 <TextBlock x:Name="OverlayTxt" Text="Consultando…" FontSize="13"

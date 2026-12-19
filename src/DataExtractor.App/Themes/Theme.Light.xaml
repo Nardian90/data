@@ -25,4 +25,6 @@
     <SolidColorBrush x:Key="Brush.Danger" Color="#B3261E"/>
     <SolidColorBrush x:Key="Brush.Disabled" Color="#C4CBD2"/>
     <SolidColorBrush x:Key="Brush.Focus" Color="#0F7B4F"/>
+    <!-- REV-001: scrim claro translúcido, par de Dark. -->
+    <SolidColorBrush x:Key="Brush.Overlay" Color="#D9F4F6F8"/>
 </ResourceDictionary>

@@ -39,6 +39,15 @@ public sealed class AppState
 
     public void CargarPerfiles()
     {
+        // REV-001/DEF-01: fail-closed en Demo — NUNCA se lee connections.json dentro
+        // del modo Demo (aislamiento documentado en SEGURIDAD.md; antes este método
+        // leía el perfil real sin guard y ConexionesView lo invocaba en su ctor).
+        if (Modo == ModoApp.Demo)
+        {
+            Perfiles = new System.Collections.Generic.List<ConnectionProfile>();
+            PerfilActivo = null;
+            return;
+        }
         Perfiles = Store.Load();
         PerfilActivo ??= Perfiles.FirstOrDefault();
     }

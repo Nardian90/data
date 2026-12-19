@@ -14,10 +14,27 @@ public partial class ConexionesView : UserControl
     public ConexionesView()
     {
         InitializeComponent();
+        // REV-001/DEF-01: en Demo NO se cargan perfiles reales (fail-closed; el ctor
+        // ya no toca connections.json ni en lectura — antes CargarLista leía el
+        // perfil real aunque el usuario nunca navegara aquí).
+        if (AppState.Instance.Modo == ModoApp.Demo)
+        {
+            CargarEnEditor(null);
+            return;
+        }
         CargarLista();
         if (AppState.Instance.Perfiles.Count == 0)
             AppState.Instance.CargarPerfiles();
         CargarEnEditor(AppState.Instance.PerfilActivo ?? AppState.Instance.Perfiles.FirstOrDefault());
+    }
+
+    /// <summary>REV-001/DEF-01: cualquier operación de persistencia dentro de Demo se
+    /// deniega de forma visible (fail-closed con feedback, nunca silenciosa).</summary>
+    private bool DenegarEnDemo(string operacion)
+    {
+        if (AppState.Instance.Modo != ModoApp.Demo) return false;
+        Mostrar(ok: false, $"Operación denegada: {operacion} no está disponible en modo Demo (datos sintéticos, sin persistencia real).");
+        return true;
     }
 
     private void CargarLista()
@@ -148,6 +165,8 @@ public partial class ConexionesView : UserControl
 
     private void Guardar(object sender, RoutedEventArgs e)
     {
+        if (DenegarEnDemo("Guardar perfil")) return;   // REV-001/DEF-01: sin escrituras reales en Demo
+
         // REMEDIACIÓN 009: transaccionalidad memoria+disco. El editor produce un CLON
         // (LeerEditor); la política se aplica a la copia; TrySave construye la lista
         // resultante SIN tocar la lista viva; el archivo se escribe; y SOLO tras
@@ -211,6 +230,8 @@ public partial class ConexionesView : UserControl
 
     private void BorrarPerfil(object sender, RoutedEventArgs e)
     {
+        if (DenegarEnDemo("Eliminar perfil")) return;   // REV-001/DEF-01
+
         // REMEDIACIÓN 010 — eliminación TRANSACCIONAL memoria+disco: primero se
         // persiste (vía TryDelete, que construye la lista nueva SIN tocar la viva y
         // usa la sustitución atómica del Store); SOLO tras confirmar el reemplazo
@@ -249,7 +270,10 @@ public partial class ConexionesView : UserControl
     {
         Resultado.Visibility = Visibility.Visible;
         ResultadoTxt.Text = msg;
-        Resultado.Background = ok ? new SolidColorBrush(Color.FromRgb(0xEC, 0xFD, 0xF5)) : new SolidColorBrush(Color.FromRgb(0xFE, 0xF2, 0xF2));
-        ResultadoTxt.Foreground = ok ? new SolidColorBrush(Color.FromRgb(0x06, 0x5F, 0x46)) : new SolidColorBrush(Color.FromRgb(0x99, 0x1B, 0x1B));
+        // REV-001: colores por tokens del tema (antes FromRgb fijos: ignoraban el
+        // tema activo). AccentSurface/Danger se adaptan a Dark y Light.
+        var app = Application.Current;
+        Resultado.Background = (System.Windows.Media.Brush)app.FindResource(ok ? "Brush.AccentSurface" : "Brush.SurfaceElevated");
+        ResultadoTxt.Foreground = (System.Windows.Media.Brush)app.FindResource(ok ? "Brush.Success" : "Brush.Danger");
     }
 }

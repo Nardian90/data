@@ -45,6 +45,13 @@ public partial class App : Application
             Environment.Exit(Services.SelftestRecursos.Ejecutar());
             return;
         }
+        // REV-001 Fase E: autoprueba de CONTRASTE WCAG sobre el árbol visual real
+        // (aplica ambos temas, mide fg/bg efectivos de las vistas y falla si AA se incumple).
+        if (e.Args.Contains("--selftest-contraste"))
+        {
+            Environment.Exit(Services.SelftestContraste.Ejecutar());
+            return;
+        }
         // PR #5: captura global de arranque — un fallo de recursos/XAML deja evidencia
         // en disco (crash_log.txt junto al exe) en lugar de un exit mudo; la app muere
         // con el mismo código pero el diagnóstico sobrevive para el smoke.

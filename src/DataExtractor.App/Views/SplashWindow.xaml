@@ -6,7 +6,8 @@
         Width="480" Height="300" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="True"
         Background="{DynamicResource Brush.Background}"
-        MouseLeftButtonDown="Arrastrar">
+        MouseLeftButtonDown="Arrastrar"
+        TextElement.Foreground="{DynamicResource Brush.Text}">
     <!-- REM-001: sin AllowsTransparency (composición de capa no garantizada en
          runners de CI); el marco redondeado lo aporta el Border interno. -->
     <Window.Resources/>

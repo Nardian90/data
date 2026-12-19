@@ -2277,6 +2277,120 @@ Console.WriteLine("\n[U23] Transición de entornos: Demo→Real limpia el estado
 }
 
 
+// ═════════════════════════════════════════════════════════════════
+// [U24] ACCESIBILIDAD DE CONTRASTE (REV-001) — cálculo WCAG + pares por superficie
+// ═════════════════════════════════════════════════════════════════
+Console.WriteLine("\n[U24] Accesibilidad de contraste (REV-001): WCAG sobre tokens reales");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var appThemes = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
+        "src", "DataExtractor.App", "Themes"));
+    var fDark = Path.Combine(appThemes, "Theme.Dark.xaml");
+    var fLight = Path.Combine(appThemes, "Theme.Light.xaml");
+    if (File.Exists(fDark) && File.Exists(fLight))
+    {
+        var dark = File.ReadAllText(fDark);
+        var light = File.ReadAllText(fLight);
+
+        static double Lum24(string h)
+        {
+            h = h.Trim().TrimStart('#');
+            double F(double v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+            return 0.2126 * F(Convert.ToInt32(h[..2], 16)) + 0.7152 * F(Convert.ToInt32(h[2..4], 16)) + 0.0722 * F(Convert.ToInt32(h[4..6], 16));
+        }
+        static double Ratio24(string a, string b)
+        {
+            var l1 = Lum24(a); var l2 = Lum24(b);
+            return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+        }
+        static string Val24(string xaml, string token)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(xaml,
+                $"x:Key=\"{token}\"[^>]*Color=\"(#[0-9A-Fa-f]{{6}})\"");
+            return m.Groups[1].Value;
+        }
+        string T((string dark, string light) par, string token) => Val24(par.dark, token) is var v && v.Length == 7 ? v : Val24(par.light, token);
+
+        // U24-1: SANITY del cálculo WCAG (valores canónicos WCAG: negro/blanco = 21:1).
+        CheckEq("U24-1a: WCAG sanity #000000/#FFFFFF = 21.00", (decimal)Math.Round(Ratio24("#000000", "#FFFFFF"), 2), 21.00m, 0.01m);
+        Check("U24-1b: WCAG sanity blanco/negro simétrico = 21:1", Math.Abs(Ratio24("#FFFFFF", "#000000") - 21.0) < 0.01);
+        // Par del defecto original: negro puro sobre Surface Dark #0D1117 debe medirse < 4.5.
+        Check("U24-1c: el par defectuoso ORIGINAL (negro/superficie oscura) es detectado por el cálculo",
+              Ratio24("#000000", "#0D1117") < 4.5);
+
+        // U24-2: TODOS los tokens de texto sobre TODAS las superficies en ambos temas.
+        var pares = new (string tema, string xaml, string[] textos, string[] fondos)[]
+        {
+            ("DARK", dark,  new[]{ "Brush.Text", "Brush.TextSecondary" }, new[]{ "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.SurfaceAlt", "Brush.AccentSurface" }),
+            ("LIGHT", light, new[]{ "Brush.Text", "Brush.TextSecondary" }, new[]{ "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.SurfaceAlt", "Brush.AccentSurface" }),
+        };
+        int malos = 0;
+        foreach (var (tema, xaml, textos, fondos) in pares)
+            foreach (var t in textos)
+            {
+                var fg = Val24(xaml, t);
+                foreach (var f in fondos)
+                {
+                    var bg = Val24(xaml, f);
+                    if (bg.Length != 7 || fg.Length != 7) continue;
+                    if (Ratio24(fg, bg) < 4.5) malos++;
+                }
+            }
+        Check($"U24-2: tokens de texto ≥ 4.5:1 sobre TODAS las superficies en ambos temas (pares fallando: {malos})", malos == 0);
+
+        // U24-3: pares de acción/estado (componentes: ≥ 3:1; texto sobre el componente: ≥ 4.5:1).
+        var onAccD = Ratio24(Val24(dark, "Brush.OnAccent"), Val24(dark, "Brush.Accent"));
+        var onAccL = Ratio24(Val24(light, "Brush.OnAccent"), Val24(light, "Brush.Accent"));
+        var onWarnD = Ratio24(Val24(dark, "Brush.OnWarning"), Val24(dark, "Brush.Warning"));
+        var onWarnL = Ratio24(Val24(light, "Brush.OnWarning"), Val24(light, "Brush.Warning"));
+        Check("U24-3a: OnAccent/Accent ≥ 4.5:1 en Dark y Light", onAccD >= 4.5 && onAccL >= 4.5);
+        Check("U24-3b: OnWarning/Warning ≥ 4.5:1 en Dark y Light", onWarnD >= 4.5 && onWarnL >= 4.5);
+
+        // U24-4: estado Success (texto) sobre AccentSurface (fondo del mensaje ok) — la
+        // pareja que REV-001 encontró en 4.14:1 con el verde antiguo.
+        Check("U24-4: Success/AccentSurface ≥ 4.5:1 (fix REV-001 del par 4.14:1)",
+              Ratio24(Val24(dark, "Brush.Success"), Val24(dark, "Brush.AccentSurface")) >= 4.5);
+
+        // U24-5: el token Overlay NUEVO existe en ambos temas y es semitransparente
+        // (alpha 0xD9 = 85%: scrim que preserva el fondo del tema).
+        var ovD = System.Text.RegularExpressions.Regex.Match(dark, "x:Key=\"Brush.Overlay\"[^>]*Color=\"(#[0-9A-Fa-f]{8})\"");
+        var ovL = System.Text.RegularExpressions.Regex.Match(light, "x:Key=\"Brush.Overlay\"[^>]*Color=\"(#[0-9A-Fa-f]{8})\"");
+        Check("U24-5: Brush.Overlay semitransparente por tema (8 hex, alpha ≠ FF) — antes #B3FFFFFF fijo",
+              ovD.Success && ovL.Success
+              && ovD.Groups[1].Value[..3] == "#D9" && ovL.Groups[1].Value[..3] == "#D9");
+
+        // U24-6 (DEF-06 de la auditoría): regex de literales AMPLIADO a 8 dígitos y
+        // escaneando también el code-behind de las vistas.
+        var appRoot = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.App"));
+        var fuentes = Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.xaml")
+            .Concat(Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.cs"))
+            .Concat(new[] { Path.Combine(appRoot, "MainWindow.xaml"), Path.Combine(appRoot, "MainWindow.xaml.cs") })
+            .Where(f2 => !f2.EndsWith("SplashWindow.xaml"));
+        var hexEnVistas = new List<string>();
+        foreach (var f2 in fuentes)
+        {
+            var c = File.ReadAllText(f2);
+            foreach (var m in System.Text.RegularExpressions.Regex.Matches(c, @"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"))
+                hexEnVistas.Add($"{Path.GetFileName(f2)}:{m}");
+        }
+        // Excepciones documentadas: SplashWindow.xaml conserva el degradado del logo del PR#4.
+        Check($"U24-6: CERO colores hex literales en vistas+code-behind (regex 6-8 dígitos): {hexEnVistas.Count} hallados",
+              hexEnVistas.Count == 0);
+        foreach (var h in hexEnVistas.Take(5)) Console.WriteLine($"      {h}");
+
+        // U24-7: herencia de Foreground — TODAS las vistas fijan TextElement.Foreground
+        // en la raíz (la causa raíz del defecto reportado: default negro heredado).
+        var vistasXaml = Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.xaml")
+            .Concat(new[] { Path.Combine(appRoot, "MainWindow.xaml") });
+        var sinHerencia = vistasXaml.Where(f2 =>
+            !f2.EndsWith("SplashWindow.xaml") &&
+            !File.ReadAllText(f2).Contains("TextElement.Foreground")).ToList();
+        Check($"U24-7: TODAS las vistas+MainWindow fijan TextElement.Foreground en la raíz (sin herencia: {sinHerencia.Count})",
+              sinHerencia.Count == 0);
+    }
+    else Skip("U24: temas no disponibles en este checkout");
+}
+
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");
