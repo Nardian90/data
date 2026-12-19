@@ -10,7 +10,16 @@
         TextElement.Foreground="{DynamicResource Brush.Text}">
     <!-- REM-001: sin AllowsTransparency (composición de capa no garantizada en
          runners de CI); el marco redondeado lo aporta el Border interno. -->
-    <Window.Resources/>
+    <Window.Resources>
+        <!-- Botón cerrar del splash (WindowStyle="None" elimina los controles nativos de título) -->
+        <Style x:Key="BtnCerrarSplash" TargetType="Button" BasedOn="{StaticResource BtnFantasma}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,-8,-8,0"/>
+        </Style>
+    </Window.Resources>
 
     <!-- Splash PR #5: frameless, centrado, identidad. 5 pasos REALES publicados
          por el preload (SplashProgress); sin retardos artificiales. -->
@@ -24,6 +33,15 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
+
+            <!-- Botón cerrar (splash sin barra de título nativa) -->
+            <Button Grid.Row="0" x:Name="BtnCerrar" Style="{StaticResource BtnCerrarSplash}"
+                    Click="CerrarSplash" ToolTip="Cerrar"
+                    AutomationProperties.AutomationId="BtnCerrarSplash"
+                    AutomationProperties.Name="Cerrar">
+                <ctl:Icon Geometry="{StaticResource Icon.Action.Cerrar}" Width="14" Height="14"
+                          Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"/>
+            </Button>
 
             <!-- Marca: icono vectorial + nombre + versión -->
             <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">

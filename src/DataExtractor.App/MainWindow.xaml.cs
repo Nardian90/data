@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using DataExtractor.Platform.Runtime;
@@ -19,15 +21,28 @@ public partial class MainWindow : Window
     private System.Windows.Threading.DispatcherTimer? _notifTimer;
     private Action? _estadoHandler;   // REM-001/C6: referencía para desuscribir al cerrar
     private bool _sidebarExpandida = true;
+    private bool _geometriaRestaurada;
 
     private const string TituloReal = "DataExtractor — Consultas empresariales Versat";
     private const string TituloDemo = "DataExtractor — DEMO";
+
+    /// <summary>Ruta del archivo de persistencia de geometría de ventana.</summary>
+    private static readonly string EstadoArchivo =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DataExtractor", "window-state.json");
+
+    /// <summary>Estado guardado de la ventana (DIPs).</summary>
+    private record WindowEstado(double Width, double Height, double Left, double Top, WindowState State);
 
     public MainWindow(MainWindowViewModel vm)
     {
         InitializeComponent();
         _vm = vm;
         DataContext = vm;
+
+        // Posición manual: controlamos Left/Top exactamente para garantizar que la
+        // ventana quede dentro del área de trabajo (sin depender de CenterScreen).
+        WindowStartupLocation = WindowStartupLocation.Manual;
 
         // Enlaza eventos de las vistas con el estado global
         _conexiones.ConexionCambiada += (_, _) => { _ = _vm.RefrescarEstadoAsync(); };
@@ -37,14 +52,148 @@ public partial class MainWindow : Window
         AplicarEntorno();
         _estadoHandler = () => Dispatcher.Invoke(AplicarEntorno);
         AppState.Instance.EstadoCambio += _estadoHandler;
-        Closed += (_, _) => { AppState.Instance.EstadoCambio -= _estadoHandler; _vm.Desuscribir(); };   // REM-001/C6
+        Closed += (_, _) =>
+        {
+            AppState.Instance.EstadoCambio -= _estadoHandler;
+            _vm.Desuscribir();
+            GuardarGeometria();
+        };
         StatusVersion.Text = $"v{SplashWindow.VersionProducto}";
 
         // Navegación por teclado (Ctrl+1..7) — foco visible en cada item.
         PreviewKeyDown += NavegacionTeclado;
 
+        // Al inicializarse el handle se posiciona; al cargar el layout se ajusta
+        // el tamaño según el área de trabajo y el DPI real.
+        SourceInitialized += (_, _) => PosicionarVentana();
+        Loaded += (_, _) => AjustarTamanoAPantalla();
+
         _ = _vm.RefrescarEstadoAsync();
     }
+
+    #region Geometría de ventana (persistente, autocorrectiva, DPI-aware)
+
+    /// <summary>Factor de escala DPI (píxeles físicos por DIP).</summary>
+    private double FactorEscala => PresentacionVisual?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+
+    private PresentationSource? PresentacionVisual => PresentationSource.FromVisual(this);
+
+    /// <summary>
+    /// Posiciona la ventana dentro del área de trabajo. Restaura la geometría
+    /// guardada solo si es válida para el monitor y DPI actuales; si no, centra.
+    /// </summary>
+    private void PosicionarVentana()
+    {
+        var areaTrabajo = SystemParameters.WorkArea;
+        var escala = FactorEscala;
+        var maxAnchoDips = areaTrabajo.Width / escala;
+        var maxAltoDips = areaTrabajo.Height / escala;
+
+        var estado = CargarEstadoGuardado();
+        if (estado != null && GeometriaValida(estado, maxAnchoDips, maxAltoDips))
+        {
+            Left = estado.Left;
+            Top = estado.Top;
+            WindowState = estado.State;
+            _geometriaRestaurada = true;
+            if (WindowState == WindowState.Maximized)
+                WindowState = WindowState.Normal;
+        }
+        else
+        {
+            Left = Math.Max(0, (maxAnchoDips - ActualWidth) / 2);
+            Top = Math.Max(0, (maxAltoDips - ActualHeight) / 2);
+            WindowState = WindowState.Normal;
+        }
+    }
+
+    /// <summary>
+    /// Ajusta el tamaño de la ventana tras el primer layout, basándose en el
+    /// área de trabajo y el DPI real. Nunca excede el 92 % del área de trabajo
+    /// y respeta MinWidth/MinHeight del XAML.
+    /// </summary>
+    private void AjustarTamanoAPantalla()
+    {
+        var areaTrabajo = SystemParameters.WorkArea;
+        var escala = FactorEscala;
+        var maxAnchoDips = areaTrabajo.Width / escala;
+        var maxAltoDips = areaTrabajo.Height / escala;
+
+        // Tamaño objetivo: hasta el 92 % del área de trabajo en DIPs.
+        var anchoObjetivo = Math.Min(1200, maxAnchoDips * 0.92);
+        var altoObjetivo = Math.Min(700, maxAltoDips * 0.92);
+
+        // Aplicar mínimos del XAML.
+        anchoObjetivo = Math.Max(anchoObjetivo, MinWidth);
+        altoObjetivo = Math.Max(altoObjetivo, MinHeight);
+
+        // Nunca exceder el área de trabajo.
+        anchoObjetivo = Math.Min(anchoObjetivo, maxAnchoDips);
+        altoObjetivo = Math.Min(altoObjetivo, maxAltoDips);
+
+        // Solo aplicar si cambia significativamente (evitar bucles de layout).
+        if (Math.Abs(Width - anchoObjetivo) > 1 || Math.Abs(Height - altoObjetivo) > 1)
+        {
+            Width = anchoObjetivo;
+            Height = altoObjetivo;
+        }
+
+        // Re-centrar solo si no se restauró una posición guardada (respeta la
+        // posición que el usuario dejó al cerrar).
+        if (!_geometriaRestaurada)
+        {
+            Left = Math.Max(0, (maxAnchoDips - Width) / 2);
+            Top = Math.Max(0, (maxAltoDips - Height) / 2);
+        }
+    }
+
+    /// <summary>Verifica que una geometría guardada cabe en el área de trabajo actual.</summary>
+    private static bool GeometriaValida(WindowEstado e, double maxAnchoDips, double maxAltoDips)
+    {
+        // La barra de título debe quedar visible.
+        if (e.Top < 0 || e.Top + 30 > maxAltoDips) return false;
+        // La ventana no puede salir del área de trabajo.
+        if (e.Left < 0 || e.Top < 0) return false;
+        if (e.Left + e.Width > maxAnchoDips || e.Top + e.Height > maxAltoDips) return false;
+        // Tamaños razonables.
+        if (e.Width < 100 || e.Height < 100) return false;
+        return true;
+    }
+
+    /// <summary>Guarda la geometría actual (best-effort).</summary>
+    private void GuardarGeometria()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(EstadoArchivo);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var estado = new WindowEstado(Width, Height, Left, Top, WindowState);
+            var json = JsonSerializer.Serialize(estado);
+            File.WriteAllText(EstadoArchivo, json);
+        }
+        catch
+        {
+            // Preferencia de ventana: no romper la aplicación si no se puede persistir.
+        }
+    }
+
+    private WindowEstado? CargarEstadoGuardado()
+    {
+        try
+        {
+            if (!File.Exists(EstadoArchivo)) return null;
+            var json = File.ReadAllText(EstadoArchivo);
+            return JsonSerializer.Deserialize<WindowEstado>(json);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    #endregion
 
     /// <summary>Identidad del entorno activo: título de ventana + badge DEMO permanente.</summary>
     private void AplicarEntorno()

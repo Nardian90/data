@@ -135,4 +135,10 @@ public partial class SplashWindow : Window
     }
 
     private void Arrastrar(object sender, MouseButtonEventArgs e) => DragMove();
+
+    private void CerrarSplash(object sender, RoutedEventArgs e)
+    {
+        _cerrado = true;
+        Close();
+    }
 }
