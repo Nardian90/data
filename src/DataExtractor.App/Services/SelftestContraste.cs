@@ -120,29 +120,21 @@ public static class SelftestContraste
         return (fg, bg, nota);
     }
 
-    /// <summary>Foreground efectivo: valor local → herencia visual/ lógica → default WPF (negro).</summary>
-    private static Color? ForegroundEfectivo(TextBlock tb)
-    {
-        DependencyObject? cur = tb;
-        while (cur is not null)
-        {
-            if (cur is TextElement te && te.ReadLocalValue(TextElement.ForegroundProperty) is SolidColorBrush local
-                && local.Color.A > 0)
-                return local.Color;
-            if (cur is Control c && c.ReadLocalValue(Control.ForegroundProperty) is SolidColorBrush lc && lc.Color.A > 0)
-                return lc.Color;
-            cur = PadreVisual(cur);
-        }
-        // Sin valor en la cadena: default del sistema (TextElement.ForegroundMetaData = negro).
-        return Colors.Black;
-    }
+    /// <summary>Foreground EFECTIVO: el property system de WPF resuelve local +
+    /// Style setter + DynamicResource + herencia visual (TextElement.Foreground es
+    /// Inherits) en el propio getter. ReadLocalValue NO sirve aquí (no ve estilos ni
+    /// recursos): el primer run midió #000000 hasta en textos con estilo — defecto
+    /// del resolvedor corregido; el defecto ORIGINAL del producto (sin herencia en la
+    /// raíz) mide exactamente igual por esta vía, que es la que renderiza de verdad.</summary>
+    private static Color? ForegroundEfectivo(TextBlock tb) =>
+        tb.Foreground is SolidColorBrush scb && scb.Color.A > 0 ? scb.Color : null;
 
     private static (Color?, string?) FondoEfectivo(DependencyObject o)
     {
         DependencyObject cur = o;
         while (cur is not null)
         {
-            if (cur is Border b && b.Background is SolidColorBrush sb)
+            if (cur is Border b && b.Background is SolidColorBrush sb)   // getter EFECTIVO (style+resource+local)
             {
                 var c = sb.Color;
                 if (c.A == 0) { cur = PadreVisual(cur); continue; }
@@ -162,8 +154,12 @@ public static class SelftestContraste
         return (null, "sin-fondo-resoluble");
     }
 
-    private static DependencyObject? PadreVisual(DependencyObject o) =>
-        o is FrameworkElement fe && fe.Parent is DependencyObject p ? p : (o is System.Windows.Media.Visual v ? VisualTreeHelper.GetParent(v) : null);
+    private static DependencyObject? PadreVisual(DependencyObject o)
+    {
+        if (o is FrameworkElement { Parent: DependencyObject p }) return p;
+        if (o is System.Windows.Media.Visual v) return VisualTreeHelper.GetParent(v);
+        return null;
+    }
 
     private static Color? Componer(Color encima, Color? debajo)
     {
