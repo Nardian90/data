@@ -650,6 +650,14 @@ public static class Win32Geom {
             for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $script:proc.Refresh(); if ($script:proc.HasExited) { break } }
             if (-not $script:proc.HasExited) { $script:proc.Kill(); $script:proc.WaitForExit() }
         }
+        # REM-003 (causa raíz del FAIL D8 del run 12a9ae3): el fixture '[]' del
+        # escenario B sigue en disco cuando D arranca → cfgTrasDemo=True era del
+        # PROPIO SMOKE, no del Demo (el finally global solo actúa al terminar todo).
+        # D8 debe medir un arranque REALMENTE limpio: eliminar el fixture de B aquí.
+        if (Test-Path -LiteralPath $script:realCfg) {
+            Remove-Item -LiteralPath $script:realCfg -Force
+            "escenario D: fixture '[]' del escenario B eliminado antes del arranque limpio" | Out-File artifacts_perfil.txt -Append -Encoding utf8
+        }
         # arranque limpio: fixture '[]' ya restaurado/eliminado no importa — el Demo
         # no debe tocar connections.json en absoluto (se verifica después).
         $psiD = New-Object System.Diagnostics.ProcessStartInfo
