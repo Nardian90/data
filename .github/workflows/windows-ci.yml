@@ -69,7 +69,7 @@ jobs:
           if ($sig.Status -eq 'Valid') { Write-Host "Instalador FIRMADO por: $($sig.SignerCertificate.Subject)" }
           else { Write-Host "::warning::Instaladores SIN firma digital (no existe certificado en este proyecto). Windows puede mostrar SmartScreen." }
 
-      - name: "9) Smoke REAL del portable (ventana + renderer + preload, no solo 'vivo')"
+      - name: '9) Smoke REAL del portable: ventana + renderer + preload'
         shell: pwsh
         run: |
           # FASE I (ELECTRON-003): el smoke anterior solo comprobaba que el
@@ -81,17 +81,17 @@ jobs:
           $p = Start-Process -FilePath "release/DataExtractor-Portable-1.0.0.exe" -PassThru -ArgumentList "--smoke-test=$log"
           $deadline = (Get-Date).AddSeconds(45)
           $ok = $false
-          while ((Get-Date) -lt $deadline) {
+          while (((Get-Date) -lt $deadline) -and (-not $p.HasExited)) {
             if (Test-Path $log) {
               $content = Get-Content $log -Raw -ErrorAction SilentlyContinue
               if ($content -match 'SMOKE:ALL_OK') { $ok = $true; break }
               if ($content -match 'SMOKE:FAIL') { break }
             }
-            if ($p.HasExited) { break }
             Start-Sleep -Milliseconds 500
           }
+          Start-Sleep -Seconds 2
           if (Test-Path $log) { Write-Host "--- dx-smoke.log ---"; Get-Content $log }
-          if (-not $ok) { throw "Smoke FALLO: sin ventana/renderer/preload verificados (log: $log)" }
+          if (-not $ok) { throw "Smoke FALLO: sin SMOKE:ALL_OK (log: $log)" }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           Write-Host "SMOKE REAL OK: ventana + renderer + preload verificados"
 
