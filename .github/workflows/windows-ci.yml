@@ -21,9 +21,9 @@ jobs:
 
       - name: Instalar dependencias (npm ci, lockfile exacto)
         run: npm ci
-        env:
-          # msnodesqlv8 es opcional y compila nativo: en CI sin ODBC se omite sin romper el build
-          npm_config_optional: 'false'
+        # Nota: los optionals específicos de plataforma (rollup/esbuild win32) DEBEN
+        # instalarse o vite/vitest no arrancan (npm/cli#4828). msnodesqlv8 es opcional
+        # real: si su postinstall falla en el runner, se ignora (optionalDependencies).
 
       - name: Lint
         run: npm run lint
