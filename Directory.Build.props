@@ -1,9 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <!-- Permite COMPILAR el proyecto WPF (net10.0-windows) también desde
-         Linux/macOS. La ejecución del ejecutable generado sigue requiriendo
-         Windows (WPF). Solo es necesario para DataExtractor.App, pero se
-         define a nivel de solución para que cualquier build lo herede. -->
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-  </PropertyGroup>
-</Project>

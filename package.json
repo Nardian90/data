@@ -1,0 +1,45 @@
+{
+  "name": "dataextractor",
+  "productName": "DataExtractor",
+  "version": "1.0.0",
+  "description": "Consultas empresariales VERSAT para direcci\u00f3n, contabilidad y control (SQL Server, solo lectura)",
+  "private": true,
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && electron-builder",
+    "build:dir": "tsc -p tsconfig.electron.json && node scripts/copy-sql.mjs && vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint . --ext .ts,.tsx",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "decimal.js": "10.4.3",
+    "exceljs": "4.4.0",
+    "mssql": "11.0.1"
+  },
+  "optionalDependencies": {
+    "msnodesqlv8": "4.4.4"
+  },
+  "devDependencies": {
+    "@types/mssql": "9.1.5",
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "@vitejs/plugin-react": "4.3.4",
+    "electron": "33.3.1",
+    "electron-builder": "25.1.8",
+    "eslint": "9.17.0",
+    "typescript": "5.7.2",
+    "typescript-eslint": "8.18.1",
+    "vite": "6.0.7",
+    "vitest": "2.1.8",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "//": "msnodesqlv8 es opcional: solo se activa en Windows con autenticaci\u00f3n integrada (requiere ODBC Driver 18 instalado; documentado en README)."
+}
