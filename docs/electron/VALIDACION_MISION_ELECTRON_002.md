@@ -116,11 +116,11 @@ Workflow de 11 pasos: ODBC Driver 18 (choco) → npm ci → ESLint → tsc stric
 | Fase F: 8/8 consultas (tabla arriba) | **PASS** |
 | Identidad D4 (laboratorio) | **PASS** (35 ms, dx_test) |
 | ESLint / tsc strict (electron+renderer) | **0/0 / 0 errores** |
-| CI Windows runs 11-12 | **FAIL** (node-gyp msnodesqlv8 sin ODBC SDK) → corregido con choco msodbcsql18 (commit aa847b2); runs 13+ en curso al cierre |
+| CI Windows | **FAIL** ×5 → **SUCCESS** runs 21-22 @ `6f44e59`: iteraciones documentadas (aa847b2 choco→no existe; e3a7486 MSI LinkID=513871→obsoleto/redirecta a bing; 850b661 linkid=2378279 MSI real → ODBC OK pero runner sin Visual Studio; 6f44e59 `npmRebuild: false` — msnodesqlv8 usa prebuilds N-API estables). Artefacto 240 MB, SMOKE del portable OK, firma NotSigned reportada honestamente |
 | Conexión 192.168.26.200 | **BLOCKED** (sin ruta; script reproducible entregado) |
 
 ## 5. Riesgos abiertos
-1. **CI de aa847b2 pendiente** al cierre de este documento (ODBC vía chocolatey). Si choco falla por red del runner, alternativa: action oficial de instalación del MSI.
+1. ~~CI pendiente~~ **CI SUCCESS** (runs 21-22 @ 6f44e59): instaladores Setup+Portable firmados solo con el signtool de electron-builder (sin certificado propio: NotSigned verificado en el propio run).
 2. **Autenticación Windows integrada** no probada en máquina física con dominio (Linux aquí); driver empaquetado y mensajes accionables listos. Requiere validación del propietario en Windows 10 Enterprise x64.
 3. **192.168.26.200**: validar con `scripts/probar-pacocabrera.ps1` desde la red de la empresa y luego crear el perfil en la app (la contraseña solo se introduce en el formulario enmascarado o vía el perfil cifrado).
 4. Los instaladores del artefacto **no están firmados** (sin certificado Authenticode en el proyecto): Windows puede mostrar SmartScreen. Documentado honestamente en el CI.
