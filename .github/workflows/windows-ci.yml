@@ -24,8 +24,14 @@ jobs:
       - name: "0) Instalar ODBC Driver 18 for SQL Server (requisito msnodesqlv8)"
         shell: pwsh
         run: |
-          choco install msodbcsql18 -y --no-progress
-          $env:PATH = "C:\Program Files\Microsoft ODBC Driver 18 for SQL Server; $env:PATH"
+          # msodbcsql18 NO está en chocolatey community (paquete patentado):
+          # MSI oficial de Microsoft con aceptación de licencia silenciosa.
+          $msi = "$env:TEMP\msodbcsql18.msi"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?LinkID=513871" -OutFile $msi
+          Start-Process msiexec -ArgumentList "/i", $msi, "IACCEPTMSODBCSQLLICENSETERMS=YES", "/qn", "/norestart" -Wait -NoNewWindow
+          $drv = Get-OdbcDriver -Name "ODBC Driver 18*" -ErrorAction SilentlyContinue
+          if (-not $drv) { throw "ODBC Driver 18 no quedó instalado" }
+          Write-Host "ODBC instalado: $($drv.Name)"
 
       - name: "1) npm ci (lockfile exacto, optionals de plataforma incluidos)"
         run: npm ci
