@@ -3,7 +3,7 @@ import * as sql from 'mssql';
 const CFG = {
   server: process.env.DX_LAB_SERVER ?? '127.0.0.1', port: 1433,
   database: 'PacoCabrera_TEST', user: 'dx_test',
-  password: process.env.DX_LAB_PASS ?? 'DxReadOnly_2026!',
+  password: process.env.DX_LAB_PASS ?? '',
   options: { encrypt: false, trustServerCertificate: true },
 } as sql.config;
 async function main(): Promise<void> {

@@ -21,7 +21,7 @@ maybe('Exportación 240k en streaming (B5/B8)', () => {
 
     const pool = await new sql.ConnectionPool({
       server: LAB_URL, port: 1433, database: 'PacoCabrera_TEST',
-      user: 'dx_test', password: process.env.DX_LAB_PASS ?? 'DxReadOnly_2026!',
+      user: 'dx_test', password: process.env.DX_LAB_PASS ?? '',
       options: { encrypt: false, trustServerCertificate: true },
     } as never).connect();
     const entry = findById('anon-todo-ad')!;

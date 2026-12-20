@@ -19,7 +19,7 @@ maybe('Motor de sesiones contra laboratorio (integración real)', () => {
     const engine = await import('../electron/main/query-engine/engine');
     const pool = await new sql.ConnectionPool({
       server: LAB_URL, port: 1433, database: 'PacoCabrera_TEST',
-      user: 'dx_test', password: process.env.DX_LAB_PASS ?? 'DxReadOnly_2026!',
+      user: 'dx_test', password: process.env.DX_LAB_PASS ?? '',
       options: { encrypt: false, trustServerCertificate: true },
     } as never).connect();
     const entry = findById('adisponta')!;
@@ -54,7 +54,7 @@ maybe('Motor de sesiones contra laboratorio (integración real)', () => {
     const engine = await import('../electron/main/query-engine/engine');
     const pool = await new sql.ConnectionPool({
       server: LAB_URL, port: 1433, database: 'PacoCabrera_TEST',
-      user: 'dx_test', password: process.env.DX_LAB_PASS ?? 'DxReadOnly_2026!',
+      user: 'dx_test', password: process.env.DX_LAB_PASS ?? '',
       options: { encrypt: false, trustServerCertificate: true },
     } as never).connect();
     const entry = findById('anon-todo-ad')!;   // la más grande: 240k filas

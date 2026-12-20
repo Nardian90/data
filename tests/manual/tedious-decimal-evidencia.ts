@@ -14,7 +14,7 @@ const CFG = {
   port: 1433,
   database: 'PacoCabrera_TEST',
   user: 'dx_test',
-  password: process.env.DX_LAB_PASS ?? 'DxReadOnly_2026!',
+  password: process.env.DX_LAB_PASS ?? '',
   options: { encrypt: false, trustServerCertificate: true },
 } as sql.config;
 
