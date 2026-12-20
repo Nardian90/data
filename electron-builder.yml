@@ -27,3 +27,8 @@ nsis:
   artifactName: "DataExtractor-Setup-${version}.${ext}"
 portable:
   artifactName: "DataExtractor-Portable-${version}.${ext}"
+
+# msnodesqlv8 distribuye prebuilds N-API (ABI estable Node/Electron): el
+# mismo win32-x64 .node funciona en Electron 45. No requiere recompilación
+# nativa (node-gyp) en el runner; se empaqueta el prebuild tal cual.
+npmRebuild: false
