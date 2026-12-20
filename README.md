@@ -35,10 +35,27 @@ Ocho informes históricos del libro de trabajo contable (BDCont, BDVales, BDNom,
 
 ```bash
 npm ci          # instala exactamente las versiones del lockfile
-npm run dev     # vite + electron de desarrollo
-npm test        # vitest (catálogo, sqlGuard, decimal, paginación)
-npm run build   # typecheck + vite build + electron-builder (instalador NSIS + portable)
+npm run dev     # vite + electron . en paralelo (concurrently + wait-on)
+npm test        # vitest (catálogo, metadatos vs esquemas, filtros, sqlGuard, decimal, IPC)
+npm run lint    # eslint 9 (flat config)
+npm run typecheck  # tsc strict: electron + renderer
+npm run build   # tsc electron + vite build
+npx electron-builder --win nsis portable   # instaladores
 ```
+
+Pruebas de integración con laboratorio SQL (opcionales; SKIP sin servidor):
+`DX_LAB_SERVER=host DX_LAB_PASS=… npx vitest run tests/integracion-lab.spec.ts`
+
+> Nota de dependencias: para compilar/construir en Windows con autenticación
+> integrada hace falta **ODBC Driver 18 for SQL Server** (msnodesqlv8 enlaza
+> con su SDK). El CI lo instala con chocolatey antes de `npm ci`.
+
+## Firmas
+
+Los instaladores generados por CI **NO están firmados digitalmente** (este
+proyecto no dispone de certificado Authenticode). Windows puede mostrar una
+advertencia de SmartScreen al instalar. El CI verifica y reporta el estado
+real de la firma; nunca afirmamos firmas que no existen.
 
 ## Seguridad
 
