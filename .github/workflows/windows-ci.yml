@@ -19,6 +19,14 @@ jobs:
           node-version: 22            # LTS (Electron 45 lleva Node 22.x)
           cache: npm
 
+      # msnodesqlv8 (Windows integrada) compila contra el SDK de ODBC Driver 18:
+      # sin él, node-gyp falla y electron-builder no puede empaquetar el driver.
+      - name: "0) Instalar ODBC Driver 18 for SQL Server (requisito msnodesqlv8)"
+        shell: pwsh
+        run: |
+          choco install msodbcsql18 -y --no-progress
+          $env:PATH = "C:\Program Files\Microsoft ODBC Driver 18 for SQL Server; $env:PATH"
+
       - name: "1) npm ci (lockfile exacto, optionals de plataforma incluidos)"
         run: npm ci
 
