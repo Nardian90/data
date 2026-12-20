@@ -88,7 +88,7 @@ Electron **33.3.1 → 45.8.2** (estable); CI Node **20 → 22 LTS**; `msnodesqlv
 Ventana inicial = `min(1400, workArea-40)` × `min(900, workArea-60)` con floor 1024×600: cabe en 1366×768 y con escalado 125/150 %. El smoke del CI arranca el portable 12 s en windows-latest.
 
 ### Fase I — CI
-Workflow de 11 pasos: ODBC Driver 18 (choco) → npm ci → ESLint → tsc strict → Vitest → build → electron-builder NSIS+Portable → verificación de instaladores → **firma Authenticode verificada con honestidad** (sin certificado en el proyecto: se reporta 'no firmado' + advertencia, no se afirma firmado) → smoke del portable (arranca y sobrevive 12 s) → artefactos (retención 30 días).
+Workflow de 11 pasos: ODBC Driver 18 (MSI oficial; el intento choco falló: no existe en community) → npm ci → ESLint → tsc strict → Vitest → build → electron-builder NSIS+Portable → verificación de instaladores → **firma Authenticode verificada con honestidad** (sin certificado en el proyecto: se reporta 'no firmado' + advertencia, no se afirma firmado) → smoke del portable (arranca y sobrevive 12 s) → artefactos (retención 30 días).
 
 ## 3. Archivos modificados (resumen)
 - `electron/main/query-engine/engine.ts` — reescrito: motor de sesiones (B3/B4/B8)
@@ -102,7 +102,7 @@ Workflow de 11 pasos: ODBC Driver 18 (choco) → npm ci → ESLint → tsc stric
 - `src/renderer/pages/Consulta.tsx` — B4/B6 en UI
 - `src/renderer/pages/Conexiones.tsx` — formulario completo D1
 - `tests/` — metadatos (fixture real), ipc, export-lab, fase-f, integración-lab (cancelación), manual/tedious-devidencia
-- `.github/workflows/windows-ci.yml` — 11 pasos (choco ODBC 18, smoke, firma honesta)
+- `.github/workflows/windows-ci.yml` — 11 pasos (MSI ODBC 18, smoke, firma honesta)
 - `scripts/probar-pacocabrera.ps1` — Fase E reproducible en la red del propietario
 - `package.json`/lockfile — Fase G
 
@@ -120,7 +120,7 @@ Workflow de 11 pasos: ODBC Driver 18 (choco) → npm ci → ESLint → tsc stric
 | Conexión 192.168.26.200 | **BLOCKED** (sin ruta; script reproducible entregado) |
 
 ## 5. Riesgos abiertos
-1. ~~CI pendiente~~ **CI SUCCESS** (runs 21-22 @ 6f44e59): instaladores Setup+Portable firmados solo con el signtool de electron-builder (sin certificado propio: NotSigned verificado en el propio run).
+1. ~~CI pendiente~~ **CI SUCCESS** (runs 21-22 @ 6f44e59): instaladores Setup+Portable generados; **SIN firma digital** (no existe certificado Authenticode en el proyecto: estado `NotSigned` verificado en el propio run — nunca afirmamos firmas que no existen).
 2. **Autenticación Windows integrada** no probada en máquina física con dominio (Linux aquí); driver empaquetado y mensajes accionables listos. Requiere validación del propietario en Windows 10 Enterprise x64.
 3. **192.168.26.200**: validar con `scripts/probar-pacocabrera.ps1` desde la red de la empresa y luego crear el perfil en la app (la contraseña solo se introduce en el formulario enmascarado o vía el perfil cifrado).
 4. Los instaladores del artefacto **no están firmados** (sin certificado Authenticode en el proyecto): Windows puede mostrar SmartScreen. Documentado honestamente en el CI.

@@ -47,8 +47,9 @@ Pruebas de integración con laboratorio SQL (opcionales; SKIP sin servidor):
 `DX_LAB_SERVER=host DX_LAB_PASS=… npx vitest run tests/integracion-lab.spec.ts`
 
 > Nota de dependencias: para compilar/construir en Windows con autenticación
-> integrada hace falta **ODBC Driver 18 for SQL Server** (msnodesqlv8 enlaza
-> con su SDK). El CI lo instala con chocolatey antes de `npm ci`.
+> integrada hace falta **ODBC Driver 18 for SQL Server** (msnodesqlv8 usa sus
+> prebuilds N-API; no requiere recompilación nativa). El CI lo instala con el
+> MSI oficial de Microsoft antes de `npm ci`.
 
 ## Firmas
 
@@ -62,9 +63,17 @@ real de la firma; nunca afirmamos firmas que no existen.
 - Solo lectura: consulta por id de catálogo (no hay SQL arbitrario), sqlGuard re-verifica cada
   definición antes de ejecutar y se recomienda (y documenta) una cuenta de solo lectura.
 - Electron: `contextIsolation`, `sandbox`, `nodeIntegration:false`, CSP sin red externa,
-  whitelist de canales IPC y validación de remitente.
-- Credenciales: cifradas con `safeStorage` (DPAPI en Windows); fail-closed (si no hay DPAPI,
-  no se persiste la contraseña). Nunca salen del proceso principal ni van a logs.
+  whitelist de canales IPC y validación estricta de remitente en TODOS los handlers
+  (wrapper `handleSecured`: sin excepciones; origen exacto `app.asar/dist/index.html`
+  en producción, rechaza iframes y remitentes nulos o externos).
+- Credenciales: cifradas con `safeStorage` (DPAPI en Windows); fail-closed (si no hay
+  DPAPI, guardar la contraseña FALLA con error claro y NUNCA se persiste en claro).
+  Nunca salen del proceso principal ni van a logs.
+- Cadena ODBC (Windows integrada): `Encrypt` y `TrustServerCertificate` siempre
+  explícitos (yes/no) y con escape de llaves — sin inyección de parámetros.
+- Exportación contable: XLSX con números reales de Excel (≤15 dígitos) y texto
+  exacto para precisión superior (documentado en la misión 003); CSV con escape
+  según el delimitador real y protección de formula injection.
 - Los importes usan Decimal.js de extremo a extremo (nunca `number` para dinero).
 
 ## Documentación
@@ -72,4 +81,7 @@ real de la firma; nunca afirmamos firmas que no existen.
 - `docs/electron/QUERY_CATALOG.md` — las 8 consultas: SQL, columnas, filtros, origen.
 - `docs/electron/VALIDACION_EQUIVALENCIA.md` — evidencia de paridad con las vistas originales.
 - `docs/electron/ARQUITECTURA.md` — diseño del monolito modular (main/preload/renderer).
+- `docs/electron/VALIDACION_MISION_ELECTRON_002.md` — evidencia de la misión 002 (estado @d60ac86).
+- `docs/electron/VALIDACION_MISION_ELECTRON_003.md` — auditoría correctiva 003: cancelación,
+  IPC, tipos XLSX, CSV, ODBC, ventana, sweeper, smoke real y limitaciones.
 - `docs/arquitectura/` — expediente histórico de negocio (PERAT, fórmulas, linaje) conservado.

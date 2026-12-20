@@ -40,7 +40,7 @@ describe('Fase C — validación de origen IPC (contrato del guard)', () => {
     expect(canales.length).toBeGreaterThan(0);
     const main = await import('node:fs').then((fs) =>
       fs.readFileSync('electron/main/main.ts', 'utf8'));
-    const handlers = [...new Set([...main.matchAll(/handle\('([^']+)'/g)].map((m) => m[1]))];
+    const handlers = [...new Set([...main.matchAll(/handleSecured\('([^']+)'(?:,|\))/g)].map((m) => m[1]))];
     // cada canal invocado por el preload tiene handler registrado
     for (const c of canales) {
       expect(handlers, `canal sin handler: ${c}`).toContain(c);

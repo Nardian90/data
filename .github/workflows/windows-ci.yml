@@ -69,16 +69,31 @@ jobs:
           if ($sig.Status -eq 'Valid') { Write-Host "Instalador FIRMADO por: $($sig.SignerCertificate.Subject)" }
           else { Write-Host "::warning::Instaladores SIN firma digital (no existe certificado en este proyecto). Windows puede mostrar SmartScreen." }
 
-      - name: "9) Smoke del portable (arranca sin crash inmediato)"
+      - name: "9) Smoke REAL del portable (ventana + renderer + preload, no solo 'vivo')"
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "release/DataExtractor-Portable-1.0.0.exe" -PassThru
-          Start-Sleep -Seconds 12
-          if ($p.HasExited) {
-            throw "El portable se cerró inesperadamente (exit $($p.ExitCode))"
+          # FASE I (ELECTRON-003): el smoke anterior solo comprobaba que el
+          # proceso no muriera en 12s. Un main con crash de renderer pasaría.
+          # Ahora se verifica la ventana, la carga del renderer y la API del
+          # preload escribiendo el resultado a un fichero de evidencias.
+          $log = "$env:TEMP\dx-smoke.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "release/DataExtractor-Portable-1.0.0.exe" -PassThru -ArgumentList "--smoke-test=$log"
+          $deadline = (Get-Date).AddSeconds(45)
+          $ok = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-Path $log) {
+              $content = Get-Content $log -Raw -ErrorAction SilentlyContinue
+              if ($content -match 'SMOKE:ALL_OK') { $ok = $true; break }
+              if ($content -match 'SMOKE:FAIL') { break }
+            }
+            if ($p.HasExited) { break }
+            Start-Sleep -Milliseconds 500
           }
-          Stop-Process -Id $p.Id -Force
-          Write-Host "Portable arrancó y siguió vivo 12s: SMOKE OK"
+          if (Test-Path $log) { Write-Host "--- dx-smoke.log ---"; Get-Content $log }
+          if (-not $ok) { throw "Smoke FALLO: sin ventana/renderer/preload verificados (log: $log)" }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Write-Host "SMOKE REAL OK: ventana + renderer + preload verificados"
 
       - name: "10) Subir artefactos (instaladores)"
         uses: actions/upload-artifact@v4

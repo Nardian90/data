@@ -87,13 +87,19 @@ export function upsertProfile(p: ConnectionProfile, plainPassword?: string): Con
   };
   if (plainPassword !== undefined && plainPassword !== '') {
     if (!safeStorage.isEncryptionAvailable()) {
-      // FAIL-CLOSED: sin backend seguro no se persiste el secreto.
-      next.encryptedPassword = undefined;
-      next.hasStoredPassword = false;
-    } else {
-      next.encryptedPassword = safeStorage.encryptString(plainPassword).toString('base64');
-      next.hasStoredPassword = true;
+      // FASE E — FAIL-CLOSED explícito: sin backend seguro (DPAPI), NO se
+      // persiste la contraseña ni en claro ni cifrada, y NO se informa de
+      // éxito engañoso: el guardado del SECRETO falla con error claro. El
+      // resto del perfil sí se guarda: la conexión seguirá pidiendo la
+      // contraseña en cada uso (modo temporal, sin persistencia).
+      throw new Error(
+        'Almacenamiento seguro no disponible en este equipo (DPAPI/safeStorage). ' +
+        'La contraseña NO se ha guardado. Configure la conexión de nuevo en cada ' +
+        'sesión o active el cifrado del sistema (Windows Data Protection).',
+      );
     }
+    next.encryptedPassword = safeStorage.encryptString(plainPassword).toString('base64');
+    next.hasStoredPassword = true;
   } else if (existing?.encryptedPassword) {
     next.encryptedPassword = existing.encryptedPassword;   // conserva al editar (D2)
     next.hasStoredPassword = true;
@@ -124,6 +130,17 @@ export function setActive(name: string): void {
   persist();
 }
 
+/**
+ * FASE E (ELECTRON-003): escapa un valor para connectionString ODBC.
+ * Los caracteres {} ; y = rompen o inyectan parámetros en la cadena ODBC;
+ * ODBC exige envolver el valor entre llaves y duplicar las llaves internas
+ * ({ → {{). Así ningún carácter configurable del perfil (servidor, base,
+ * instancia, usuario) puede escapar de su parámetro.
+ */
+function odbcEscape(value: string): string {
+  return '{' + value.replace(/}/g, '}}') + '}';
+}
+
 function buildConfig(p: ConnectionProfile, password: string | null): sql.config {
   const serverConInstancia = p.instance?.trim()
     ? `${p.server}\\${p.instance.trim()}`
@@ -141,14 +158,19 @@ function buildConfig(p: ConnectionProfile, password: string | null): sql.config 
   };
   if (p.auth === 'windows') {
     // Windows integrada: msnodesqlv8 + ODBC Driver 18 (Tedious no la soporta).
+    // FASE E: Encrypt y TrustServerCertificate SIEMPRE explícitos — ODBC 18
+    // cifra por defecto (Encrypt=yes), por lo que omitirlos cuando el
+    // usuario desactiva el cifrado dejaría la conexión cifrada contra su
+    // voluntad. Ahora la opción visual y el comportamiento coinciden.
     return {
       ...common,
       driver: 'msnodesqlv8' as never,
       connectionString:
-        `Server=${serverConInstancia},${p.port};Database=${p.database};` +
+        `Server=${odbcEscape(serverConInstancia)},${p.port};` +
+        `Database=${odbcEscape(p.database)};` +
         `Trusted_Connection=yes;Driver={ODBC Driver 18 for SQL Server};` +
-        (p.encrypt ? 'Encrypt=yes;' : '') +
-        (p.trustServerCertificate ? 'TrustServerCertificate=yes;' : ''),
+        `Encrypt=${p.encrypt ? 'yes' : 'no'};` +
+        `TrustServerCertificate=${p.trustServerCertificate ? 'yes' : 'no'};`,
     } as unknown as sql.config;
   }
   return { ...common, user: p.user, password: password ?? undefined } as sql.config;

@@ -66,7 +66,14 @@ export function Conexiones(): JSX.Element {
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
+    // FASE F (ELECTRON-003): columnas adaptativas — en ventanas estrechas
+    // (p.ej. 1366×768 con escalado 150% ⇒ área lógica ~853px) el bloque de
+    // perfiles y el de detalle pasan a UNA columna; nunca controles cortados.
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))',
+      gap: 16,
+    }}>
       <div className="dx-card">
         <h2 style={{ margin: '0 0 12px', fontSize: 14 }}>Perfil de conexión</h2>
         <div className="dx-grid-form">

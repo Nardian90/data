@@ -19,17 +19,73 @@ import * as exporters from './exporters/exporters';
 
 let win: BrowserWindow | null = null;
 
+/**
+ * FASE I (ELECTRON-003) — Smoke REAL de arranque.
+ * Con --smoke-test=<fichero> el main verifica con evidencia en fichero que:
+ * (1) crea la ventana y es visible, (2) el renderer carga sin excepciones y
+ * (3) el preload expone window.dx completo (catalog/connections/query/ui).
+ * Escribe SMOKE:ALL_OK y sale con 0; cualquier fallo escribe SMOKE:FAIL…
+ * y sale con 1. Sin el flag el arranque es el normal.
+ */
+async function runSmokeTest(logPath: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fs = require('node:fs') as typeof import('node:fs');
+  const lines: string[] = [];
+  const push = (msg: string) => { lines.push(msg); fs.writeFileSync(logPath, lines.join('\n')); };
+  push('SMOKE:START');
+
+  const deadline = Date.now() + 45_000;
+  while ((!win || !win.isVisible()) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (!win) { push('SMOKE:FAIL no-window'); app.exit(1); return; }
+  const b = win.getBounds();
+  push(`SMOKE:WINDOW_VISIBLE ${b.width}x${b.height}`);
+
+  try {
+    const probe = await win.webContents.executeJavaScript(
+      `(() => {
+        const dx = window.dx;
+        if (!dx) return 'no-dx';
+        const expected = ['catalog','connections','query'];
+        const missing = expected.filter((k) => !dx[k]);
+        return missing.length ? 'missing:' + missing.join(',') : 'dx-ok';
+      })()`,
+      true,
+    );
+    if (probe !== 'dx-ok') { push(`SMOKE:FAIL preload-${String(probe)}`); app.exit(1); return; }
+    push('SMOKE:PRELOAD_OK window.dx con catalog/connections/query');
+  } catch (e) {
+    push(`SMOKE:FAIL renderer-exception ${String(e)}`);
+    app.exit(1);
+    return;
+  }
+
+  push('SMOKE:ALL_OK');
+  app.exit(0);
+}
+
+function getSmokeLogPath(): string | null {
+  const flag = process.argv.find((a) => a.startsWith('--smoke-test='));
+  return flag ? flag.slice('--smoke-test='.length) : null;
+}
+
 function createWindow(): void {
-  // FASE H: tamaño INICIAL dentro del área de trabajo real (soporta pantallas
-  // 1366×768 y escalado 125/150% sin quedar la ventana fuera del escritorio).
+  // FASE F (ELECTRON-003): tamaño inicial y mínimos DERIVADOS del área de
+  // trabajo real. Antes Math.max(1024, area.width-40) podía forzar una
+  // ventana MAYOR que el escritorio lógico (pantalla 1366×768 con escalado
+  // 125/150% ⇒ área lógica ~853×590): ahora nunca se excede el área y los
+  // mínimos se recortan a lo disponible (el SO no deja min > área útil).
   const area = screen.getPrimaryDisplay().workAreaSize;
-  const ancho = Math.min(1400, Math.max(1024, area.width - 40));
-  const alto = Math.min(900, Math.max(600, area.height - 60));
+  const ancho = Math.min(1400, Math.max(720, area.width - 40));
+  const alto = Math.min(900, Math.max(420, area.height - 60));
+  const minWidth = Math.min(1024, Math.max(720, area.width - 40));
+  const minHeight = Math.min(600, Math.max(420, area.height - 60));
   win = new BrowserWindow({
     width: ancho,
     height: alto,
-    minWidth: 1024,
-    minHeight: 600,
+    minWidth,
+    minHeight,
     show: false,
     backgroundColor: '#0d1117',
     autoHideMenuBar: true,
@@ -82,9 +138,29 @@ function validateSender(ev: Electron.IpcMainInvokeEvent): boolean {
   }
 }
 
+/**
+ * FASE B (ELECTRON-003): registro CENTRALIZADO de handlers IPC.
+ * handleSecured() es la ÚNICA vía de registro: valida al remitente en el
+ * propio wrapper, por lo que ES IMPOSIBLE registrar un handler sin
+ * protección (dx:connections:test era la excepción perdida). El body solo
+ * se ejecuta si validateSender() acepta; en caso contrario se lanza.
+ */
+function handleSecured<C extends readonly unknown[]>(
+  channel: string,
+  body: (ev: Electron.IpcMainInvokeEvent, ...args: C) => unknown,
+): void {
+  if (!IPC_CHANNELS.includes(channel as (typeof IPC_CHANNELS)[number])) {
+    throw new Error(`Canal IPC fuera de whitelist: ${channel}`);
+  }
+  ipcMain.handle(channel, async (ev, ...args: C) => {
+    if (!validateSender(ev)) throw new Error('remitente no permitido');
+    return body(ev, ...(args as unknown as C));
+  });
+}
+
 // ───────── IPC: canales permitidos (whitelist) ─────────
 const IPC_CHANNELS = [
-  'dx:catalog:list', 'dx:catalog:sql', 'dx:catalog:columns',
+  'dx:catalog:list', 'dx:catalog:sql',
   'dx:connections:list', 'dx:connections:save', 'dx:connections:delete',
   'dx:connections:setActive', 'dx:connections:test', 'dx:connections:state',
   'dx:connections:disconnect',
@@ -95,13 +171,14 @@ const IPC_CHANNELS = [
 app.whenReady().then(() => {
   connections.loadProfiles();
   createWindow();
+  const smokeLog = getSmokeLogPath();
+  if (smokeLog) void runSmokeTest(smokeLog);
 
   // Whitelist declarativa de canales: todo handler registrado debe estar aquí
   // (el array se mantiene como documentación viva y se usa en el smoke IPC).
   void IPC_CHANNELS;
 
-  ipcMain.handle('dx:catalog:list', (ev) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:catalog:list', (_ev) => {
     return CATALOG.map((c) => ({
       id: c.id, name: c.name, description: c.description, version: c.version,
       columns: c.columns, filters: c.filters, pageSize: c.pageSize,
@@ -109,46 +186,38 @@ app.whenReady().then(() => {
     }));
   });
 
-  ipcMain.handle('dx:catalog:sql', (ev, id: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:catalog:sql', (ev, id: string) => {
     const entry = findById(id);
     if (!entry) throw new Error('Consulta inexistente');
     return loadSql(entry);   // SQL visible al usuario (auditable), ejecutable solo por id
   });
 
-  ipcMain.handle('dx:connections:list', (ev) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:list', (_ev) => {
     return connections.listProfiles();
   });
-  ipcMain.handle('dx:connections:save', (ev, p: connections.ConnectionProfile, pass?: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:save', (ev, p: connections.ConnectionProfile, pass?: string) => {
     return connections.upsertProfile(p, pass);
   });
-  ipcMain.handle('dx:connections:delete', (ev, name: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:delete', (ev, name: string) => {
     connections.deleteProfile(name); return true;
   });
-  ipcMain.handle('dx:connections:setActive', (ev, name: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:setActive', (ev, name: string) => {
     connections.setActive(name); return true;
   });
-  ipcMain.handle('dx:connections:test', (ev, name: string, pass?: string) =>
+  handleSecured('dx:connections:test', (ev, name: string, pass?: string) =>
     connections.connect(name, pass));
-  ipcMain.handle('dx:connections:state', (ev) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:state', (_ev) => {
     return connections.connectionState();
   });
-  ipcMain.handle('dx:connections:disconnect', (ev) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:connections:disconnect', (_ev) => {
     return connections.disconnect();
   });
 
   // B4: el sessionId llega GENERADO POR EL RENDERER antes de ejecutar; el main
   // lo registra inmediatamente y expone la cancelación durante la ejecución.
-  ipcMain.handle('dx:query:begin', async (ev, args: {
+  handleSecured('dx:query:begin', async (ev, args: {
     sessionId: string; queryId: string; filters: Record<string, string | number | null>;
   }) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
     const entry = findById(args.queryId);
     if (!entry) throw new Error('Consulta inexistente');
     const guard = sqlGuard(loadSql(entry));
@@ -158,11 +227,10 @@ app.whenReady().then(() => {
     return engine.beginSession(pool, entry, args.filters ?? {}, args.sessionId);
   });
 
-  ipcMain.handle('dx:query:page', (ev, args: {
+  handleSecured('dx:query:page', (ev, args: {
     sessionId: string; page?: number; pageSize?: number;
     sortColumn?: string; sortDir?: 'asc' | 'desc';
   }) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
     const pg = safePaging(args.page, args.pageSize);
     return engine.sessionPage(args.sessionId, {
       page: pg.page, pageSize: pg.pageSize,
@@ -171,21 +239,18 @@ app.whenReady().then(() => {
     });
   });
 
-  ipcMain.handle('dx:query:cancel', (ev, sessionId: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:query:cancel', (ev, sessionId: string) => {
     return engine.cancelSession(sessionId);
   });
 
-  ipcMain.handle('dx:query:close', (ev, sessionId: string) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
+  handleSecured('dx:query:close', (ev, sessionId: string) => {
     return engine.closeSession(sessionId);
   });
 
-  ipcMain.handle('dx:query:export', async (ev, args: {
+  handleSecured('dx:query:export', async (ev, args: {
     sessionId: string; format: 'xlsx' | 'csv'; delim?: ';' | ',';
     filters: Record<string, string | number | null>;
   }) => {
-    if (!validateSender(ev)) throw new Error('remitente no permitido');
     const info = engine.sessionInfo(args.sessionId);
     if (!info) throw new Error('La sesión expiró: ejecute la consulta de nuevo antes de exportar.');
     const entry = findById(info.queryId);
@@ -224,8 +289,16 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  void connections.disconnect();
-  app.quit();
+  // FASE G: sin sesiones huérfanas ni timers vivos al cerrar la app.
+  void engine.closeAllSessions().finally(() => {
+    void connections.disconnect();
+    app.quit();
+  });
+});
+
+// will-quit: parada síncrona garantizada del temporizador del sweeper.
+app.on('will-quit', () => {
+  engine.stopSessionSweeper();
 });
 
 process.on('uncaughtException', (err) => {

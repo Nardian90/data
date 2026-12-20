@@ -101,7 +101,7 @@ button {
 }
 
 /* ── KPIs ── */
-.dx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; margin-bottom: 16px; }
 .dx-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .dx-kpi .k-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); }
 .dx-kpi .k-value { font-size: 22px; font-weight: 700; margin-top: 6px; }
@@ -131,7 +131,9 @@ table.dx-table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
 .dx-input:focus, .dx-select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .dx-field { display: flex; flex-direction: column; gap: 5px; }
 .dx-field label { font-size: 12px; color: var(--text-secondary); }
-.dx-grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+/* FASE F (ELECTRON-003): min() evita overflow en paneles estrechos — si el
+   ancho disponible baja de 180px el formulario cae a UNA columna. */
+.dx-grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 
 .dx-status-msg { font-size: 13px; color: var(--text-secondary); }
 .dx-status-msg.error { color: var(--danger); }

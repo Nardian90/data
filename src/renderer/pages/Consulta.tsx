@@ -163,7 +163,7 @@ export function Consulta({ id }: { id: string }): JSX.Element {
       {estado === 'ejecutando' && <div className="dx-empty"><div className="dx-spinner" /></div>}
       {estado === 'listo' && res && (
         <>
-          <div className="dx-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))' }}>
+          <div className="dx-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))' }}>
             <div className="dx-kpi"><div className="k-label">Filas del conjunto (SQL)</div>
               <div className="k-value">{(totalSQL ?? 0).toLocaleString('es-ES')}</div></div>
             <div className="dx-kpi"><div className="k-label">Tiempo de página</div>
