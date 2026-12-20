@@ -46,7 +46,7 @@ maybe('FASE F — 8 consultas con motor de sesiones', () => {
       const rVista = await pool.request().query<{ n: number }>(
         `SELECT COUNT_BIG(*) AS n FROM dbo.${q.vista}`);
       const totalVista = Number(rVista.recordset[0].n);
-      let totalOk = info.total === totalVista;
+      const totalOk = info.total === totalVista;
 
       // 2) paginación coherente: la vista original puede contener filas
       //    LEGÍTIMAMENTE repetidas (UNION ALL de nómina: 300 idénticas en
@@ -67,15 +67,6 @@ maybe('FASE F — 8 consultas con motor de sesiones', () => {
       const muestras = [...conteoPaginas.entries()].filter(([, n]) => n > 1).length;
       // (filas que salen >1 vez entre las 3 páginas: legal solo si el temp
       //  también las tiene >1 vez; se comprueba con el total por página)
-      let dup = 0;
-      for (const page of [p1, p2, p3]) {
-        const vistos = new Set<string>();
-        for (const row of page.rows) {
-          const k = JSON.stringify(Object.values(row));
-          if (vistos.has(k)) dup++;   // dentro de UNA misma página = duplicación real
-          vistos.add(k);
-        }
-      }
       // y las 3 páginas no solapan filas completas entre sí:
       const vistasGlobal = new Set<string>();
       let solape = 0;
@@ -86,10 +77,9 @@ maybe('FASE F — 8 consultas con motor de sesiones', () => {
           vistasGlobal.add(k);
         }
       }
-      // solape permitido SOLO por filas repetidas del temp:
-      // (se contrasta con el conteo global: si solapa > muestras → error)
-      const dupTotal = solape > muestras ? solape - muestras : 0;
-      void dup; void dupTotal; void conteoPaginas;
+      // solape entre páginas legítimo SOLO por filas repetidas del temp
+      // (muestras = claves con n>1 en las páginas): exceso = duplicación real.
+      const dup = Math.max(0, solape - muestras);
       // 3) decimales como texto + 4) SUM exacta de la PRIMERA página vs SQL directo
       let sumOk = true, textoOk = true, nullsOk = true;
       try {
@@ -128,7 +118,7 @@ maybe('FASE F — 8 consultas con motor de sesiones', () => {
       });
       await engine.closeSession(sid);
     }
-    console.table ? console.table(resumen) : console.log(JSON.stringify(resumen, null, 1));
+    console.log(JSON.stringify(resumen, null, 1));
     // TODAS las condiciones deben cumplirse
     for (const r of resumen) {
       expect(r.total_ok, `${r.consulta}: total`).toBe(true);
