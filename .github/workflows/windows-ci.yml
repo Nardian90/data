@@ -27,7 +27,10 @@ jobs:
           # msodbcsql18 NO está en chocolatey community (paquete patentado):
           # MSI oficial de Microsoft con aceptación de licencia silenciosa.
           $msi = "$env:TEMP\msodbcsql18.msi"
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?LinkID=513871" -OutFile $msi
+          # linkid=2378279 = MSI oficial x64 multi-idioma (verificado: 10 MB,
+          # "Microsoft ODBC Driver 18 for SQL Server"). LinkID=513871 está
+          # OBSOLETO (redirige a bing.com y msiexec falla con un HTML).
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2378279&clcid=0x409" -OutFile $msi
           Start-Process msiexec -ArgumentList "/i", $msi, "IACCEPTMSODBCSQLLICENSETERMS=YES", "/qn", "/norestart" -Wait -NoNewWindow
           $drv = Get-OdbcDriver -Name "ODBC Driver 18*" -ErrorAction SilentlyContinue
           if (-not $drv) { throw "ODBC Driver 18 no quedó instalado" }
