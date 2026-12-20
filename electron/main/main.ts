@@ -8,16 +8,14 @@
  *  - el renderer NUNCA recibe contraseñas ni acceso al filesystem/SQL
  *  - consulta solo por id de catálogo; SQL arbitrario = rechazado
  */
-import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import * as connections from './connections/connection-manager';
 import * as engine from './query-engine/engine';
 import { CATALOG, findById, loadSql, sortableColumns } from './sql/catalog-registry';
 import { sqlGuard, safeOrderColumn, safePaging } from './security/sql-guard';
-import { filterClause } from './query-engine/filters';
 import * as exporters from './exporters/exporters';
-import sql from 'mssql';
 
 let win: BrowserWindow | null = null;
 
@@ -66,6 +64,10 @@ const IPC_CHANNELS = [
 app.whenReady().then(() => {
   connections.loadProfiles();
   createWindow();
+
+  // Whitelist declarativa de canales: todo handler registrado debe estar aquí
+  // (el array se mantiene como documentación viva y se usa en el smoke IPC).
+  void IPC_CHANNELS;
 
   ipcMain.handle('dx:catalog:list', () =>
     CATALOG.map((c) => ({

@@ -17,7 +17,7 @@
  */
 import sql from 'mssql';
 import Decimal from 'decimal.js';
-import { CatalogEntry, CatalogFilter, loadSql } from '../sql/catalog-registry';
+import { CatalogEntry, loadSql } from '../sql/catalog-registry';
 import { filterClause } from './filters';
 
 export interface QueryFilterValues {

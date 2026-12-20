@@ -11,9 +11,11 @@ let state = {
 
 function emit(): void {
   listeners.forEach((l) => l());
-  state.theme === 'dark'
-    ? document.documentElement.removeAttribute('data-theme')
-    : document.documentElement.setAttribute('data-theme', 'light');
+  if (state.theme === 'dark') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', 'light');
+  }
   localStorage.setItem('dx-theme', state.theme);
 }
 

@@ -16,8 +16,8 @@ const maybe = has(LAB_URL) ? describe : describe.skip;
 maybe('Motor contra laboratorio SQL (integración real)', () => {
   it('conecta y pagina ADisponta (consultas del catálogo, sin vistas)', async () => {
     const sql = (await import('mssql')).default;
-    const { CATALOG, findById, loadSql } = await import('../dist-electron/main/sql/catalog-registry.js');
-    const { runPaged } = await import('../dist-electron/main/query-engine/engine.js');
+    const { findById } = await import('../electron/main/sql/catalog-registry');
+    const { runPaged } = await import('../electron/main/query-engine/engine');
     const pool = await new sql.ConnectionPool({
       server: LAB_URL, port: 1433, database: 'PacoCabrera_TEST',
       user: 'dx_test', password: process.env.DX_LAB_PASS ?? '', options: { encrypt: false },

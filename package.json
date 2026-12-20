@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build && electron-builder",
     "build:dir": "tsc -p tsconfig.electron.json && node scripts/copy-sql.mjs && vite build",
     "typecheck": "tsc -b",
-    "lint": "eslint . --ext .ts,.tsx",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "electron-builder install-app-deps"
