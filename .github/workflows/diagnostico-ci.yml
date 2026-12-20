@@ -1,0 +1,11 @@
+name: diagnostico-ci
+on:
+  workflow_dispatch:
+  push:
+    branches: [rebuild/electron-typescript-v1]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "runner asignado OK"
+      - run: node --version
