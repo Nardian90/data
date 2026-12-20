@@ -73,3 +73,15 @@ Nota: borrar el archivo en un commit nuevo NO lo elimina del historial; por eso 
 ## Excepciones
 
 Cualquier excepción a estas reglas (por ejemplo, incluir un archivo de datos de ejemplo) requiere revisión explícita antes de añadirlo, y debe tratarse siempre de datos ficticios, nunca reales.
+
+
+## Modo Demo (PR #5) — aislamiento de credenciales
+
+El módulo `DataExtractor.Modules.Demo` referencia SOLO `Platform.Application` y
+`Core` (modelos): **es incapaz por construcción de abrir SQL**, leer el libro
+`02-GE.xlsm`, invocar DPAPI o tocar `connections.json` (verificado por U15-8 sobre
+código sin comentarios y por el csproj sin referencia a Infrastructure). Al entrar
+al Demo, la conexión Real activa se desconecta y las credenciales en memoria se
+descartan: nunca coexiste estado Real+Demo. Exportaciones con sufijo `_DEMO` y
+fila de metadatos de origen sintético. La única escritura nueva (`appsettings.json`
+de tema) no contiene secretos.

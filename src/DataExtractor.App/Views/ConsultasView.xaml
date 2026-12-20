@@ -1,6 +1,8 @@
 <UserControl x:Class="DataExtractor.App.Views.ConsultasView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:DataExtractor.App.Controls"
+    TextElement.Foreground="{DynamicResource Brush.Text}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10,6" MaxWidth="900" HorizontalAlignment="Left">
             <TextBlock Text="Consultas" Style="{StaticResource TxtTitulo}"/>
@@ -14,10 +16,14 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="🧾  Vales de salida por recursos — MODO A" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBlock Foreground="#4B5563" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
+                        <StackPanel Orientation="Horizontal">
+                        <controls:Icon Geometry="{StaticResource Icon.Nav.Vales}" Width="18" Height="18"
+                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Vales de salida por recursos — MODO A" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
+                        <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="Histórico general de salidas contra las tablas estándar de Versat. Filtros por fechas (último día incluido), recurso, almacén, estado, área, responsable y conceptos. Regla de signo original cantidad × tipo × −1. Exportación completa a Excel/CSV en flujo."/>
-                        <TextBlock Foreground="#9CA3AF" FontSize="11" Margin="0,8,0,0"
+                        <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="11" Margin="0,8,0,0"
                                    Text="Tablas: inv_documento, inv_movimiento, inv_concepto, inv_regdocum, inv_documentoestado, inv_documentoalm, gen_almacen, gen_producto, gen_medida, gen_usuario, inv_documentogasto, cos_centro, inv_movimientomlc"/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="Abrir" Style="{StaticResource BtnPrimario}"
@@ -32,10 +38,14 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="🔍  Comparación con vistas originales — MODO B" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBlock Foreground="#4B5563" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
+                        <StackPanel Orientation="Horizontal">
+                        <controls:Icon Geometry="{StaticResource Icon.Action.Buscar}" Width="18" Height="18"
+                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Comparación con vistas originales — MODO B" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
+                        <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="Consulta la vista original de la empresa AInvGastoCCostoAlmacen y la compara clave a clave (fecha + nº vale + recurso + cantidad) con la extracción externa equivalente. Informa líneas, coincidencias, diferencias e importes. La vista AInvGastoCCosto (agregadora) no se consulta porque contiene el nombre de base PacoCabrera incrustado y falla en bases renombradas; sus dos vistas subyacentes sí funcionan."/>
-                        <TextBlock Foreground="#9CA3AF" FontSize="11" Margin="0,8,0,0"
+                        <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="11" Margin="0,8,0,0"
                                    Text="Nota: la vista original incluye también entradas/devoluciones con signo negativo y aplica DISTINCT; estas diferencias se documentan en el módulo Diagnóstico."/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="Comparar" Style="{StaticResource BtnPrimario}"
@@ -46,7 +56,7 @@
             <Border Style="{StaticResource Tarjeta}">
                 <StackPanel>
                     <TextBlock Text="Próximas consultas" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Foreground="#6B7280" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
+                    <TextBlock Foreground="{DynamicResource Brush.Text}" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
                                Text="• Conduces de facturación (AvConduces).&#x0a;• Disponibilidad de recursos por almacén (familia ADispon).&#x0a;• Ventas históricas (Aventas).&#x0a;Estas consultas se incorporarán en siguientes versiones partiendo del expediente de la Misión 001."/>
                 </StackPanel>
             </Border>

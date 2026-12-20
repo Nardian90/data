@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using DataExtractor.Modules.PlanReal;
 using DataExtractor.Platform.Application;
+using DataExtractor.Platform.Runtime;
 using DataExtractor.Platform.Domain;
 using DataExtractor.Platform.Infrastructure;
 
@@ -183,7 +184,7 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
                 var desglose = string.Join(", ", r.ImportePorMonedaNoComparable.Select(kv => $"{kv.Value:N2} {kv.Key}"));
                 partes.Add($"{r.FilasMonedaNoComparable} filas en moneda no comparable con el plan (visibles, sin sumar: {desglose})");
             }
-            MensajePendientes = partes.Count == 0 ? "" : $"ℹ {string.Join(" · ", partes)} (visibles, no ocultos).";
+            MensajePendientes = partes.Count == 0 ? "" : $"Información: {string.Join(" · ", partes)} (visibles, no ocultos).";
             Estado = $"Consulta completada: {FilasVisibles} filas visibles de {TotalRegistros:N0} (página {PaginaActual} de {tablaTask.Result.TotalPaginas:N0}).";
         }
         catch (OperationCanceledException)
@@ -204,12 +205,19 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
     // C5: exportar TODAS las filas que cumplen los filtros (no solo la página visible)
     private async Task ExportarAsync()
     {
+        // PR #5 (spec §3.6): en Demo, nombre con sufijo _DEMO obligatorio.
+        var esDemo = AppState.Instance.Modo == ModoApp.Demo;
+        var sufijo = esDemo ? "_DEMO" : "";
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "Libro de Excel (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv",
-            FileName = $"PlanReal_{AñoSel}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
+            FileName = $"PlanReal{sufijo}_{AñoSel}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
         };
         if (dlg.ShowDialog() != true) return;
+        // REV-001/DEF-03: paridad pantalla-export — ConsultarAsync exige al menos un
+        // mes; sin este guard, desmarcar todos los meses tras una consulta válida
+        // exportaba TODO el año (población que la pantalla se niega a mostrar).
+        if (MesesSeleccionados().Count == 0) { Estado = "Seleccione al menos un mes."; return; }
         Ocupado = true;
         Estado = "Exportando todas las filas de la consulta…";
         _cts = new CancellationTokenSource();
@@ -222,23 +230,13 @@ public sealed class PlanRealViewModel : INotifyPropertyChanged
             // C5: TODA la población del filtro (el caso de uso expone el flujo completo)
             var filasExport = await _useCase.GetFilasExportacionAsync(AñoSel, meses, partida, area, ct);
 
-            var cab = new[] { "Área", "Partida", "Subgrupo", "Mes", "Moneda", "Comparabilidad", "Plan", "Real", "Desviación", "% Desv.", "Estado clasificación", "Filas Real" };
-            // REM-003 C/E: celdas TIPADAS con Moneda y Estado de comparación visibles;
-            // la desviación AUSENTE (fila no comparable) se exporta como texto «—»,
-            // nunca como cero. Escritura en flujo: sin materializar la población.
-            long n = await _exporter.ExportAsync(dlg.FileName, cab, filasExport, f => new CeldaExport[]
-            {
-                f.Area, f.Partida, f.Subgrupo,
-                f.Periodo.Mes,
-                f.Moneda.ToString(),
-                f.EstadoComparacion,
-                f.Plan.Valor,
-                f.Real.Valor,
-                f.Desviacion is { } d ? d.Valor : "—",
-                f.DesviacionPct is { } pct ? pct : "—",
-                f.EstadoTexto,
-                f.FilasReal,
-            }, ct);
+            // REM-001 Fase D: construcción ALINEADA testeable (ExportadorPlanReal):
+            // encabezados y celdas SIEMPRE con el mismo número de columnas (12 Real,
+            // 13 Demo con ORIGEN en cada registro + fila de metadatos de 13 celdas).
+            var exportador = new ExportadorPlanReal();
+            var (cab, filas) = exportador.Preparar(filasExport, esDemo, AñoSel);
+            long n = await _exporter.ExportAsync(dlg.FileName, cab, filas,
+                f => exportador.Celdas(f, esDemo), ct);
             Estado = $"Exportación completada: {n:N0} filas en {Path.GetFileName(dlg.FileName)}.";
         }
         catch (OperationCanceledException)

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using DataExtractor.Platform.Runtime;
 using DataExtractor.Core.Data;
 using DataExtractor.Core.Models;
 using DataExtractor.Core.Services;
@@ -38,9 +39,13 @@ public partial class ValesView : UserControl
 
     // ───────────── Catálogos ─────────────
 
+    /// <summary>PR #5/REM-001-D3: delega en la selección centralizada del entorno.</summary>
+    private static Core.Data.IValesProvider? Proveedor() => EntornoFactory.TryProveedorVales();
+
     private async void CargarCatalogos()
     {
-        var repo = AppState.Instance.Repo;
+        // PR #5: proveedor del ENTORNO (Real SQL / Demo sintético), no el repo directo.
+        var repo = Proveedor();
         if (repo is null) return;
         try
         {
@@ -111,7 +116,8 @@ public partial class ValesView : UserControl
 
     private async void Consultar(object sender, RoutedEventArgs e)
     {
-        if (AppState.Instance.Repo is null)
+        // PR #5: disponibilidad según el entorno (Demo siempre disponible).
+        if (Proveedor() is null)
         {
             ((MainWindow)Application.Current.MainWindow).Notificar("No hay conexión activa. Configure la conexión primero.", "error");
             return;
@@ -126,7 +132,7 @@ public partial class ValesView : UserControl
 
         try
         {
-            var repo = AppState.Instance.Repo;
+            var repo = Proveedor()!;
             var totalesTask = repo.GetTotalesAsync(_filtrosActuales, ct);
             var paginaTask = repo.GetValesAsync(_filtrosActuales, ct);
             await Task.WhenAll(totalesTask, paginaTask);
@@ -178,7 +184,10 @@ public partial class ValesView : UserControl
 
     private async void IrPagina(int pagina)
     {
-        if (AppState.Instance.Repo is null || _totales is null) return;
+        // REV-001/DEF-02: guard de CONSULTA PREVIA (regresión del PR: se eliminó la
+        // comprobación de _totales; Grid_Sorting llamaba IrPagina(1) sin consulta y
+        // disparaba una consulta no solicitada con rango por defecto).
+        if (Proveedor() is null || _totales is null) return;
         _filtrosActuales.Pagina = pagina;
         _filtrosActuales.PorPagina = PorPagina();
         _cts = new CancellationTokenSource();
@@ -186,7 +195,7 @@ public partial class ValesView : UserControl
         Overlay.Visibility = Visibility.Visible;
         try
         {
-            var filas = await AppState.Instance.Repo.GetValesAsync(_filtrosActuales, ct);
+            var filas = await Proveedor()!.GetValesAsync(_filtrosActuales, ct);
             Vales.Clear();
             foreach (var v in filas) Vales.Add(v);
             MostrarPagina();
@@ -290,11 +299,13 @@ public partial class ValesView : UserControl
 
     private async Task ExportarAsync(string formato)
     {
-        if (AppState.Instance.Repo is null) return;
+        if (Proveedor() is null) return;
         var ext = formato == "xlsx" ? "xlsx" : "csv";
+        // PR #5 (spec §3.6): en modo Demo el nombre propuesto lleva sufijo _DEMO.
+        var sufijo = AppState.Instance.Modo == ModoApp.Demo ? "_DEMO" : "";
         var dlg = new SaveFileDialog
         {
-            FileName = $"vales_salida_{DateTime.Now:yyyyMMdd_HHmm}.{ext}",
+            FileName = $"vales_salida{sufijo}_{DateTime.Now:yyyyMMdd_HHmm}.{ext}",
             Filter = formato == "xlsx" ? "Excel|*.xlsx" : "CSV|*.csv",
         };
         if (dlg.ShowDialog() != true) return;
@@ -306,7 +317,7 @@ public partial class ValesView : UserControl
         BtnCancelar.Visibility = Visibility.Visible;
         var filtros = LeerFiltros();
         filtros.Pagina = 1;
-        var repo = AppState.Instance.Repo;
+        var repo = EntornoFactory.ProveedorVales();
 
         try
         {

@@ -1,6 +1,8 @@
 <UserControl x:Class="DataExtractor.App.Views.ConexionesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:DataExtractor.App.Controls"
+    TextElement.Foreground="{DynamicResource Brush.Text}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10,6" MaxWidth="860" HorizontalAlignment="Left">
             <TextBlock Text="Conexiones" Style="{StaticResource TxtTitulo}"/>
@@ -19,8 +21,12 @@
                         <Button Grid.Column="1" Content="＋ Nuevo perfil" Style="{StaticResource BtnSecundario}" Click="NuevoPerfil"/>
                     </Grid>
                     <ListBox x:Name="ListaPerfiles" Margin="0,10,0,0" MinHeight="90" MaxHeight="190"
-                             BorderBrush="{StaticResource BruBorde}" BorderThickness="1" Background="White"
+                             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface}"
+                             Foreground="{DynamicResource Brush.Text}"
                              SelectionChanged="Lista_SelectionChanged">
+                        <!-- REV-001: Foreground en el ListBox — los items materializados en
+                             ContentPresenter heredan del ListBox (raíz lógica propia), NO de la
+                             vista; sin esto el nombre del perfil medía #000000 en Dark (1.11:1). -->
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="4,6">
@@ -30,13 +36,17 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
-                                        <TextBlock FontSize="11.5" Foreground="#6B7280">
+                                        <TextBlock FontSize="11.5" Foreground="{DynamicResource Brush.Text}">
                                             <Run Text="{Binding Server}"/><Run Text="  ·  "/><Run Text="{Binding Database}"/>
                                         </TextBlock>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="🗑" Background="Transparent" BorderThickness="0"
-                                            Cursor="Hand" FontSize="13" VerticalAlignment="Center"
-                                            Tag="{Binding}" Click="BorrarPerfil"/>
+                                    <Button Grid.Column="1" Background="Transparent" BorderThickness="0"
+                                            Cursor="Hand" VerticalAlignment="Center"
+                                            Tag="{Binding}" Click="BorrarPerfil"
+                                            ToolTip="Eliminar perfil" AutomationProperties.Name="Eliminar perfil">
+                                        <controls:Icon Geometry="{StaticResource Icon.Action.Borrar}" Width="15" Height="15"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -102,8 +112,12 @@
 
             <Border Style="{StaticResource Tarjeta}" Margin="0,14,0,0">
                 <StackPanel>
-                    <TextBlock Text="🔐 Seguridad" FontSize="13" FontWeight="SemiBold"/>
-                    <TextBlock TextWrapping="Wrap" Foreground="#4B5563" FontSize="12" Margin="0,6,0,0"
+                    <StackPanel Orientation="Horizontal">
+                        <controls:Icon Geometry="{StaticResource Icon.Estado.Exito}" Width="16" Height="16"
+                                       Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Seguridad de credenciales" FontSize="13" FontWeight="SemiBold" Margin="7,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text}" FontSize="12" Margin="0,6,0,0"
                                Text="Las contraseñas se guardan cifradas con DPAPI de Windows (ámbito usuario actual), nunca en texto plano. La conexión usa cifrado en tránsito (Encrypt=true). Para consultas se recomienda un usuario de SQL Server con permisos de solo lectura (SELECT) sobre la base. DataExtractor nunca ejecuta sentencias de modificación: sus consultas son fijas y parametrizadas."/>
                 </StackPanel>
             </Border>

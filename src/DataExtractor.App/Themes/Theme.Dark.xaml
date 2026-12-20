@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- ═══════════════════════════════════════════════════════════════════
+         THEME.DARK — valores de token del tema OSCURO (defecto de trabajo)
+         Referencia de identidad: ADNegocio (fondo profundo #05070A, texto zinc,
+         verde de marca). Solo VALORES: ninguna forma ni estilo aquí.
+         Contraste verificado por la prueba U14 (WCAG 2.1 AA, cálculo real de
+         luminancia): Text/Background 15.89:1 · TextSecondary/Surface 7.33:1 ·
+         OnAccent/Accent 7.55:1 · Accent/Background 7.95:1. Border/Surface
+         (1.29:1) y Disabled/Surface (1.45:1) son componentes NO de texto
+         exentos o mitigados por otros indicadores (WCAG 1.4.11 aplica a
+         componentes imprescindibles: foco/bordes de input cumplen por Focus).
+         ═══════════════════════════════════════════════════════════════════ -->
+    <SolidColorBrush x:Key="Brush.Background" Color="#05070A"/>
+    <SolidColorBrush x:Key="Brush.Surface" Color="#0D1117"/>
+    <SolidColorBrush x:Key="Brush.SurfaceElevated" Color="#161B22"/>
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#10151C"/>
+    <SolidColorBrush x:Key="Brush.SurfaceHover" Color="#1C232D"/>
+    <SolidColorBrush x:Key="Brush.Text" Color="#E4E4E7"/>
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#98A2B0"/>
+    <SolidColorBrush x:Key="Brush.Accent" Color="#10B981"/>
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#04120B"/>
+    <SolidColorBrush x:Key="Brush.AccentSurface" Color="#0B331A"/>
+    <SolidColorBrush x:Key="Brush.Border" Color="#1F2937"/>
+    <!-- REV-001: #2E9E6B → #3FBF8A: el anterior daba 4.14:1 sobre AccentSurface
+         (texto de estado «Conexión correcta»); AA exige 4.5. Mismo rol, identidad verde. -->
+    <SolidColorBrush x:Key="Brush.Success" Color="#3FBF8A"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="#F0B03C"/>
+    <SolidColorBrush x:Key="Brush.OnWarning" Color="#241703"/>
+    <SolidColorBrush x:Key="Brush.Danger" Color="#F87171"/>
+    <SolidColorBrush x:Key="Brush.Disabled" Color="#2A3140"/>
+    <SolidColorBrush x:Key="Brush.Focus" Color="#34D399"/>
+    <!-- REV-001: superficie translúcida de overlay modal (scrim). Oscuro sobre
+         oscuro: el texto Brush.Text encima mantiene contraste AA real. -->
+    <SolidColorBrush x:Key="Brush.Overlay" Color="#D905070A"/>
+</ResourceDictionary>
