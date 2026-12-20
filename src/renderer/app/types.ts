@@ -7,15 +7,27 @@ export interface CatalogSummary {
   pageSize: number;
   origin: { view: string; excelConnection: string };
 }
+export interface ConnectionTestResult {
+  ok: boolean;
+  message: string;
+  serverName?: string;
+  database?: string;
+  loginUser?: string;
+  serverVersion?: string;
+  elapsedMs?: number;
+}
+
 export interface ProfileView {
-  name: string; server: string; port: number; database: string;
+  name: string; server: string; instance?: string; port: number; database: string;
   auth: 'sql' | 'windows'; user?: string; encrypt: boolean;
-  trustServerCertificate: boolean; hasStoredPassword?: boolean;
+  trustServerCertificate: boolean;
+  connectionTimeoutSeconds: number; requestTimeoutMs: number;
+  hasStoredPassword?: boolean;
 }
 export interface PagedResultView {
   columns: { name: string; sqlType: string; decimal?: string }[];
   rows: Record<string, string | number | null>[];
-  total: number; page: number; pageSize: number; elapsedMs: number; queryId: string;
+  total: number; page: number; pageSize: number; elapsedMs: number; sessionId: string;
 }
 export interface DxApi {
   catalog: { list: () => Promise<CatalogSummary[]>; sql: (id: string) => Promise<string> };
@@ -24,19 +36,23 @@ export interface DxApi {
     save: (p: ProfileView, pass?: string) => Promise<ProfileView>;
     remove: (name: string) => Promise<boolean>;
     setActive: (name: string) => Promise<boolean>;
-    test: (name: string, pass?: string) => Promise<{ ok: boolean; message: string; serverVersion?: string }>;
+    test: (name: string, pass?: string) => Promise<ConnectionTestResult>;
     state: () => Promise<{ connected: boolean; profile?: string; auth?: string }>;
     disconnect: () => Promise<void>;
   };
   query: {
-    run: (args: {
-      queryId: string; filters: Record<string, string | number | null>;
-      page?: number; pageSize?: number; sortColumn?: string; sortDir?: 'asc' | 'desc';
+    begin: (args: {
+      sessionId: string; queryId: string; filters: Record<string, string | number | null>;
+    }) => Promise<{ sessionId: string; queryId: string; total: number; createdAt: number }>;
+    page: (args: {
+      sessionId: string; page?: number; pageSize?: number;
+      sortColumn?: string; sortDir?: 'asc' | 'desc';
     }) => Promise<PagedResultView>;
-    cancel: (requestId: string) => Promise<boolean>;
+    cancel: (sessionId: string) => Promise<boolean>;
+    close: (sessionId: string) => Promise<void>;
     export: (args: {
-      queryId: string; filters: Record<string, string | number | null>;
-      format: 'xlsx' | 'csv'; delim?: ';' | ',';
+      sessionId: string; format: 'xlsx' | 'csv'; delim?: ';' | ',';
+      filters: Record<string, string | number | null>;
     }) => Promise<{ ok: boolean; message: string; path?: string }>;
   };
 }

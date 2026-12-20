@@ -16,36 +16,56 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22            # LTS (Electron 45 lleva Node 22.x)
           cache: npm
 
-      - name: Instalar dependencias (npm ci, lockfile exacto)
+      - name: "1) npm ci (lockfile exacto, optionals de plataforma incluidos)"
         run: npm ci
-        # Nota: los optionals específicos de plataforma (rollup/esbuild win32) DEBEN
-        # instalarse o vite/vitest no arrancan (npm/cli#4828). msnodesqlv8 es opcional
-        # real: si su postinstall falla en el runner, se ignora (optionalDependencies).
 
-      - name: Lint
+      - name: "2) ESLint"
         run: npm run lint
 
-      - name: TypeScript typecheck
+      - name: "3) TypeScript strict (electron + renderer)"
         run: npm run typecheck
 
-      - name: Vitest (catálogo, sqlGuard, decimal, paginación)
+      - name: "4) Vitest (catálogo, metadatos, filtros, decimales, sqlGuard, IPC, exportadores sin lab)"
         run: npm test
 
-      - name: Build (vite + tsc electron)
+      - name: "5) Build (tsc electron + vite renderer)"
         run: npm run build:dir
 
-      - name: Instalador NSIS + Portable (electron-builder)
+      - name: "6) electron-builder: NSIS + Portable"
         run: npx electron-builder --win nsis portable --publish never
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Subir artefactos
+      - name: "7) Instaladores presentes"
+        shell: pwsh
+        run: |
+          Get-ChildItem release/*.exe | ForEach-Object { Write-Host "$($_.Name) — $([math]::Round($_.Length/1MB)) MB" }
+          if (-not (Test-Path "release/DataExtractor-Setup-1.0.0.exe")) { throw "Falta el instalador NSIS" }
+          if (-not (Test-Path "release/DataExtractor-Portable-1.0.0.exe")) { throw "Falta el portable" }
+
+      - name: "8) Firma Authenticode: verificación honesta (no firmado sin certificado)"
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature "release/DataExtractor-Setup-1.0.0.exe"
+          Write-Host "Estado de firma del instalador: $($sig.Status) ($($sig.StatusMessage))"
+          if ($sig.Status -eq 'Valid') { Write-Host "Instalador FIRMADO por: $($sig.SignerCertificate.Subject)" }
+          else { Write-Host "::warning::Instaladores SIN firma digital (no existe certificado en este proyecto). Windows puede mostrar SmartScreen." }
+
+      - name: "9) Smoke del portable (arranca sin crash inmediato)"
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "release/DataExtractor-Portable-1.0.0.exe" -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) {
+            throw "El portable se cerró inesperadamente (exit $($p.ExitCode))"
+          }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Portable arrancó y siguió vivo 12s: SMOKE OK"
+
+      - name: "10) Subir artefactos (instaladores)"
         uses: actions/upload-artifact@v4
         with:
           name: DataExtractor-Windows
-          path: |
-            release/*.exe
+          path: release/*.exe
           retention-days: 30

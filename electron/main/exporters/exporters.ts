@@ -1,15 +1,24 @@
 /**
- * DataExtractor — Exportadores XLSX/CSV en streaming (Electron Main).
+ * DataExtractor — Exportadores XLSX/CSV en streaming (ELECTRON-002, defecto B5).
  *
- * XLSX con ExcelJS (escritura por lotes, memoria acotada) y CSV SAX manual
- * (nunca un dataset completo en memoria: IAsyncIterable de filas).
- * Los importes se escriben como NÚMERO EXACTO desde su cadena decimal
- * (Decimal.js), no desde float: sin deriva binaria en sumas de Excel.
- * Incluye hoja/portada de metadatos: consulta, versión, filtros, filas, fecha.
+ * XLSX: ExcelJS WorkbookWriter (streaming real): cada fila confirmada se
+ *   vuelca al flujo del fichero y se libera; el libro NUNCA reside completo
+ *   en memoria (antes se usaba el Workbook en memoria, cuyo row.commit()
+ *   no libera nada, y los 240k registros de AnonTodoAD podían agotar la
+ *   memoria del proceso principal).
+ *
+ * CSV: writer por líneas con backpressure; protección formula-injection
+ *   (CWE-1236): cualquier celda textual que empiece por =, +, - o @ (o
+ *   con tab/CR/LF u otros controles) se antepone una comilla simple ASCII
+ *   ('), que Excel muestra como texto literal sin ejecutar la fórmula.
+ *
+ * Importes (B3): llegan ya como TEXTO decimal exacto (CONVERT estilo 2 del
+ *   SQL). Se escriben con formato de número '0.###############' SIN pasar
+ *   por Number/float64 de JavaScript: Excel los trata como números y las
+ *   sumas dentro de Excel son exactas.
  */
 import ExcelJS from 'exceljs';
 import * as fs from 'node:fs';
-import Decimal from 'decimal.js';
 
 export interface ExportColumn {
   name: string;
@@ -18,7 +27,7 @@ export interface ExportColumn {
 }
 
 export interface RowSource {
-  /** Flujo lazy de filas (el motor pagina el servidor en lotes). */
+  /** Flujo lazy de filas (bloques del temp ya materializado por sesión). */
   batches: AsyncIterable<Record<string, string | number | null>[]>;
   columns: ExportColumn[];
 }
@@ -35,7 +44,21 @@ function isDecimalCol(c: ExportColumn): boolean {
   return c.decimal === 'exact' || /decimal|numeric|money/i.test(c.sqlType);
 }
 
-/** CSV determinista: RFC 4180, ; o , configurable, BOM UTF-8 para Excel-ES. */
+/** Prefijo anti-fórmula si el texto puede ser interpretado como fórmula. */
+export function neutralizeFormula(v: string): string {
+  const first = v.charAt(0);
+  if (first === '=' || first === '+' || first === '-' || first === '@'
+      || first === '\t' || first === '\r' || first === '\n') {
+    return "'" + v;
+  }
+  // caracteres de control internos: neutralizados (Excel reacciona a tab iniciales)
+  if (/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(v)) {
+    return "'" + v.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ');
+  }
+  return v;
+}
+
+/** CSV determinista RFC 4180, ; o , configurable, BOM UTF-8 para Excel-ES. */
 export async function exportCsv(
   filePath: string,
   source: RowSource,
@@ -43,17 +66,19 @@ export async function exportCsv(
   delimiter: ';' | ',' = ';',
 ): Promise<number> {
   const out = fs.createWriteStream(filePath, { encoding: 'utf8' });
-  out.write('\uFEFF');   // BOM: Excel-ES abre UTF-8 con acentos correctos
-  const esc = (v: string) =>
-    /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-  const header = source.columns.map((c) => esc(c.name)).join(delimiter);
+  out.write('\uFEFF');
+  const esc = (v: string) => {
+    const safe = neutralizeFormula(v);           // B5: formula injection
+    return /[";\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+  };
   const metaLines = [
     `# Consulta: ${meta.queryName} (${meta.queryId} v${meta.version})`,
     `# Fecha de exportación: ${new Date().toISOString()}`,
     `# Filtros: ${Object.entries(meta.filters).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}=${v}`).join('; ') || '(ninguno)'}`,
     `# Filas: ${meta.totalRows}`,
   ].join('\r\n');
-  out.write(metaLines + '\r\n' + header + '\r\n');
+  out.write(metaLines + '\r\n' + source.columns.map((c) => esc(c.name)).join(delimiter) + '\r\n');
+
   let n = 0;
   for await (const batch of source.batches) {
     for (const row of batch) {
@@ -61,15 +86,15 @@ export async function exportCsv(
         const v = row[c.name];
         if (v === null || v === undefined) return '';
         if (isDecimalCol(c)) {
-          // cadenas decimales exactas → número CSV sin notación científica
-          const d = new Decimal(String(v));
-          return d.trunc().eq(d) ? d.toFixed(0) : d.toString();
+          return String(v);          // texto decimal exacto, sin Number()
         }
         return esc(String(v));
       });
       out.write(cells.join(delimiter) + '\r\n');
       n++;
-      if (n % 5000 === 0) await new Promise<void>((r) => out.once('drain', () => r()));
+      if (n % 5000 === 0 && out.writableNeedDrain) {
+        await new Promise<void>((r) => out.once('drain', () => r()));
+      }
     }
   }
   out.end();
@@ -77,13 +102,20 @@ export async function exportCsv(
   return n;
 }
 
-/** XLSX con ExcelJS: hoja de metadatos + hoja de datos por lotes. */
+/**
+ * XLSX con WorkbookWriter (streaming real de ExcelJS): hoja de metadatos +
+ * hoja de datos por bloques confirmados; memoria O(1) respecto del total.
+ */
 export async function exportXlsx(
   filePath: string,
   source: RowSource,
   meta: ExportMeta,
 ): Promise<number> {
-  const wb = new ExcelJS.Workbook();
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({
+    filename: filePath,
+    useStyles: false,          // menos estado en memoria
+    useSharedStrings: false,   // inline strings: streaming puro
+  });
   wb.creator = 'DataExtractor';
   wb.created = new Date();
 
@@ -96,36 +128,46 @@ export async function exportXlsx(
     .map(([k, v]) => `${k}=${v}`).join('; ') || '(ninguno)']);
   info.addRow(['Filas exportadas', meta.totalRows]);
   info.getColumn(1).font = { bold: true };
+  info.commit();   // vuelca y libera la hoja
 
-  const ws = wb.addWorksheet('Datos');
+  const ws = wb.addWorksheet('Datos', {
+    views: [{ state: 'frozen', ySplit: 1 }],   // fija la cabecera al hacer scroll
+  });
   ws.columns = source.columns.map((c) => ({
     header: c.name,
     key: c.name,
     width: Math.min(38, Math.max(12, c.name.length + 4)),
   }));
   ws.getRow(1).font = { bold: true };
-  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  const decimales = source.columns.filter(isDecimalCol).map((c) => c.name);
+  const esDecimal = new Set(decimales);
+  const colIndexDecimal: Record<number, boolean> = {};
+  source.columns.forEach((c, i) => { colIndexDecimal[i + 1] = esDecimal.has(c.name); });
 
   let n = 0;
   for await (const batch of source.batches) {
     for (const row of batch) {
-      const cells: Record<string, string | number | null> = {};
+      const cells: Record<string, string | null> = {};
       for (const c of source.columns) {
         const v = row[c.name];
-        if (v === null || v === undefined) { cells[c.name] = null; continue; }
-        if (isDecimalCol(c)) {
-          // ExcelJS acepta string numérico válido y lo escribe como número exacto.
-          const d = new Decimal(String(v));
-          cells[c.name] = d.isFinite() ? Number(d.toString()) : v;
-        } else {
-          cells[c.name] = v;
-        }
+        if (v === null || v === undefined) { cells[c.name] = ''; continue; }
+        // Todo texto: los importes como texto exacto con numFmt (Excel los
+        // muestra y suma como números SIN pasar por float64 de JS).
+        cells[c.name] = String(v);
       }
-      ws.addRow(cells).commit();
+      const added = ws.addRow(cells);
+      added.eachCell({ includeEmpty: false }, (cell: ExcelJS.Cell, colNumber: number) => {
+        if (colIndexDecimal[colNumber]) {
+          cell.numFmt = '0.###############';
+        }
+      });
+      added.commit();   // WorkbookWriter: vuelca la fila al stream y libera
       n++;
     }
-    await new Promise((r) => setImmediate(r));   // cede el event loop (streaming real)
+    // ceder el event loop entre bloques (UI viva durante exportaciones largas)
+    await new Promise((r) => setImmediate(r));
   }
-  await wb.xlsx.writeFile(filePath);
+  ws.commit();
+  await wb.commit();   // finaliza el zip del xlsx
   return n;
 }

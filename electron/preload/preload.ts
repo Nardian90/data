@@ -13,16 +13,28 @@ export interface CatalogSummary {
   origin: { view: string; excelConnection: string };
 }
 
+export interface ConnectionTestResult {
+  ok: boolean;
+  message: string;
+  serverName?: string;
+  database?: string;
+  loginUser?: string;
+  serverVersion?: string;
+  elapsedMs?: number;
+}
+
 export interface ProfileView {
-  name: string; server: string; port: number; database: string;
+  name: string; server: string; instance?: string; port: number; database: string;
   auth: 'sql' | 'windows'; user?: string; encrypt: boolean;
-  trustServerCertificate: boolean; hasStoredPassword?: boolean;
+  trustServerCertificate: boolean;
+  connectionTimeoutSeconds: number; requestTimeoutMs: number;
+  hasStoredPassword?: boolean;
 }
 
 export interface PagedResultView {
   columns: { name: string; sqlType: string; decimal?: string }[];
   rows: Record<string, string | number | null>[];
-  total: number; page: number; pageSize: number; elapsedMs: number; queryId: string;
+  total: number; page: number; pageSize: number; elapsedMs: number; sessionId: string;
 }
 
 const api = {
@@ -36,21 +48,28 @@ const api = {
       ipcRenderer.invoke('dx:connections:save', p, pass),
     remove: (name: string): Promise<boolean> => ipcRenderer.invoke('dx:connections:delete', name),
     setActive: (name: string): Promise<boolean> => ipcRenderer.invoke('dx:connections:setActive', name),
-    test: (name: string, pass?: string): Promise<{ ok: boolean; message: string; serverVersion?: string }> =>
+    test: (name: string, pass?: string): Promise<ConnectionTestResult> =>
       ipcRenderer.invoke('dx:connections:test', name, pass),
     state: (): Promise<{ connected: boolean; profile?: string; auth?: string }> =>
       ipcRenderer.invoke('dx:connections:state'),
     disconnect: (): Promise<void> => ipcRenderer.invoke('dx:connections:disconnect'),
   },
   query: {
-    run: (args: {
-      queryId: string; filters: Record<string, string | number | null>;
-      page?: number; pageSize?: number; sortColumn?: string; sortDir?: 'asc' | 'desc';
-    }): Promise<PagedResultView> => ipcRenderer.invoke('dx:query:run', args),
-    cancel: (requestId: string): Promise<boolean> => ipcRenderer.invoke('dx:query:cancel', requestId),
+    // B4: el sessionId lo genera el renderer ANTES de ejecutar → cancelable
+    // desde el primer milisegundo.
+    begin: (args: {
+      sessionId: string; queryId: string; filters: Record<string, string | number | null>;
+    }): Promise<{ sessionId: string; queryId: string; total: number; createdAt: number }> =>
+      ipcRenderer.invoke('dx:query:begin', args),
+    page: (args: {
+      sessionId: string; page?: number; pageSize?: number;
+      sortColumn?: string; sortDir?: 'asc' | 'desc';
+    }): Promise<PagedResultView> => ipcRenderer.invoke('dx:query:page', args),
+    cancel: (sessionId: string): Promise<boolean> => ipcRenderer.invoke('dx:query:cancel', sessionId),
+    close: (sessionId: string): Promise<void> => ipcRenderer.invoke('dx:query:close', sessionId),
     export: (args: {
-      queryId: string; filters: Record<string, string | number | null>;
-      format: 'xlsx' | 'csv'; delim?: ';' | ',';
+      sessionId: string; format: 'xlsx' | 'csv'; delim?: ';' | ',';
+      filters: Record<string, string | number | null>;
     }): Promise<{ ok: boolean; message: string; path?: string }> =>
       ipcRenderer.invoke('dx:query:export', args),
   },

@@ -1,0 +1,1208 @@
+{
+ "AactaConcProducc": [
+  {
+   "name": "CodAlm",
+   "tipo": "nvarchar",
+   "maxlen": 8,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NomAlm",
+   "tipo": "nvarchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "fecha",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "numero",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Pedido",
+   "tipo": "char",
+   "maxlen": 10,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Acta",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "codigo",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "descripcion",
+   "tipo": "varchar",
+   "maxlen": 100,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "clave",
+   "tipo": "char",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "cant",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 4
+  },
+  {
+   "name": "PcCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "impCUP",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 2
+  },
+  {
+   "name": "PcCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "impCUC",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 2
+  },
+  {
+   "name": "PvCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "ImpVcup",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "PvCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "ImpVcuc",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "Cod concepto",
+   "tipo": "varchar",
+   "maxlen": 4,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Concepto",
+   "tipo": "varchar",
+   "maxlen": 100,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CodCentroC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "DesCCosto",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "clavenivel",
+   "tipo": "varchar",
+   "maxlen": 25,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "DesClaveNivel",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "iddocumento",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  }
+ ],
+ "Acompras": [
+  {
+   "name": "codAlmacen",
+   "tipo": "nvarchar",
+   "maxlen": 8,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NombAlmacen",
+   "tipo": "nvarchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NroDoc",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "factura",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "ImptefactCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "ImptefactCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "CodProducto",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NombreProducto",
+   "tipo": "varchar",
+   "maxlen": 100,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "UM",
+   "tipo": "char",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cantidad",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 4
+  },
+  {
+   "name": "ImporteCUP",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 2
+  },
+  {
+   "name": "ImporteCUC",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 29,
+   "scale": 2
+  },
+  {
+   "name": "CodTipoDoc",
+   "tipo": "varchar",
+   "maxlen": 4,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "TipoDoc",
+   "tipo": "varchar",
+   "maxlen": 100,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "EstadoDoc",
+   "tipo": "char",
+   "maxlen": 20,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CodEntidad",
+   "tipo": "nvarchar",
+   "maxlen": 22,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NombEntidad",
+   "tipo": "nvarchar",
+   "maxlen": 300,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaCUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaCUC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaObligCUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaObligCUC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "fecha",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "Mes",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Año",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  }
+ ],
+ "ADisponta": [
+  {
+   "name": "CodAlm",
+   "tipo": "nvarchar",
+   "maxlen": 8,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NombAlm",
+   "tipo": "nvarchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "codigo",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "descripcion",
+   "tipo": "varchar",
+   "maxlen": 400,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "UM",
+   "tipo": "char",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaCUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CtaCUC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Existencia",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 4
+  },
+  {
+   "name": "Reservada",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 4
+  },
+  {
+   "name": "Disponible",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 4
+  },
+  {
+   "name": "Precio CUP",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "ImpteCUP",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "Precio CUC",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "ImpteCUC",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  }
+ ],
+ "Afzas80000": [
+  {
+   "name": "Cuenta",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cod CC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc CC",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "OP",
+   "tipo": "varchar",
+   "maxlen": 25,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc OP",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "nrodoc",
+   "tipo": "varchar",
+   "maxlen": 15,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "descripcion",
+   "tipo": "varchar",
+   "maxlen": 7950,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "fechaemision",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "fechaprocesam",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "Cod Entidad",
+   "tipo": "nvarchar",
+   "maxlen": 22,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Nombre Entidad",
+   "tipo": "nvarchar",
+   "maxlen": 300,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cod Trabajador",
+   "tipo": "nvarchar",
+   "maxlen": 12,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Nombre trabajador",
+   "tipo": "nvarchar",
+   "maxlen": 504,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Partida",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cod Subelem",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc Subelem",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Importe",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "MONEDA",
+   "tipo": "varchar",
+   "maxlen": 3,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Fecha Operación",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "Estado Dcto",
+   "tipo": "varchar",
+   "maxlen": 30,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "T Dcto",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "idoperacion",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  }
+ ],
+ "AInvGastoCCosto": [
+  {
+   "name": "Cod CC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc CC",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "COD OP",
+   "tipo": "varchar",
+   "maxlen": 25,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "OP",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "codigo",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc Producto",
+   "tipo": "varchar",
+   "maxlen": 400,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "fecha",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "Cantidad",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 31,
+   "scale": 4
+  },
+  {
+   "name": "Importe CUP",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "Importe CUC",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 6
+  },
+  {
+   "name": "Almacen",
+   "tipo": "nvarchar",
+   "maxlen": 12,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "numero",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Partida",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Subelemento",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "descripcion",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cuenta CUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cuenta CUC",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cta Inv CUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "UM",
+   "tipo": "char",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "numctrl",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Estado",
+   "tipo": "char",
+   "maxlen": 20,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CodCustodio",
+   "tipo": "varchar",
+   "maxlen": 30,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "NomCustodio",
+   "tipo": "nvarchar",
+   "maxlen": 300,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "ordenv",
+   "tipo": "char",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  }
+ ],
+ "AnonTodoADconCuenta": [
+  {
+   "name": "codigo",
+   "tipo": "nvarchar",
+   "maxlen": 12,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "nombre",
+   "tipo": "nvarchar",
+   "maxlen": 504,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "A Cobrar",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 2
+  },
+  {
+   "name": "tiempo",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 3
+  },
+  {
+   "name": "CodTipopago",
+   "tipo": "varchar",
+   "maxlen": 4,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "DescTipoPago",
+   "tipo": "varchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "sigla",
+   "tipo": "nvarchar",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "tiempoacumulado",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 6
+  },
+  {
+   "name": "importeAcumulado",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "Mes",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Año",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "idmoneda",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Nomina",
+   "tipo": "varchar",
+   "maxlen": 5,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cuenta",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "OP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Subelemento",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "DescCentro",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "CodArea",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "DescArea",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  }
+ ],
+ "AsaldoCtacentro": [
+  {
+   "name": "Cuenta",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "C Costo",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc C Costo",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "OP",
+   "tipo": "varchar",
+   "maxlen": 25,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "descripcion",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Partida",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cod Subelemento",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Desc Subelemento",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Moneda",
+   "tipo": "nvarchar",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Importe",
+   "tipo": "numeric",
+   "maxlen": 17,
+   "precision": 38,
+   "scale": 2
+  },
+  {
+   "name": "Mes",
+   "tipo": "nvarchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Año",
+   "tipo": "nvarchar",
+   "maxlen": 60,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Mes.",
+   "tipo": "int",
+   "maxlen": 4,
+   "precision": 10,
+   "scale": 0
+  },
+  {
+   "name": "Expr1",
+   "tipo": "varchar",
+   "maxlen": 255,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "naturaleza",
+   "tipo": "smallint",
+   "maxlen": 2,
+   "precision": 5,
+   "scale": 0
+  }
+ ],
+ "Aventas": [
+  {
+   "name": "NumCons",
+   "tipo": "varchar",
+   "maxlen": 30,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Codigo",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Descripcion",
+   "tipo": "varchar",
+   "maxlen": 400,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "UM",
+   "tipo": "char",
+   "maxlen": 6,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Cantidad",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 4
+  },
+  {
+   "name": "PrecioCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "PrecioCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "ImporteCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "ImporteCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "Resumen",
+   "tipo": "bit",
+   "maxlen": 1,
+   "precision": 1,
+   "scale": 0
+  },
+  {
+   "name": "Estado",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "codEmpr",
+   "tipo": "nvarchar",
+   "maxlen": 22,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "nombre",
+   "tipo": "nvarchar",
+   "maxlen": 300,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "ALMAC",
+   "tipo": "nvarchar",
+   "maxlen": 8,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "fecha",
+   "tipo": "smalldatetime",
+   "maxlen": 4,
+   "precision": 16,
+   "scale": 0
+  },
+  {
+   "name": "CtaCUP",
+   "tipo": "varchar",
+   "maxlen": 50,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "PCostoCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "ImpteCtoCUP",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "PCostoCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 7
+  },
+  {
+   "name": "ImpteCtoCUC",
+   "tipo": "numeric",
+   "maxlen": 9,
+   "precision": 18,
+   "scale": 2
+  },
+  {
+   "name": "clavenivel",
+   "tipo": "varchar",
+   "maxlen": 25,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "observacion",
+   "tipo": "varchar",
+   "maxlen": 2005,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "Contrato",
+   "tipo": "varchar",
+   "maxlen": 100,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "nombretrans",
+   "tipo": "varchar",
+   "maxlen": 40,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "chapa",
+   "tipo": "varchar",
+   "maxlen": 40,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "licenciatrans",
+   "tipo": "varchar",
+   "maxlen": 15,
+   "precision": 0,
+   "scale": 0
+  },
+  {
+   "name": "citrans",
+   "tipo": "varchar",
+   "maxlen": 11,
+   "precision": 0,
+   "scale": 0
+  }
+ ]
+}

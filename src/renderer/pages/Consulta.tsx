@@ -1,74 +1,113 @@
-/** Página Consulta — filtros, ejecución, tabla virtualizada, paginación y exportación. */
+/** Página Consulta — sesiones B4/B6: filtros, tabla, paginación, totales decimales, export. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSummary, PagedResultView } from '../app/types';
 import { fmtImporte } from '../app/types';
-
-const ROW_H = 33;
+import Decimal from 'decimal.js';
 
 export function Consulta({ id }: { id: string }): JSX.Element {
   const [meta, setMeta] = useState<CatalogSummary | null>(null);
   const [filtros, setFiltros] = useState<Record<string, string | number | null>>({});
   const [res, setRes] = useState<PagedResultView | null>(null);
-  const [cargando, setCargando] = useState(false);
+  const [totalSQL, setTotalSQL] = useState<number | null>(null);   // total del conjunto (SQL)
+  const [estado, setEstado] = useState<'idle' | 'ejecutando' | 'cancelando' | 'listo' | 'error'>('idle');
   const [msg, setMsg] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ col: string; dir: 'asc' | 'desc' } | null>(null);
   const [verSql, setVerSql] = useState(false);
-  const cancelRef = useRef<string | null>(null);
+  // B4: sessionId generado ANTES de ejecutar; guardado al instante para el botón Cancelar.
+  const sessionRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setMeta(null); setRes(null); setTotalSQL(null); setMsg(null); setEstado('idle');
+    sessionRef.current = null;
     void window.dx.catalog.list().then((cs) => {
-      const m = cs.find((c) => c.id === id) ?? null;
-      setMeta(m);
+      setMeta(cs.find((c) => c.id === id) ?? null);
       setFiltros({});
-      setRes(null); setPage(1); setSort(null);
+      setPage(1); setSort(null);
     });
+    return () => { // cerrar sesión al desmontar
+      if (sessionRef.current) void window.dx.query.close(sessionRef.current);
+    };
   }, [id]);
 
-  const ejecutar = useCallback(async (p = 1): Promise<void> => {
+  const ejecutar = useCallback(async (): Promise<void> => {
     if (!meta) return;
-    setCargando(true); setMsg(null);
+    const sessionId = crypto.randomUUID();   // B4: ANTES de iniciar la ejecución
+    sessionRef.current = sessionId;
+    setEstado('ejecutando'); setMsg(null); setRes(null); setTotalSQL(null);
     try {
-      const r = await window.dx.query.run({
-        queryId: id, filters: filtros, page: p, pageSize: meta.pageSize,
+      // 1) materializa la sesión (el botón Cancelar YA puede actuar sobre este id)
+      const info = await window.dx.query.begin({ sessionId, queryId: id, filters: filtros });
+      setTotalSQL(info.total);
+      // 2) primera página
+      const r = await window.dx.query.page({
+        sessionId, page: 1, pageSize: meta.pageSize,
         sortColumn: sort?.col, sortDir: sort?.dir,
       });
-      cancelRef.current = r.queryId;
-      setRes(r);
-      setPage(p);
+      setRes(r); setPage(1);
+      setEstado('listo');
       if (r.rows.length === 0) setMsg('La consulta no devolvió filas con los filtros aplicados.');
     } catch (e) {
-      setMsg(String(e));
-    } finally { setCargando(false); }
+      const es = String(e);
+      setEstado('error');
+      setMsg(es.includes('Canceled') || es.includes('cancel')
+        ? 'Consulta cancelada por el usuario.'
+        : es);
+      sessionRef.current = null;
+    }
   }, [meta, id, filtros, sort]);
 
-  const totals = useMemo(() => {
+  const irAPagina = useCallback(async (p: number): Promise<void> => {
+    const sid = sessionRef.current;
+    if (!sid || !meta) return;
+    setEstado('ejecutando');
+    try {
+      const r = await window.dx.query.page({
+        sessionId: sid, page: p, pageSize: meta.pageSize,
+        sortColumn: sort?.col, sortDir: sort?.dir,
+      });
+      setRes(r); setPage(p); setEstado('listo');
+    } catch (e) {
+      setEstado('error'); setMsg(String(e));
+    }
+  }, [meta, sort]);
+
+  const cancelar = useCallback((): void => {
+    const sid = sessionRef.current;
+    if (sid) {
+      setEstado('cancelando');
+      void window.dx.query.cancel(sid);
+    }
+  }, []);
+
+  // B6: totales de la PÁGINA con Decimal.js (nunca Number para dinero)
+  const totalsPagina = useMemo(() => {
     if (!res || !meta) return null;
-    const out: Record<string, number> = {};
+    const out: Record<string, string> = {};
     for (const c of meta.columns) {
       if (c.decimal !== 'exact') continue;
-      let s = 0;
+      let s = new Decimal('0');
+      let hay = false;
       for (const r of res.rows) {
         const v = r[c.name];
-        if (typeof v === 'number') s += v;
-        else if (typeof v === 'string' && v !== '') s += Number(v);
+        if (typeof v === 'string' && v !== '') { s = s.plus(new Decimal(v)); hay = true; }
+        else if (typeof v === 'number') { s = s.plus(new Decimal(String(v))); hay = true; }
       }
-      out[c.name] = s;
+      if (hay) out[c.name] = s.toString();
     }
     return out;
   }, [res, meta]);
 
   if (!meta) return <div className="dx-empty">Consulta no encontrada.</div>;
 
-  const pages = Math.max(1, Math.ceil((res?.total ?? 0) / meta.pageSize));
+  const pages = Math.max(1, Math.ceil((totalSQL ?? 0) / meta.pageSize));
   const isNum = (c: { sqlType: string; decimal?: string }) =>
-    c.decimal === 'exact' || /int|decimal|numeric|money|float|date/i.test(c.sqlType);
+    c.decimal === 'exact' || /int|decimal|numeric|money|date/i.test(c.sqlType);
 
   return (
     <div>
       <p style={{ color: 'var(--text-secondary)', marginTop: 0 }}>{meta.description}</p>
 
-      {/* Filtros */}
       <div className="dx-card" style={{ marginBottom: 14 }}>
         <div className="dx-grid-form">
           {meta.filters.map((f) => (
@@ -88,23 +127,24 @@ export function Consulta({ id }: { id: string }): JSX.Element {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-          <button className="btn-primary" disabled={cargando} onClick={() => void ejecutar(1)}>
-            {cargando ? 'Ejecutando…' : 'Ejecutar'}
+          <button className="btn-primary" disabled={estado === 'ejecutando' || estado === 'cancelando'}
+                  onClick={() => void ejecutar()}>
+            {estado === 'ejecutando' ? 'Ejecutando…' : estado === 'cancelando' ? 'Cancelando…' : 'Ejecutar'}
           </button>
-          {cargando && (
-            <button className="btn-ghost" onClick={() => cancelRef.current && void window.dx.query.cancel(cancelRef.current)}>
+          {(estado === 'ejecutando' || estado === 'cancelando') && (
+            <button className="btn-ghost" onClick={cancelar} disabled={estado === 'cancelando'}>
               Cancelar
             </button>
           )}
-          {res && (
+          {res && estado === 'listo' && sessionRef.current && (
             <>
-              <button className="btn-ghost" disabled={cargando}
-                onClick={() => void window.dx.query.export({ queryId: id, filters: filtros, format: 'xlsx' })
+              <button className="btn-ghost"
+                onClick={() => void window.dx.query.export({ sessionId: sessionRef.current!, format: 'xlsx', filters: filtros })
                   .then((r) => setMsg(r.ok ? `Exportado: ${r.path}` : r.message))}>
                 Exportar Excel
               </button>
-              <button className="btn-ghost" disabled={cargando}
-                onClick={() => void window.dx.query.export({ queryId: id, filters: filtros, format: 'csv' })
+              <button className="btn-ghost"
+                onClick={() => void window.dx.query.export({ sessionId: sessionRef.current!, format: 'csv', filters: filtros })
                   .then((r) => setMsg(r.ok ? `Exportado: ${r.path}` : r.message))}>
                 Exportar CSV
               </button>
@@ -115,33 +155,24 @@ export function Consulta({ id }: { id: string }): JSX.Element {
             {verSql ? 'Ocultar SQL' : 'Ver SQL'}
           </button>
         </div>
-        {msg && <p className="dx-status-msg">{msg}</p>}
+        {msg && <p className={`dx-status-msg ${estado === 'error' ? 'error' : ''}`}>{msg}</p>}
       </div>
 
-      {verSql && (
-        <div className="dx-card" style={{ marginBottom: 14 }}>
-          <pre style={{ margin: 0, fontSize: 11.5, overflowX: 'auto', maxHeight: 340 }}>
-            {`-- ${meta.name} (v${meta.version}) — origen: ${meta.origin.view}\n`}
-            cargando…
-          </pre>
-        </div>
-      )}
       {verSql && <SqlViewer id={id} />}
 
-      {/* Resultados */}
-      {cargando && <div className="dx-empty"><div className="dx-spinner" /></div>}
-      {!cargando && res && (
+      {estado === 'ejecutando' && <div className="dx-empty"><div className="dx-spinner" /></div>}
+      {estado === 'listo' && res && (
         <>
           <div className="dx-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))' }}>
-            <div className="dx-kpi"><div className="k-label">Filas (total)</div>
-              <div className="k-value">{res.total.toLocaleString('es-ES')}</div></div>
-            <div className="dx-kpi"><div className="k-label">Tiempo</div>
+            <div className="dx-kpi"><div className="k-label">Filas del conjunto (SQL)</div>
+              <div className="k-value">{(totalSQL ?? 0).toLocaleString('es-ES')}</div></div>
+            <div className="dx-kpi"><div className="k-label">Tiempo de página</div>
               <div className="k-value">{(res.elapsedMs / 1000).toFixed(2)} s</div></div>
             <div className="dx-kpi"><div className="k-label">Página</div>
               <div className="k-value">{page} / {pages}</div></div>
-            {totals && Object.entries(totals).slice(0, 3).map(([k, v]) => (
-              <div className="dx-kpi" key={k}><div className="k-label">Σ {k}</div>
-                <div className="k-value" style={{ fontSize: 16 }}>{fmtImporte(String(v))}</div></div>
+            {totalsPagina && Object.entries(totalsPagina).slice(0, 3).map(([k, v]) => (
+              <div className="dx-kpi" key={k}><div className="k-label">Σ página · {k}</div>
+                <div className="k-value" style={{ fontSize: 16 }}>{fmtImporte(v)}</div></div>
             ))}
           </div>
 
@@ -155,7 +186,7 @@ export function Consulta({ id }: { id: string }): JSX.Element {
                     <tr>
                       {meta.columns.map((c) => (
                         <th key={c.name}
-                          onClick={() => setSort((s) => ({ col: c.name, dir: s?.col === c.name && s.dir === 'asc' ? 'desc' : 'asc' }))}>
+                          onClick={() => { setSort((s) => ({ col: c.name, dir: s?.col === c.name && s.dir === 'asc' ? 'desc' : 'asc' })); }}>
                           {c.name}{sort?.col === c.name ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
                         </th>
                       ))}
@@ -163,7 +194,7 @@ export function Consulta({ id }: { id: string }): JSX.Element {
                   </thead>
                   <tbody>
                     {res.rows.map((r, i) => (
-                      <tr key={i} style={{ height: ROW_H }}>
+                      <tr key={i}>
                         {meta.columns.map((c) => {
                           const v = r[c.name];
                           return (
@@ -180,19 +211,19 @@ export function Consulta({ id }: { id: string }): JSX.Element {
                 </table>
               </div>
               <div className="dx-pager">
-                <button className="btn-ghost" disabled={page <= 1} onClick={() => void ejecutar(page - 1)}>◀ Anterior</button>
-                <span>Página {page} de {pages} · {res.total.toLocaleString('es-ES')} filas · {res.rows.length} en pantalla</span>
+                <button className="btn-ghost" disabled={page <= 1} onClick={() => void irAPagina(page - 1)}>◀ Anterior</button>
+                <span>Página {page} de {pages} · {(totalSQL ?? 0).toLocaleString('es-ES')} filas del conjunto · {res.rows.length} en esta página</span>
                 <span style={{ flex: 1 }} />
-                <button className="btn-ghost" disabled={page >= pages} onClick={() => void ejecutar(page + 1)}>Siguiente ▶</button>
+                <button className="btn-ghost" disabled={page >= pages} onClick={() => void irAPagina(page + 1)}>Siguiente ▶</button>
               </div>
             </div>
           )}
         </>
       )}
-      {!cargando && !res && (
+      {estado === 'idle' && !res && (
         <div className="dx-empty">
           Pulse <b>Ejecutar</b> para lanzar la consulta contra la conexión activa.<br />
-          <span style={{ fontSize: 12 }}>Filtros opcionales; exportación sin truncamiento desde el botón correspondiente.</span>
+          <span style={{ fontSize: 12 }}>Los totales Σ corresponden a la página visible; el total del conjunto lo calcula SQL Server.</span>
         </div>
       )}
     </div>

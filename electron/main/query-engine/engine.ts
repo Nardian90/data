@@ -1,31 +1,37 @@
 /**
- * DataExtractor — Motor de consultas (Electron Main).
+ * DataExtractor — Motor de consultas con SESIONES DE RESULTADOS (ELECTRON-002).
  *
- * Ejecuta SOLO consultas del catálogo (registry), con:
- *  - parámetros tipados y validados (jamás concatenación de strings)
- *  - filtros de fecha/entero/texto aplicados SOBRE cte_resultado (envoltura del
- *    SQL autocontenido versionado en electron/main/sql/catalog)
- *  - paginación del lado del servidor (OFFSET/FETCH con ORDER BY obligatorio)
- *  - cancelación cooperativa por consulta (request.abort() del driver + mapa
- *    de control por requestId)
- *  - timeouts por entrada del catálogo
- *  - conversión de importes a Decimal.js (cadena preservada; nunca number)
+ * Corrige los defectos B3, B4 y B8 de la misión:
  *
- * REGLA DE SOLO LECTURA: el SQL del catálogo es SELECT puro (sin DML) y se
- * valida con sqlGuard en pruebas; además el objetivo de despliegue es una
- * cuenta de base de datos de solo lectura (la defensa real).
+ * B3 (precisión decimal): Tedious convierte DECIMAL a number ANTES de que
+ *   podamos intervenir (evidencia experimental en tests/manual: el valor
+ *   12345678901234567.89 llega como 12345678901234568 y la SUMA de 50.000
+ *   filas deriva en 4 unidades). El envoltorio convierte EN SQL SERVER las
+ *   columnas exactas a varchar estilo 2 (CONVERT(varchar(60), x, 2)), que
+ *   conserva el valor decimal completo; todo el pipeline posterior
+ *   (Decimal.js, exportadores, totales) opera sobre esa cadena exacta.
+ *   El ORDER BY y los totales siguen calculándose sobre la columna NUMÉRICA
+ *   de la tabla temporal (SQL ordena números; solo la SALIDA viaja como
+ *   texto exacto).
+ *
+ * B8 (paginación): cada página re-materializaba el CTE completo en #temp.
+ *   Ahora beginSession() materializa UNA VEZ el resultado filtrado en una
+ *   tabla temporal sobre una CONEXIÓN DEDICADA (pool max=1: las #temp son
+ *   por conexión). sessionPage()/sessionBatches() leen del temp ya
+ *   materializado: ninguna página ni bloque de exportación re-ejecuta el
+ *   CTE. Las sesiones se cierran solas por inactividad (10 min).
+ *
+ * B4 (cancelación): el ID de sesión lo genera el RENDERER antes de
+ *   comenzar; el main lo registra al iniciar y cancelSession() aborta la
+ *   petición Tedious en curso en cualquier momento (materialización,
+ *   página o bloque de exportación).
  */
 import sql from 'mssql';
-import Decimal from 'decimal.js';
 import { CatalogEntry, loadSql } from '../sql/catalog-registry';
-import { filterClause } from './filters';
-
-export interface QueryFilterValues {
-  [param: string]: string | number | null | undefined;
-}
+import { filterClause, bindParams, QueryFilterValues } from './filters';
 
 export interface PageRequest {
-  page: number;      // 1-based
+  page: number;
   pageSize: number;
   sortColumn?: string;
   sortDir?: 'asc' | 'desc';
@@ -33,118 +39,217 @@ export interface PageRequest {
 
 export interface PagedResult {
   columns: { name: string; sqlType: string; decimal?: string }[];
-  rows: Record<string, string | number | null>[];  // importes como STRING decimal exacto
+  rows: Record<string, string | number | null>[];
   total: number;
   page: number;
   pageSize: number;
   elapsedMs: number;
-  queryId: string;
+  sessionId: string;
 }
 
-const activeRequests = new Map<string, { request: sql.Request; canceled: boolean }>();
+export interface SessionInfo {
+  sessionId: string;
+  queryId: string;
+  total: number;
+  createdAt: number;
+}
 
-export function bindParams(req: sql.Request, entry: CatalogEntry, values: QueryFilterValues): void {
-  for (const f of entry.filters) {
-    const v = values[f.param];
-    if (v === undefined || v === null || v === '') {
-      continue; // filtro opcional no aplicado
-    }
-    if (f.type === 'date') {
-      const d = new Date(String(v));
-      if (Number.isNaN(d.getTime())) throw new Error(`Filtro ${f.label}: fecha inválida`);
-      req.input(f.param, sql.Date, d);
-    } else if (f.type === 'int') {
-      if (!/^-?\d+$/.test(String(v))) throw new Error(`Filtro ${f.label}: entero inválido`);
-      req.input(f.param, sql.Int, Number(v));
-    } else {
-      req.input(f.param, sql.NVarChar(200), String(v));
+/** Sesión de resultados: conexión dedicada + tabla temporal materializada. */
+interface Session {
+  id: string;
+  pool: sql.ConnectionPool;          // max=1: SIEMPRE la misma conexión
+  entry: CatalogEntry;
+  tempName: string;
+  total: number;
+  createdAt: number;
+  lastUsedAt: number;
+  activeRequest?: sql.Request;
+}
+
+const SESSIONS = new Map<string, Session>();
+const SESSION_IDLE_MS = 10 * 60 * 1000;      // cierre por inactividad: 10 min
+const SESSION_MAX_MS = 60 * 60 * 1000;       // vida máxima absoluta: 1 h
+
+/** Columnas exactas → CONVERT(varchar(60), [col], 2) AS [col] (B3). */
+export function selectColumns(entry: CatalogEntry): string {
+  return entry.columns.map((c) =>
+    c.decimal === 'exact'
+      ? `CONVERT(varchar(60), [${c.name}], 2) AS [${c.name}]`
+      : `[${c.name}]`,
+  ).join(', ');
+}
+
+function tempNameFor(id: string): string {
+  return `#dxr_${id.replace(/-/g, '')}`;
+}
+
+/** ORDER BY válido: solo columnas declaradas + clave completa determinista. */
+export function orderByFor(entry: CatalogEntry, page: PageRequest): string {
+  let col = entry.columns[0]?.name ?? '(SELECT NULL)';
+  if (page.sortColumn) {
+    const found = entry.columns.find((c) => c.name === page.sortColumn);
+    if (!found) throw new Error(`Columna de orden no permitida: ${page.sortColumn}`);
+    col = found.name;
+  }
+  // Clave secundaria: TODAS las columnas MENOS la principal (SQL Server
+  // rechaza columnas repetidas en el ORDER BY) → sin duplicados ni
+  // omisiones entre páginas cuando hay empates en la columna principal (B8).
+  const tie = entry.columns
+    .filter((c) => c.name !== col)
+    .map((c) => `[${c.name}]`)
+    .join(', ');
+  const dir = page.sortDir === 'desc' ? 'DESC' : 'ASC';
+  return tie ? `[${col}] ${dir}, ${tie}` : `[${col}] ${dir}`;
+}
+
+async function sweepSessions(): Promise<void> {
+  const now = Date.now();
+  for (const [id, s] of SESSIONS) {
+    if (now - s.lastUsedAt > SESSION_IDLE_MS || now - s.createdAt > SESSION_MAX_MS) {
+      await closeSession(id).catch(() => undefined);
     }
   }
 }
 
 /**
- * Ejecuta una página de una consulta del catálogo.
- * El SQL autocontenido termina en 'SELECT * FROM cte_resultado'; el motor
- * envuelve con filtros + ORDER BY + OFFSET/FETCH para paginar en servidor.
+ * Materializa UNA VEZ el resultado de la consulta con sus filtros en una
+ * tabla temporal sobre una conexión dedicada. Devuelve el total de filas.
  */
-export async function runPaged(
-  pool: sql.ConnectionPool,
+export async function beginSession(
+  basePool: sql.ConnectionPool,
   entry: CatalogEntry,
   values: QueryFilterValues,
-  page: PageRequest,
-  queryId: string,
-): Promise<PagedResult> {
+  sessionId: string,
+): Promise<SessionInfo> {
+  if (SESSIONS.has(sessionId)) {
+    throw new Error(`La sesión ${sessionId} ya existe; cierre la anterior.`);
+  }
   const baseSql = loadSql(entry)
-    .replace(/--[^\n]*\n/g, '\n')          // comentarios fuera (una sola pasada)
+    .replace(/--[^\n]*\n/g, '\n')
     .replace(/SELECT\s+\*\s+FROM\s+cte_resultado\s*;?\s*$/i, '')
     .trim();
+  const where = filterClause(entry, values);     // B7: throw si filtro inválido
+  const temp = tempNameFor(sessionId);
 
-  // Validación de orden: solo columnas declaradas; sin orden explícito se usa la
-  // primera columna declarada (OFFSET/FETCH exige ORDER BY determinista).
-  let orderBy = `[${entry.columns[0]?.name ?? '1'}] ASC`;
-  if (entry.sortable && page.sortColumn) {
-    const col = entry.columns.find((c) => c.name === page.sortColumn);
-    if (!col) throw new Error(`Columna de orden no permitida: ${page.sortColumn}`);
-    orderBy = `[${col.name}] ${page.sortDir === 'desc' ? 'DESC' : 'ASC'}`;
-  }
-
-  const where = filterClause(entry, values);
-  const pageSize = Math.max(1, Math.min(page.pageSize || entry.pageSize, 5000));
-  const pageNum = Math.max(1, page.page | 0);
-  const offset = (pageNum - 1) * pageSize;
-
-  const wrapped = `
-${baseSql}
-SELECT * INTO #dxr FROM cte_resultado ${where ? `WHERE ${where}` : ''};
-DECLARE @total BIGINT = (SELECT COUNT(*) FROM #dxr);
-SELECT *, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS __dxrow FROM #dxr ORDER BY ${orderBy}
-OFFSET ${offset} ROWS FETCH NEXT ${pageSize} ROWS ONLY;
-SELECT @total AS __total;
-DROP TABLE #dxr;`;
+  // Conexión dedicada (max=1): las tablas #temp viven en UNA conexión.
+  const profile = (basePool as unknown as { config: sql.config }).config;
+  const cfg: sql.config = {
+    ...profile,
+    pool: { max: 1, min: 0, idleTimeoutMillis: SESSION_IDLE_MS + 60_000 },
+  };
+  const pool = await new sql.ConnectionPool(cfg).connect();
 
   const request = new sql.Request(pool);
-  // Timeout del catálogo en ms (mssql: request.timeout).
   (request as unknown as { timeout: number }).timeout = entry.timeoutSeconds * 1000;
   bindParams(request, entry, values);
-  activeRequests.set(queryId, { request, canceled: false });
+
+  try {
+    await request.batch(`
+${baseSql}
+SELECT * INTO ${temp} FROM cte_resultado ${where ? `WHERE ${where}` : ''};
+`);
+    SESSIONS.set(sessionId, {
+      id: sessionId, pool, entry, tempName: temp, total: -1,
+      createdAt: Date.now(), lastUsedAt: Date.now(),
+    });
+    const r2 = new sql.Request(pool);
+    const rs = await r2.query<{ total: number }>(`SELECT COUNT_BIG(*) AS total FROM ${temp}`);
+    const s = SESSIONS.get(sessionId)!;
+    s.total = Number(rs.recordset[0].total);
+    s.lastUsedAt = Date.now();
+    void sweepSessions();
+    return { sessionId, queryId: entry.id, total: s.total, createdAt: s.createdAt };
+  } catch (e) {
+    await pool.close().catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Página N del resultado YA materializado (lectura barata del temp). */
+export async function sessionPage(
+  sessionId: string,
+  page: PageRequest,
+): Promise<PagedResult> {
+  const s = SESSIONS.get(sessionId);
+  if (!s) throw new Error('La sesión de resultados expiró o no existe. Vuelva a ejecutar la consulta.');
+  s.lastUsedAt = Date.now();
+  const pageSize = Math.max(1, Math.min(page.pageSize || s.entry.pageSize, 5000));
+  const pageNum = Math.max(1, page.page | 0);
+  const offset = (pageNum - 1) * pageSize;
+  const order = orderByFor(s.entry, page);
+
+  const request = new sql.Request(s.pool);
+  (request as unknown as { timeout: number }).timeout = s.entry.timeoutSeconds * 1000;
+  s.activeRequest = request;
   const t0 = Date.now();
   try {
-    const result = await request.query(wrapped);
-    // recordsets: [filas_página] [total]
-    const rowsRs = result.recordset ?? [];
-    const rss = Array.isArray(result.recordsets) ? (result.recordsets as Array<{ __total?: number }[]>) : [];
-    const total = Number(rss?.[1]?.[0]?.__total ?? rowsRs.length);
-    const decimals = new Set(entry.columns.filter((c) => c.decimal === 'exact').map((c) => c.name));
-    const rows = rowsRs.map((r: Record<string, unknown>) => {
+    const rs = await request.query<Record<string, unknown>>(`
+SELECT ${selectColumns(s.entry)}, ROW_NUMBER() OVER (ORDER BY ${order}) AS __dxrow
+FROM ${s.tempName}
+ORDER BY ${order}
+OFFSET ${offset} ROWS FETCH NEXT ${pageSize} ROWS ONLY;
+`);
+    const rows = rs.recordset.map((r: Record<string, unknown>) => {
       const out: Record<string, string | number | null> = {};
       for (const [k, v] of Object.entries(r)) {
         if (k === '__dxrow') continue;
         if (v === null) { out[k] = null; continue; }
         if (v instanceof Date) { out[k] = v.toISOString().slice(0, 10); continue; }
-        if (typeof v === 'number' && decimals.has(k)) {
-          // El driver mssql devuelve decimales como number por defecto → forzar
-          // precisión exacta leyendo como string ya en el driver (ver pool config).
-          out[k] = new Decimal(v).toFixed(10).replace(/0+$/, '').replace(/\.$/, '');
-        } else {
-          out[k] = v as string | number;
-        }
+        // B3: las columnas exactas llegan como TEXTO exacto desde SQL.
+        out[k] = v as string | number;
       }
       return out;
     });
     return {
-      columns: entry.columns.map((c) => ({ name: c.name, sqlType: c.sqlType, decimal: c.decimal })),
-      rows, total, page: pageNum, pageSize,
-      elapsedMs: Date.now() - t0, queryId,
+      columns: s.entry.columns.map((c) => ({ name: c.name, sqlType: c.sqlType, decimal: c.decimal })),
+      rows, total: s.total, page: pageNum, pageSize,
+      elapsedMs: Date.now() - t0, sessionId,
     };
   } finally {
-    activeRequests.delete(queryId);
+    s.activeRequest = undefined;
   }
 }
 
-/** Cancela una consulta en curso (desde el renderer vía IPC). */
-export function cancelQuery(queryId: string): boolean {
-  const a = activeRequests.get(queryId);
-  if (!a) return false;
-  try { a.request.cancel(); } catch { /* ya terminó */ }
+/**
+ * Exportación en bloques desde el temp YA materializado: cero
+ * re-ejecuciones del CTE y cero re-materializaciones (B5/B8).
+ */
+export async function* sessionBatches(
+  sessionId: string,
+  pageSize = 5000,
+): AsyncGenerator<Record<string, string | number | null>[]> {
+  const s = SESSIONS.get(sessionId);
+  if (!s) throw new Error('La sesión de resultados expiró o no existe.');
+  let page = 1;
+  for (;;) {
+    const res = await sessionPage(sessionId, { page, pageSize });
+    if (res.rows.length === 0) return;
+    yield res.rows;
+    if (res.rows.length < pageSize) return;
+    page++;
+  }
+}
+
+/** Cancela la petición SQL en curso de la sesión (B4). */
+export function cancelSession(sessionId: string): boolean {
+  const s = SESSIONS.get(sessionId);
+  if (!s?.activeRequest) return false;
+  try { s.activeRequest.cancel(); } catch { /* ya terminó */ }
   return true;
+}
+
+/** Cierra la sesión: DROP del temp + cierre de la conexión dedicada. */
+export async function closeSession(sessionId: string): Promise<void> {
+  const s = SESSIONS.get(sessionId);
+  if (!s) return;
+  SESSIONS.delete(sessionId);
+  try {
+    await new sql.Request(s.pool).batch(`DROP TABLE IF EXISTS ${s.tempName};`);
+  } catch { /* la conexión puede haber muerto */ }
+  await s.pool.close().catch(() => undefined);
+}
+
+export function sessionInfo(sessionId: string): SessionInfo | null {
+  const s = SESSIONS.get(sessionId);
+  return s ? { sessionId: s.id, queryId: s.entry.id, total: s.total, createdAt: s.createdAt } : null;
 }
