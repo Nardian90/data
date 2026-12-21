@@ -1,16 +1,59 @@
+# ============================================================================
+# DataExtractor — CI de Windows BAJO DEMANDA (MANUAL-CI-OPTIMIZATION-001).
+#
+# PRINCIPIO: el proyecto NO compila ni genera instaladores automáticamente
+# cuando se modifica el código. Toda ejecución es MANUAL (workflow_dispatch)
+# con dos modos explícitos:
+#
+#   mode=validation       (POR DEFECTO) — validaciones ligeras: ESLint,
+#                         TypeScript strict, Vitest y build de VERIFICACIÓN
+#                         (tsc + vite, SIN empaquetado). No genera .exe.
+#   mode=windows_installer — TODO lo anterior + ODBC Driver 18,
+#                         electron-builder NSIS+Portable, verificación de
+#                         firma (honesto: NotSigned) y smoke REAL del
+#                         portable (--smoke-test: ventana+renderer+preload).
+#
+# POR QUÉ: antes este workflow se disparaba por push a la rama del PR Y por
+# pull_request a main → DOS ejecuciones Windows (2× minutos facturados) por
+# cada push. Además, el instalador se generaba SIEMPRE aunque nadie lo
+# fuera a descargar. Los 12 fallos de infra (runner_id=0, ~3 s, sin logs)
+# agotaron la cuota de Actions de la cuenta.
+#
+# LIMITACIÓN DOCUMENTADA (GitHub): para que un workflow con
+# `workflow_dispatch` pueda ejecutarse manualmente desde la UI/API, el
+# archivo DEBE existir en la rama predeterminada (main). Hoy este workflow
+# vive SOLO en rebuild/electron-typescript-v1 (PR #6 sin fusionar): hasta
+# que se integre en main, el disparo manual desde la pestaña Actions NO
+# estará disponible; el workflow simplemente queda INERTE (ningún trigger
+# automático). No se implementa ningún mecanismo alternativo para esquivar
+# esta restricción (ni merge parcial ni workflow auxiliar en main).
+#
+# Tras el merge autorizado de la PR #6, el propietario dispondrá de:
+#   Actions → windows-ci → Run workflow → (rama) → mode=validation|windows_installer
+# Documentación oficial: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow
+# ============================================================================
 name: windows-ci
 
 on:
-  push:
-    branches: [rebuild/electron-typescript-v1]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'validation = solo validaciones ligeras (sin .exe); windows_installer = compila NSIS+Portable + smoke'
+        required: true
+        default: 'validation'
+        type: choice
+        options:
+          - validation
+          - windows_installer
 
+# Sin push. Sin pull_request. Sin schedule. Cero ejecución automática.
 jobs:
   build-windows:
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read          # minimizado: no se publica nada automáticamente
+    env:
+      MODE: ${{ inputs.mode }}
     steps:
       - uses: actions/checkout@v4
 
@@ -19,9 +62,11 @@ jobs:
           node-version: 22            # LTS (Electron 45 lleva Node 22.x)
           cache: npm
 
-      # msnodesqlv8 (Windows integrada) compila contra el SDK de ODBC Driver 18:
-      # sin él, node-gyp falla y electron-builder no puede empaquetar el driver.
-      - name: "0) Instalar ODBC Driver 18 for SQL Server (requisito msnodesqlv8)"
+      # El ODBC Driver 18 SOLO es necesario para empaquetar msnodesqlv8
+      # (autenticación Windows integrada): se instala ÚNICAMENTE en el modo
+      # windows_installer. En validation no se compila nada nativo.
+      - name: "0) Instalar ODBC Driver 18 (solo windows_installer)"
+        if: env.MODE == 'windows_installer'
         shell: pwsh
         run: |
           # msodbcsql18 NO está en chocolatey community (paquete patentado):
@@ -45,16 +90,22 @@ jobs:
       - name: "3) TypeScript strict (electron + renderer)"
         run: npm run typecheck
 
-      - name: "4) Vitest (catálogo, metadatos, filtros, decimales, sqlGuard, IPC, exportadores sin lab)"
+      - name: "4) Vitest (catálogo, metadatos, filtros, decimales, sqlGuard, IPC, cancelación, exportadores sin lab)"
         run: npm test
 
-      - name: "5) Build (tsc electron + vite renderer)"
+      # Build de VERIFICACIÓN: compila electron (tsc) y renderer (vite) para
+      # demostrar que el proyecto compila en Windows. NO empaqueta (sin
+      # electron-builder, sin .exe): eso queda para windows_installer.
+      - name: "5) Build de verificación tsc+vite (SIN empaquetado)"
         run: npm run build:dir
 
+      # ─────────────── TODO LO SIGUIENTE: SOLO windows_installer ───────────────
       - name: "6) electron-builder: NSIS + Portable"
+        if: env.MODE == 'windows_installer'
         run: npx electron-builder --win nsis portable --publish never
 
       - name: "7) Instaladores presentes"
+        if: env.MODE == 'windows_installer'
         shell: pwsh
         run: |
           Get-ChildItem release/*.exe | ForEach-Object { Write-Host "$($_.Name) — $([math]::Round($_.Length/1MB)) MB" }
@@ -62,6 +113,7 @@ jobs:
           if (-not (Test-Path "release/DataExtractor-Portable-1.0.0.exe")) { throw "Falta el portable" }
 
       - name: "8) Firma Authenticode: verificación honesta (no firmado sin certificado)"
+        if: env.MODE == 'windows_installer'
         shell: pwsh
         run: |
           $sig = Get-AuthenticodeSignature "release/DataExtractor-Setup-1.0.0.exe"
@@ -70,12 +122,13 @@ jobs:
           else { Write-Host "::warning::Instaladores SIN firma digital (no existe certificado en este proyecto). Windows puede mostrar SmartScreen." }
 
       - name: '9) Smoke REAL del portable: ventana + renderer + preload'
+        if: env.MODE == 'windows_installer'
         shell: pwsh
         run: |
-          # FASE I (ELECTRON-003): el smoke anterior solo comprobaba que el
-          # proceso no muriera en 12s. Un main con crash de renderer pasaría.
-          # Ahora se verifica la ventana, la carga del renderer y la API del
-          # preload escribiendo el resultado a un fichero de evidencias.
+          # El smoke verifica (con evidencia en fichero) que la ventana se
+          # muestra, que el renderer ejecuta sin excepciones y que el preload
+          # expone window.dx completo. Un main que arranque y muera el
+          # renderer NO pasa este paso.
           $log = "$env:TEMP\dx-smoke.log"
           Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath "release/DataExtractor-Portable-1.0.0.exe" -PassThru -ArgumentList "--smoke-test=$log"
@@ -96,6 +149,7 @@ jobs:
           Write-Host "SMOKE REAL OK: ventana + renderer + preload verificados"
 
       - name: "10) Subir artefactos (instaladores)"
+        if: env.MODE == 'windows_installer'
         uses: actions/upload-artifact@v4
         with:
           name: DataExtractor-Windows
