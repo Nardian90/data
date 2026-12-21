@@ -49,9 +49,20 @@ Pruebas de integración con laboratorio SQL (opcionales; SKIP sin servidor):
 > Nota de dependencias: para compilar/construir en Windows con autenticación
 > integrada hace falta **ODBC Driver 18 for SQL Server** (msnodesqlv8 usa sus
 > prebuilds N-API; no requiere recompilación nativa). El CI lo instala con el
-> MSI oficial de Microsoft antes de `npm ci`.
+> MSI oficial de Microsoft antes de `npm ci` (solo en el modo `windows_installer`).
 
 ## Firmas
+
+## CI bajo demanda
+
+**El proyecto no compila ni genera instaladores automáticamente al modificar
+código.** El workflow `windows-ci` se dispara exclusivamente de forma manual
+(`workflow_dispatch`) con dos modos: `validation` (por defecto: ESLint, tsc
+strict, Vitest, build de verificación SIN empaquetado) y `windows_installer`
+(compila NSIS+Portable y ejecuta el smoke REAL, solo bajo solicitud expresa).
+Hasta que la PR #6 se fusione, el workflow no está en `main` y el disparo
+manual desde la pestaña Actions no está disponible (limitación documentada de
+GitHub). Procedimiento completo: `docs/electron/CI_MANUAL.md`.
 
 Los instaladores generados por CI **NO están firmados digitalmente** (este
 proyecto no dispone de certificado Authenticode). Windows puede mostrar una
@@ -84,4 +95,8 @@ real de la firma; nunca afirmamos firmas que no existen.
 - `docs/electron/VALIDACION_MISION_ELECTRON_002.md` — evidencia de la misión 002 (estado @d60ac86).
 - `docs/electron/VALIDACION_MISION_ELECTRON_003.md` — auditoría correctiva 003: cancelación,
   IPC, tipos XLSX, CSV, ODBC, ventana, sweeper, smoke real y limitaciones.
+- `docs/electron/CI_MANUAL.md` — CI bajo demanda: modos validation/windows_installer,
+  limitación de workflow_dispatch hasta el merge, procedimiento futuro.
+- `docs/electron/CHECKLIST_WINDOWS10.md` — 14 comprobaciones físicas en Windows 10
+  Enterprise (lo que Linux no puede demostrar).
 - `docs/arquitectura/` — expediente histórico de negocio (PERAT, fórmulas, linaje) conservado.
