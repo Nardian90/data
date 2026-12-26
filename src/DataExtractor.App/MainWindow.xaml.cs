@@ -1,30 +1,64 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using DataExtractor.Platform.Runtime;
 using DataExtractor.App.Views;
 
 namespace DataExtractor.App;
 
-// WPF-FLUENT-001: FluentWindow (WPF UI) sustituye a Window sin cambios de lógica:
-// la geometría persistente/DPI, la navegación por RadioButtons, el badge DEMO y
-// las notificaciones se conservan exactamente igual.
-public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
+// WPF-NATIVE-FLUENT-002: System.Windows.Window ESTÁNDAR (barra de título nativa
+// con minimizar/maximizar/cerrar reales). Se conservan la geometría persistente
+// DPI-aware, el aislamiento del modo Demo, las notificaciones y el acceso por
+// teclado; la navegación lateral pasa a ser un ListBox WPF estándar con estilos
+// Fluent nativos (sin plantillas manuales de RadioButton).
+
+/// <summary>Item de navegación lateral (ListBox estándar, Fluent nativo).</summary>
+public sealed class NavItem : INotifyPropertyChanged
+{
+    public string Nombre { get; init; } = "";
+    public string IconoKey { get; init; } = "";
+    public Geometry? Icono { get; init; }
+    public UIElement? Vista { get; init; }
+
+    private bool _habilitado = true;
+    /// <summary>En Demo, «Conexiones» se deshabilita (aislamiento de perfiles reales).</summary>
+    public bool Habilitado
+    {
+        get => _habilitado;
+        set { _habilitado = value; PropertyChanged?.Invoke(this, new(nameof(Habilitado))); }
+    }
+
+    private string? _toolTipNota;
+    /// <summary>Nota del tooltip (solo cuando el item está deshabilitado).</summary>
+    public string? ToolTipNota
+    {
+        get => _toolTipNota;
+        set { _toolTipNota = value; PropertyChanged?.Invoke(this, new(nameof(ToolTipNota))); }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _vm;
     private readonly InicioView _inicio = new();
     private readonly ConexionesView _conexiones = new();
-    private readonly ConsultasView _consultas = new();
     private readonly ValesView _vales = new();
+    private readonly ConsultasView _consultas;
     private readonly DiagnosticoView _diag = new();
     private readonly ConfigView _config = new();
     private readonly Views.PlanRealView _planReal = new();
 
+    private readonly ObservableCollection<NavItem> _navItems = new();
+
     private System.Windows.Threading.DispatcherTimer? _notifTimer;
-    private Action? _estadoHandler;   // REM-001/C6: referencía para desuscribir al cerrar
+    private Action? _estadoHandler;   // REM-001/C6: referencia para desuscribir al cerrar
     private bool _sidebarExpandida = true;
-    private bool _geometriaRestaurada;
 
     private const string TituloReal = "DataExtractor — Consultas empresariales Versat";
     private const string TituloDemo = "DataExtractor — DEMO";
@@ -34,7 +68,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DataExtractor", "window-state.json");
 
-    /// <summary>Estado guardado de la ventana (DIPs).</summary>
+    /// <summary>Estado guardado de la ventana (DIPs). Esquema compatible con el
+    /// formato previo (PR #5): el mismo archivo sigue sirviendo.</summary>
     private record WindowEstado(double Width, double Height, double Left, double Top, WindowState State);
 
     public MainWindow(MainWindowViewModel vm)
@@ -44,14 +79,32 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         DataContext = vm;
 
         // Posición manual: controlamos Left/Top exactamente para garantizar que la
-        // ventana quede dentro del área de trabajo (sin depender de CenterScreen).
+        // ventana restaurada quede dentro del área de trabajo (sin depender de CenterScreen).
         WindowStartupLocation = WindowStartupLocation.Manual;
 
         // Enlaza eventos de las vistas con el estado global
         _conexiones.ConexionCambiada += (_, _) => { _ = _vm.RefrescarEstadoAsync(); };
+
+        // El catálogo de Consultas HOSPEDA la vista de Vales (spec §7): se crea
+        // después de _vales y comparte la MISMA instancia (sin duplicar motor).
+        _consultas = new ConsultasView(_vales);
+
+        // Navegación lateral estándar (spec §5.B): los seis módulos del producto.
+        // «Vales de salida» ya no es un módulo de navegación: es la consulta del
+        // catálogo dentro de «Consultas» (spec §7, sin duplicar operaciones).
+        var iconos = Application.Current.Resources;
+        Geometry Icono(string key) => (Geometry)iconos[key];
+        _navItems.Add(new NavItem { Nombre = "Inicio", IconoKey = "Icon.Nav.Inicio", Icono = Icono("Icon.Nav.Inicio"), Vista = _inicio });
+        _navItems.Add(new NavItem { Nombre = "Conexiones", IconoKey = "Icon.Nav.Conexiones", Icono = Icono("Icon.Nav.Conexiones"), Vista = _conexiones });
+        _navItems.Add(new NavItem { Nombre = "Consultas", IconoKey = "Icon.Nav.Consultas", Icono = Icono("Icon.Nav.Consultas"), Vista = _consultas });
+        _navItems.Add(new NavItem { Nombre = "Plan vs Real", IconoKey = "Icon.Nav.PlanReal", Icono = Icono("Icon.Nav.PlanReal"), Vista = _planReal });
+        _navItems.Add(new NavItem { Nombre = "Diagnóstico", IconoKey = "Icon.Nav.Diagnostico", Icono = Icono("Icon.Nav.Diagnostico"), Vista = _diag });
+        _navItems.Add(new NavItem { Nombre = "Configuración", IconoKey = "Icon.Nav.Config", Icono = Icono("Icon.Nav.Config"), Vista = _config });
+        NavModulos.ItemsSource = _navItems;
+        NavModulos.SelectedIndex = 0;
         Contenido.Content = _inicio;
 
-        // PR #5: identidad de entorno (badge + título) y estado inicial de barra.
+        // PR #5: identidad de entorno (título + indicador DEMO discreto) y estado inicial.
         AplicarEntorno();
         _estadoHandler = () => Dispatcher.Invoke(AplicarEntorno);
         AppState.Instance.EstadoCambio += _estadoHandler;
@@ -63,13 +116,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         };
         StatusVersion.Text = $"v{SplashWindow.VersionProducto}";
 
-        // Navegación por teclado (Ctrl+1..7) — foco visible en cada item.
+        // Navegación por teclado (Ctrl+1..6) — foco visible en cada item.
         PreviewKeyDown += NavegacionTeclado;
 
-        // Al inicializarse el handle se posiciona; al cargar el layout se ajusta
-        // el tamaño según el área de trabajo y el DPI real.
+        // Al inicializarse el handle: geometría restaurable (bounds normales) y
+        // arranque MAXIMIZADO por defecto (spec §4), aprovechando el escritorio.
         SourceInitialized += (_, _) => PosicionarVentana();
-        Loaded += (_, _) => AjustarTamanoAPantalla();
 
         _ = _vm.RefrescarEstadoAsync();
     }
@@ -77,13 +129,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     #region Geometría de ventana (persistente, autocorrectiva, DPI-aware)
 
     /// <summary>Factor de escala DPI (píxeles físicos por DIP).</summary>
-    private double FactorEscala => PresentacionVisual?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-
-    private PresentationSource? PresentacionVisual => PresentationSource.FromVisual(this);
+    private double FactorEscala => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
 
     /// <summary>
-    /// Posiciona la ventana dentro del área de trabajo. Restaura la geometría
-    /// guardada solo si es válida para el monitor y DPI actuales; si no, centra.
+    /// Fija los LÍMITES NORMALES de la ventana (los que WPF usa al restaurar) a
+    /// partir de la geometría guardada — o a un tamaño razonable centrado — y
+    /// arranca MAXIMIZADA (spec §4). Así la ventana abre aprovechando el
+    /// escritorio y, al restaurar, el usuario recupera exactamente el tamaño y
+    /// la posición que dejó la última vez.
     /// </summary>
     private void PosicionarVentana()
     {
@@ -93,61 +146,26 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var maxAltoDips = areaTrabajo.Height / escala;
 
         var estado = CargarEstadoGuardado();
-        if (estado != null && GeometriaValida(estado, maxAnchoDips, maxAltoDips))
+        if (estado is not null && GeometriaValida(estado, maxAnchoDips, maxAltoDips))
         {
-            Left = estado.Left;
-            Top = estado.Top;
-            WindowState = estado.State;
-            _geometriaRestaurada = true;
-            if (WindowState == WindowState.Maximized)
-                WindowState = WindowState.Normal;
+            // Bounds normales restaurables (clampeados al área de trabajo actual).
+            Width = Math.Min(estado.Width, maxAnchoDips);
+            Height = Math.Min(estado.Height, maxAltoDips);
+            Left = Math.Clamp(estado.Left, 0, Math.Max(0, maxAnchoDips - Width));
+            Top = Math.Clamp(estado.Top, 0, Math.Max(0, maxAltoDips - Height));
         }
         else
         {
-            Left = Math.Max(0, (maxAnchoDips - ActualWidth) / 2);
-            Top = Math.Max(0, (maxAltoDips - ActualHeight) / 2);
-            WindowState = WindowState.Normal;
-        }
-    }
-
-    /// <summary>
-    /// Ajusta el tamaño de la ventana tras el primer layout, basándose en el
-    /// área de trabajo y el DPI real. Nunca excede el 92 % del área de trabajo
-    /// y respeta MinWidth/MinHeight del XAML.
-    /// </summary>
-    private void AjustarTamanoAPantalla()
-    {
-        var areaTrabajo = SystemParameters.WorkArea;
-        var escala = FactorEscala;
-        var maxAnchoDips = areaTrabajo.Width / escala;
-        var maxAltoDips = areaTrabajo.Height / escala;
-
-        // Tamaño objetivo: hasta el 92 % del área de trabajo en DIPs.
-        var anchoObjetivo = Math.Min(1200, maxAnchoDips * 0.92);
-        var altoObjetivo = Math.Min(700, maxAltoDips * 0.92);
-
-        // Aplicar mínimos del XAML.
-        anchoObjetivo = Math.Max(anchoObjetivo, MinWidth);
-        altoObjetivo = Math.Max(altoObjetivo, MinHeight);
-
-        // Nunca exceder el área de trabajo.
-        anchoObjetivo = Math.Min(anchoObjetivo, maxAnchoDips);
-        altoObjetivo = Math.Min(altoObjetivo, maxAltoDips);
-
-        // Solo aplicar si cambia significativamente (evitar bucles de layout).
-        if (Math.Abs(Width - anchoObjetivo) > 1 || Math.Abs(Height - altoObjetivo) > 1)
-        {
-            Width = anchoObjetivo;
-            Height = altoObjetivo;
-        }
-
-        // Re-centrar solo si no se restauró una posición guardada (respeta la
-        // posición que el usuario dejó al cerrar).
-        if (!_geometriaRestaurada)
-        {
+            // Defecto razonable: 1200×700 (o el 92 % del área), centrado.
+            Width = Math.Max(MinWidth, Math.Min(1200, maxAnchoDips * 0.92));
+            Height = Math.Max(MinHeight, Math.Min(700, maxAltoDips * 0.92));
             Left = Math.Max(0, (maxAnchoDips - Width) / 2);
             Top = Math.Max(0, (maxAltoDips - Height) / 2);
         }
+
+        // Abrir maximizada por defecto: los bounds normales quedan como geometría
+        // de restauración (mover/redimensionar normal tras restaurar).
+        WindowState = WindowState.Maximized;
     }
 
     /// <summary>Verifica que una geometría guardada cabe en el área de trabajo actual.</summary>
@@ -163,7 +181,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         return true;
     }
 
-    /// <summary>Guarda la geometría actual (best-effort).</summary>
+    /// <summary>
+    /// Guarda la geometría (best-effort). Si se cierra maximizada, se persisten los
+    /// bounds de RESTAURACIÓN (RestoreBounds) para que la próxima restauración
+    /// recupere el tamaño que el usuario tenía antes de maximizar.
+    /// </summary>
     private void GuardarGeometria()
     {
         try
@@ -172,7 +194,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            var estado = new WindowEstado(Width, Height, Left, Top, WindowState);
+            var maximizada = WindowState == WindowState.Maximized;
+            var r = maximizada ? RestoreBounds : new Rect(Left, Top, Width, Height);
+            var estado = new WindowEstado(r.Width, r.Height, r.Left, r.Top, WindowState);
             var json = JsonSerializer.Serialize(estado);
             File.WriteAllText(EstadoArchivo, json);
         }
@@ -198,16 +222,17 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     #endregion
 
-    /// <summary>Identidad del entorno activo: título de ventana + badge DEMO permanente.</summary>
+    /// <summary>Identidad del entorno activo: título + indicador DEMO discreto + aislamiento.</summary>
     private void AplicarEntorno()
     {
         var demo = AppState.Instance.Modo == ModoApp.Demo;
         Title = demo ? TituloDemo : TituloReal;
-        BadgeDemo.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        EstadoDemo.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         // REM-001/B2: en Demo las Conexiones REALES están deshabilitadas (no se lee ni
         // escribe connections.json, ni DPAPI, ni se prueba SQL — aislamiento visible).
-        NavConexiones.IsEnabled = !demo;
-        NavConexiones.ToolTip = demo ? "Solo disponible en modo Real (el Demo no toca perfiles ni SQL)" : "Conexiones";
+        var conexiones = _navItems[1];
+        conexiones.Habilitado = !demo;
+        conexiones.ToolTipNota = demo ? "Solo disponible en modo Real (el Demo no toca perfiles ni SQL)" : null;
         if (demo)
         {
             _vm.FijarEstadoDemo();
@@ -217,44 +242,34 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void NavegacionTeclado(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e is not { Key: >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D7 }
+        if (e is not { Key: >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D6 }
             || (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) == 0)
             return;
-        var destino = e.Key switch
-        {
-            System.Windows.Input.Key.D1 => NavInicio,
-            System.Windows.Input.Key.D2 => NavConexiones,
-            System.Windows.Input.Key.D3 => NavConsultas,
-            System.Windows.Input.Key.D4 => NavPlanReal,
-            System.Windows.Input.Key.D5 => NavVales,
-            System.Windows.Input.Key.D6 => NavDiagnostico,
-            _ => NavConfig,
-        };
-        // REV-001/DEF-01: IsChecked programático NO respeta IsEnabled (WPF), y en
-        // Demo 'Conexiones' está deshabilitado → Ctrl+2 navegaba igualmente a la
-        // vista de perfiles reales. Se salta cualquier destino deshabilitado.
-        if (destino.IsEnabled == false) { e.Handled = true; return; }
-        destino.IsChecked = true;
-        destino.Focus();
+        var indice = e.Key - System.Windows.Input.Key.D1;
+        // REV-001/DEF-01: en Demo 'Conexiones' está deshabilitado → se salta
+        // cualquier destino deshabilitado (el ListBox respeta IsEnabled).
+        if (_navItems[indice] is { Habilitado: false }) { e.Handled = true; return; }
+        NavModulos.SelectedIndex = indice;
         e.Handled = true;
     }
 
-    private void Nav_Inicio(object sender, RoutedEventArgs e) => NavA(Contenido, _inicio);
-    private void Nav_Conexiones(object sender, RoutedEventArgs e) => NavA(Contenido, _conexiones);
-    private void Nav_Consultas(object sender, RoutedEventArgs e) => NavA(Contenido, _consultas);
-    private void Nav_Vales(object sender, RoutedEventArgs e) => NavA(Contenido, _vales);
-    private void Nav_Diagnostico(object sender, RoutedEventArgs e) => NavA(Contenido, _diag);
-    private void Nav_Config(object sender, RoutedEventArgs e) => NavA(Contenido, _config);
-    private void Nav_PlanReal(object sender, RoutedEventArgs e) => NavA(Contenido, _planReal);
-
-    public void NavegarVales() { NavA(Contenido, _vales); }
-    public void NavegarConexiones() { NavA(Contenido, _conexiones); }
-    public void NavegarDiagnostico() { NavA(Contenido, _diag); }
-
-    private static void NavA(System.Windows.Controls.ContentControl? cc, System.Windows.UIElement v)
+    private void Nav_Cambio(object sender, SelectionChangedEventArgs e)
     {
-        if (cc is not null) cc.Content = v;
+        if (NavModulos.SelectedItem is NavItem { Vista: UIElement v })
+            Contenido.Content = v;
     }
+
+    /// <summary>«Vales de salida» es una consulta del catálogo: se abre en
+    /// Consultas con esa entrada seleccionada (spec §7).</summary>
+    public void NavegarVales()
+    {
+        NavModulos.SelectedItem = _navItems[2];
+        _consultas.SeleccionarConsultaVales();
+    }
+
+    public void NavegarConexiones() => NavModulos.SelectedItem = _navItems[1];
+    public void NavegarDiagnostico() => NavModulos.SelectedItem = _navItems[4];
+    public void NavegarPlanReal() => NavModulos.SelectedItem = _navItems[3];
 
     /// <summary>Al entrar/salir del Demo las vistas se re-componen: refresco del contenido.</summary>
     private void NavegarConEstado()
@@ -265,26 +280,42 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Contenido.Content = actual;
     }
 
-    /// <summary>Contrae/expande la sidebar (Zen compact mode): 232 ↔ 56 px.</summary>
+    /// <summary>Contrae/expande la navegación lateral: 220 ↔ 56 px.</summary>
     private void ContraerSidebar(object sender, RoutedEventArgs e)
     {
         _sidebarExpandida = !_sidebarExpandida;
-        Sidebar.Width = _sidebarExpandida ? 232 : 56;
+        Sidebar.Width = _sidebarExpandida ? 220 : 56;
         MarcaTexto.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
-        DetalleEstado.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
-        // Ocultar el TEXTO de cada item (el icono permanece centrado).
-        foreach (var child in ((StackPanel)NavInicio.Parent).Children.OfType<RadioButton>())
-        {
-            var tx = FindTextBlock(child);
-            if (tx is not null) tx.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
-            if (child.Tag is Controls.Icon ic)
-                ic.Margin = _sidebarExpandida ? new Thickness(0) : new Thickness(6, 0, 6, 0);
-        }
+        OcultarTextosItems(_sidebarExpandida);
     }
 
-    private static TextBlock? FindTextBlock(RadioButton nav)
+    /// <summary>Alterna la plantilla de items expandida/compacta (icono solo).</summary>
+    private void OcultarTextosItems(bool expandida)
     {
-        if (nav.Template?.FindName("tx", nav) is TextBlock tx) return tx;
+        // La plantilla compacta es la misma con el texto colapsado: se recorre el
+        // árbol realizado tras el layout y se oculta el TextBlock del nombre.
+        NavModulos.Dispatcher.BeginInvoke(() =>
+        {
+            foreach (var item in NavModulos.Items.OfType<NavItem>())
+            {
+                if (NavModulos.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem lbi) continue;
+                if (FindVisual<TextBlock>(lbi) is { } tx)
+                    tx.Visibility = expandida ? Visibility.Visible : Visibility.Collapsed;
+                if (FindVisual<Controls.Icon>(lbi) is { } ic)
+                    ic.Margin = expandida ? new Thickness(0) : new Thickness(4, 0, 4, 0);
+            }
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static T? FindVisual<T>(System.Windows.DependencyObject raiz) where T : class
+    {
+        int n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(raiz);
+        for (int i = 0; i < n; i++)
+        {
+            var h = System.Windows.Media.VisualTreeHelper.GetChild(raiz, i);
+            if (h is T t) return t;
+            if (FindVisual<T>(h) is { } sub) return sub;
+        }
         return null;
     }
 
@@ -295,15 +326,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             NotifTexto.Text = mensaje;
             NotifIcono.Geometry = tipo switch
             {
-                "error" => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Error"),
-                "aviso" => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Aviso"),
-                _ => (System.Windows.Media.Geometry)FindResource("Icon.Estado.Exito"),
+                "error" => (Geometry)FindResource("Icon.Estado.Error"),
+                "aviso" => (Geometry)FindResource("Icon.Estado.Aviso"),
+                _ => (Geometry)FindResource("Icon.Estado.Exito"),
             };
+            // Colores semánticos del tema Fluent NATIVO (SystemFillColor*).
             NotifIcono.Foreground = tipo switch
             {
-                "error" => (System.Windows.Media.Brush)FindResource("Brush.Danger"),
-                "aviso" => (System.Windows.Media.Brush)FindResource("Brush.Warning"),
-                _ => (System.Windows.Media.Brush)FindResource("Brush.Success"),
+                "error" => (Brush)FindResource("SystemFillColorCriticalBrush"),
+                "aviso" => (Brush)FindResource("SystemFillColorCautionBrush"),
+                _ => (Brush)FindResource("SystemFillColorSuccessBrush"),
             };
             NotifBorder.Visibility = Visibility.Visible;
             _notifTimer?.Stop();
@@ -318,7 +350,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void Notif_Cerrar(object sender, RoutedEventArgs e)
     {
-        NotifBorder.Visibility = Visibility.Collapsed;
         _notifTimer?.Stop();
+        NotifBorder.Visibility = Visibility.Collapsed;
     }
 }
