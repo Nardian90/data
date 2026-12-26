@@ -270,10 +270,13 @@ public partial class ConexionesView : UserControl
     {
         Resultado.Visibility = Visibility.Visible;
         ResultadoTxt.Text = msg;
-        // REV-001: colores por tokens del tema (antes FromRgb fijos: ignoraban el
-        // tema activo). AccentSurface/Danger se adaptan a Dark y Light.
+        // WPF-NATIVE-FLUENT-002: colores semánticos del tema Fluent NATIVO
+        // (SystemFillColor*, se adaptan solos a Dark y Light; una sola fuente
+        // de verdad de apariencia: la de Microsoft).
         var app = Application.Current;
-        Resultado.Background = (System.Windows.Media.Brush)app.FindResource(ok ? "Brush.AccentSurface" : "Brush.SurfaceElevated");
-        ResultadoTxt.Foreground = (System.Windows.Media.Brush)app.FindResource(ok ? "Brush.Success" : "Brush.Danger");
+        Resultado.Background = (System.Windows.Media.Brush)app.FindResource(
+            ok ? "SystemFillColorSuccessBackgroundBrush" : "SystemFillColorCriticalBackgroundBrush");
+        ResultadoTxt.Foreground = (System.Windows.Media.Brush)app.FindResource(
+            ok ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush");
     }
 }

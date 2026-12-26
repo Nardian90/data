@@ -37,7 +37,9 @@ public partial class SplashWindow : Window
         //    ya se aplicó en OnStartup; aquí se valida que el recurso raíz responde.
         await Paso(++paso, "Cargando configuración…", () =>
         {
-            _ = Application.Current.FindResource("Brush.Background");   // resuelve tokens
+            // WPF-NATIVE-FLUENT-002: valida que el tema Fluent NATIVO responde
+            // (recurso del paquete Microsoft cargado por Application.ThemeMode).
+            _ = Application.Current.FindResource("TextFillColorPrimaryBrush");
             _ = ThemeSettings.Load();   // REM-001/D5: la preferencia ya se aplicó en OnStartup
             return Task.CompletedTask;
         });
@@ -132,13 +134,5 @@ public partial class SplashWindow : Window
     {
         App.AbrirPrincipalDesdeSplash(demo);
         Close();   // tras traspasar la titularidad (Application.MainWindow ya es MainWindow)
-    }
-
-    private void Arrastrar(object sender, MouseButtonEventArgs e) => DragMove();
-
-    private void CerrarSplash(object sender, RoutedEventArgs e)
-    {
-        _cerrado = true;
-        Close();
     }
 }

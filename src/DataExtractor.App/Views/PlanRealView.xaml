@@ -3,14 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:DataExtractor.App.ViewModels"
              xmlns:conv="clr-namespace:DataExtractor.App.Converters"
-             DataContext="{Binding Vm, RelativeSource={RelativeSource Self}}"
-    TextElement.Foreground="{DynamicResource Brush.Text}">
+             DataContext="{Binding Vm, RelativeSource={RelativeSource Self}}">
+
+    <!-- WPF-NATIVE-FLUENT-002: controles estándar con Fluent nativo. El ViewModel,
+         comandos, bindings y el convertidor de desviación se conservan intactos
+         (solo cambia la presentación). -->
 
     <UserControl.Resources>
         <conv:DesviacionConverter x:Key="DesviacionConverter"/>
     </UserControl.Resources>
 
-    <Grid Margin="6">
+    <Grid Margin="4,2">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -19,38 +22,42 @@
         </Grid.RowDefinitions>
 
         <!-- ══════════ Cabecera ══════════ -->
-        <StackPanel Grid.Row="0" Margin="4,2,4,10">
-            <TextBlock Text="Plan vs Real" Style="{StaticResource TxtTitulo}"/>
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="Plan vs Real" FontSize="22" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             <TextBlock Text="Comparación del plan mensual del libro contra el Real contable (dbo.AsaldoCtacentro), por área, partida y subgrupo."
-                       Style="{StaticResource TxtSubtitulo}"/>
+                       FontSize="12.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
         </StackPanel>
 
         <!-- ══════════ Filtros ══════════ -->
-        <Border Grid.Row="1" Style="{StaticResource Tarjeta}" Margin="0,0,0,10">
+        <GroupBox Grid.Row="1" Header="Filtros" Padding="12,10,12,12" Margin="0,0,0,10">
             <StackPanel>
                 <WrapPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
-                        <TextBlock Text="Año:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox ItemsSource="{Binding Años}" SelectedItem="{Binding AñoSel}" Width="90" Margin="6,0,0,0" Style="{StaticResource Combo}"/><!-- REV-001: estilo Combo (default WPF = texto negro s/fondo blanco fijo) -->
+                    <StackPanel Orientation="Horizontal" Margin="0,4,18,4">
+                        <TextBlock Text="Año:" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding Años}" SelectedItem="{Binding AñoSel}" Width="90" Margin="6,0,0,0"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
-                        <TextBlock Text="Partida:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox Text="{Binding PartidaSel}" IsEditable="True" Width="90" Margin="6,0,0,0" Style="{StaticResource Combo}">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,18,4">
+                        <TextBlock Text="Partida:" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ComboBox Text="{Binding PartidaSel}" IsEditable="True" Width="90" Margin="6,0,0,0">
                             <ComboBoxItem Content="(Todas)"/>
                             <ComboBoxItem Content="10"/><ComboBoxItem Content="30"/><ComboBoxItem Content="40"/>
                             <ComboBoxItem Content="50"/><ComboBoxItem Content="70"/><ComboBoxItem Content="80"/>
                             <ComboBoxItem Content="90"/>
                         </ComboBox>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
-                        <TextBlock Text="Área:" Style="{StaticResource TxtEtiqueta}" VerticalAlignment="Center"/>
-                        <ComboBox ItemsSource="{Binding Areas}" SelectedItem="{Binding AreaSel}" Width="180" Style="{StaticResource Combo}" Margin="6,0,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,18,4">
+                        <TextBlock Text="Área:" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding Areas}" SelectedItem="{Binding AreaSel}" Width="180" Margin="6,0,0,0"/>
                     </StackPanel>
-                    <Button Content="Consultar" Command="{Binding ConsultarCommand}" Style="{StaticResource BtnPrimario}" Margin="0,0,8,0"/>
-                    <Button Content="Cancelar" Command="{Binding CancelarCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,8,0"/>
-                    <Button Content="Exportar…" Command="{Binding ExportarCommand}" Style="{StaticResource BtnSecundario}"/>
+                    <Button Content="Consultar" Command="{Binding ConsultarCommand}" Margin="0,4,8,4" Padding="14,6"/>
+                    <Button Content="Cancelar" Command="{Binding CancelarCommand}" Margin="0,4,8,4"/>
+                    <Button Content="Exportar…" Command="{Binding ExportarCommand}" Margin="0,4,0,4"/>
                 </WrapPanel>
-                <ItemsControl ItemsSource="{Binding Meses}" Margin="0,8,0,0" Foreground="{DynamicResource Brush.Text}"><!-- REV-001: herencia para los CheckBox de items -->
+                <ItemsControl ItemsSource="{Binding Meses}" Margin="0,8,0,0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
@@ -60,60 +67,51 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="Doce meses del ejercicio disponibles. El período 13 (cierre) es un período aparte del núcleo y no se mezcla con los meses ordinarios." FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0"/>
+                <TextBlock Text="Doce meses del ejercicio disponibles. El período 13 (cierre) es un período aparte del núcleo y no se mezcla con los meses ordinarios."
+                           FontSize="10.5" Margin="0,6,0,0"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
-        </Border>
+        </GroupBox>
 
-        <!-- ══════════ Resumen (dashboard) ══════════ -->
+        <!-- ══════════ Resumen (fila compacta) ══════════ -->
         <Grid Grid.Row="2" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource Tarjeta}" Margin="0,0,8,0" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="PLAN" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBlock Text="{Binding Resumen.TotalPlan.Valor, StringFormat=N2}" Style="{StaticResource TxtDato}"/>
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Margin="0,0,8,0" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="REAL" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBlock Text="{Binding Resumen.TotalReal.Valor, StringFormat=N2}" Style="{StaticResource TxtDato}"/>
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Margin="0,0,8,0" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="DESVIACIÓN" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBlock Text="{Binding Resumen.Desviacion.Valor, StringFormat=N2}" Style="{StaticResource TxtDato}"
-                               Foreground="{Binding Resumen.Desviacion.Valor, Converter={StaticResource DesviacionConverter}}"/>
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="3" Style="{StaticResource Tarjeta}" Margin="0,0,8,0" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="GRUPOS (total de la consulta)" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBlock Text="{Binding TotalRegistros, StringFormat=N0, FallbackValue=0}" Style="{StaticResource TxtDato}"/>
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="4" Style="{StaticResource Tarjeta}" Margin="0,0,8,0" Padding="14,12">
-                <StackPanel>
-                    <TextBlock Text="SIN PLAN / PENDIENTES" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBlock Text="{Binding MensajePendientes}" Style="{StaticResource TxtDato}" TextWrapping="Wrap"
-                               FontSize="14"/>
-                </StackPanel>
-            </Border>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="PLAN" FontSize="10.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{Binding Resumen.TotalPlan.Valor, StringFormat=N2}" FontSize="16" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="REAL" FontSize="10.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{Binding Resumen.TotalReal.Valor, StringFormat=N2}" FontSize="16" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="DESVIACIÓN" FontSize="10.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{Binding Resumen.Desviacion.Valor, StringFormat=N2}" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{Binding Resumen.Desviacion.Valor, Converter={StaticResource DesviacionConverter}}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3">
+                <TextBlock Text="GRUPOS (TOTAL DE LA CONSULTA)" FontSize="10.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{Binding TotalRegistros, StringFormat=N0, FallbackValue=0}" FontSize="16" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Grid.Column="4">
+                <TextBlock Text="SIN PLAN / PENDIENTES" FontSize="10.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="{Binding MensajePendientes}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </StackPanel>
         </Grid>
 
-        <!-- ══════════ Tabla de resultados ══════════ -->
-        <Border Grid.Row="3" Style="{StaticResource Tarjeta}">
+        <!-- ══════════ Tabla de resultados (DataGrid nativo) ══════════ -->
+        <Border Grid.Row="3" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <DataGrid Grid.Row="0" ItemsSource="{Binding Filas}" Style="{StaticResource GridPro}"
+                <DataGrid Grid.Row="0" ItemsSource="{Binding Filas}"
                           VirtualizingPanel.VirtualizationMode="Recycling"
-                          CanUserAddRows="False" EnableRowVirtualization="True">
+                          CanUserAddRows="False" EnableRowVirtualization="True" AutoGenerateColumns="False">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Área" Binding="{Binding Area}" Width="150"/>
                         <DataGridTextColumn Header="Partida" Binding="{Binding Partida}" Width="70"/>
@@ -121,17 +119,23 @@
                         <DataGridTextColumn Header="Mes" Binding="{Binding Periodo.Mes}" Width="55"/>
                         <DataGridTextColumn Header="Plan" Binding="{Binding Plan.Valor, StringFormat=N2}" Width="110">
                             <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource TxtImporte}"/>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Real" Binding="{Binding Real.Valor, StringFormat=N2}" Width="110">
                             <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource TxtImporte}"/>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Desviación" Binding="{Binding DesviacionTexto}" Width="110">
                             <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource TxtImporte}"/>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="% Desv." Binding="{Binding DesviacionPct, StringFormat=N2}" Width="70"/>
@@ -139,24 +143,26 @@
                         <DataGridTextColumn Header="Filas" Binding="{Binding FilasReal}" Width="60"/>
                     </DataGrid.Columns>
                 </DataGrid>
-                <Grid Grid.Row="1" Margin="0,8,0,0">
+                <Grid Grid.Row="1" Margin="12,8,12,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding MensajePendientes}" Foreground="{DynamicResource Brush.Warning}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding MensajePendientes}" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
                     <!-- C4: paginación visible -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="◀ Anterior" Command="{Binding PaginaAnteriorCommand}" Style="{StaticResource BtnSecundario}" Margin="0,0,6,0"/>
+                        <Button Content="◀ Anterior" Command="{Binding PaginaAnteriorCommand}" Margin="0,0,6,0"/>
                         <TextBlock VerticalAlignment="Center" FontSize="11">
                             <Run Text="Página "/><Run Text="{Binding PaginaActual, Mode=OneWay}" FontWeight="SemiBold"/>
                         </TextBlock>
-                        <Button Content="Siguiente ▶" Command="{Binding PaginaSiguienteCommand}" Style="{StaticResource BtnSecundario}" Margin="6,0,12,0"/>
-                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}">
+                        <Button Content="Siguiente ▶" Command="{Binding PaginaSiguienteCommand}" Margin="6,0,12,0"/>
+                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                             <Run Text="  ·  Registros: "/><Run Text="{Binding TotalRegistros, Mode=OneWay, StringFormat=N0}"/>
                             <Run Text="  ·  Filas visibles: "/><Run Text="{Binding FilasVisibles, Mode=OneWay}"/>
                         </TextBlock>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding Estado}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" Margin="12,0,0,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Estado}" FontSize="11" Margin="12,0,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </Grid>
             </Grid>
         </Border>
