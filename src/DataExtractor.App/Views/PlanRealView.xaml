@@ -13,7 +13,8 @@
         <conv:DesviacionConverter x:Key="DesviacionConverter"/>
     </UserControl.Resources>
 
-    <Grid Margin="4,2">
+    <Grid Margin="4,2"
+          TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>

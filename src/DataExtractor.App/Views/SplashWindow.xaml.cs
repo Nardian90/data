@@ -21,6 +21,9 @@ public partial class SplashWindow : Window
     {
         InitializeComponent();
         DataContext = new { Version = VersionProducto };
+        // Versión con prefijo (StringFormat en XAML causa TypeConverterMarkupExtension;
+        // se establece en código para evitarlo).
+        TxtVersion.Text = $"Versión {VersionProducto}";
         Loaded += (_, _) => _ = PrecargarAsync();
     }
 
@@ -30,21 +33,16 @@ public partial class SplashWindow : Window
     /// <summary>5 pasos de precarga REAL (spec §4.1). Sin esperas artificiales.</summary>
     private async Task PrecargarAsync()
     {
-        await Task.Delay(1);   // ceder el despachador para que la ventana pinte primero
+        await Task.Delay(1);
         var paso = 0;
 
-        // 1) Cargando configuración — preferencia de tema (appsettings.json). El tema
-        //    ya se aplicó en OnStartup; aquí se valida que el recurso raíz responde.
         await Paso(++paso, "Cargando configuración…", () =>
         {
-            // WPF-NATIVE-FLUENT-002: valida que el tema Fluent NATIVO responde
-            // (recurso del paquete Microsoft cargado por Application.ThemeMode).
             _ = Application.Current.FindResource("TextFillColorPrimaryBrush");
-            _ = ThemeSettings.Load();   // REM-001/D5: la preferencia ya se aplicó en OnStartup
+            _ = ThemeSettings.Load();
             return Task.CompletedTask;
         });
 
-        // 2) Inicializando módulos — registro de módulos del núcleo (PlanReal + Demo).
         await Paso(++paso, "Inicializando módulos…", () =>
         {
             var registry = new DataExtractor.Platform.Application.ModuleRegistry();
@@ -55,9 +53,6 @@ public partial class SplashWindow : Window
             return Task.CompletedTask;
         });
 
-        // 3) Precargando catálogos — dataset sintético del Demo (determinista; la
-        //    primera generación materializa las listas para que la entrada sea
-        //    inmediata). En modo Real este paso es no-op (los catálogos son SQL).
         await Paso(++paso, "Precargando catálogos…", () =>
         {
             _ = DataExtractor.Modules.Demo.DemoData.CatalogoConceptos();
@@ -65,18 +60,15 @@ public partial class SplashWindow : Window
             return Task.CompletedTask;
         });
 
-        // 4) Verificando entorno — presencia de perfiles LOCALES (solo comprobar
-        //    existencia del archivo de configuración, sin abrir conexiones).
         await Paso(++paso, "Verificando entorno…", () =>
         {
             var cfg = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DataExtractor", "connections.json");
-            _ = System.IO.File.Exists(cfg);   // informativo; la vista de Conexiones decide
+            _ = System.IO.File.Exists(cfg);
             return Task.CompletedTask;
         });
 
-        // 5) Listo — activar botones.
         try
         {
             PasoTexto.Text = "Listo.";
@@ -84,7 +76,7 @@ public partial class SplashWindow : Window
             PasoBarra.Value = 100;
             var fade = new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(150));
             PanelBotones.BeginAnimation(OpacityProperty, fade);
-            PanelBotones.IsEnabled = true;   // REM-001/C8: habilitar SOLO al terminar
+            PanelBotones.IsEnabled = true;
         }
         catch (Exception ex)
         {
@@ -94,7 +86,6 @@ public partial class SplashWindow : Window
         }
     }
 
-    /// <summary>Ejecuta un paso con trabajo real; marca «(error)» y continúa si falla.</summary>
     private async Task Paso(int n, string etiqueta, Func<Task> trabajo)
     {
         PasoTexto.Text = etiqueta;
@@ -107,7 +98,6 @@ public partial class SplashWindow : Window
             PasoTexto.Text = etiqueta.TrimEnd('…') + " (error)";
             Core.Services.AppLogger.Error($"Splash paso {n} ({etiqueta})", ex);
         }
-        // Sin Sleep: el paso avanza con el trabajo hecho (aunque dure <30 ms).
     }
 
     private void IrDemo(object sender, RoutedEventArgs e)
@@ -124,15 +114,9 @@ public partial class SplashWindow : Window
         AbrirPrincipal(false);
     }
 
-    /// <summary>
-    /// REM-001 Fase C: activa el ENTORNO elegido ANTES de construir MainWindow y sus
-    /// vistas (App.AbrirPrincipalDesdeSplash → EntornoFactory.ActivarDesdeSplash).
-    /// En Demo el proveedor sintético queda activo y las credenciales descartadas
-    /// antes de que exista cualquier vista que consuma proveedores.
-    /// </summary>
     private void AbrirPrincipal(bool demo)
     {
         App.AbrirPrincipalDesdeSplash(demo);
-        Close();   // tras traspasar la titularidad (Application.MainWindow ya es MainWindow)
+        Close();
     }
 }

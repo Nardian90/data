@@ -8,7 +8,8 @@
          de la consulta elegida. «Vales de salida» es una entrada más del
          catálogo (hospeda la MISMA vista/motor, sin duplicar operaciones).
          No se inventan consultas: las no implementadas se documentan abajo. -->
-    <Grid Margin="6,4">
+    <Grid Margin="6,4"
+          TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>

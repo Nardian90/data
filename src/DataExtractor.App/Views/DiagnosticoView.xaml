@@ -5,7 +5,8 @@
     <!-- WPF-NATIVE-FLUENT-002: controles estándar con Fluent nativo (GroupBox,
          DataGrid nativo, sin GridPro/Tarjeta manuales). Todos los x:Name y
          manejadores del code-behind se conservan intactos. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
         <StackPanel Margin="6,4" MaxWidth="1020" HorizontalAlignment="Left">
             <TextBlock Text="Diagnóstico" FontSize="22" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>

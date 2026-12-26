@@ -8,7 +8,8 @@
          (SystemFillColor*): verde de ÉXITO solo cuando hay conexión SQL REAL.
          Semántica del modo Demo corregida (spec §6): NUNCA «Conectado» sin SQL;
          el estado se identifica como «Modo DEMO — datos sintéticos». -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
         <StackPanel Margin="6,4" MaxWidth="980" HorizontalAlignment="Left">
 
             <TextBlock Text="Inicio" FontSize="22" FontWeight="SemiBold"
