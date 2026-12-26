@@ -24,8 +24,11 @@
          de FontFamily con String crudo lanza InvalidCastException en
          TextBlock.MeasureOverride (DynamicPropertyReader.GetTypeface) al medir el
          primer elemento; el selftest no renderiza y por eso no lo detectaba. -->
-    <FontFamily x:Key="Font.Body">Segoe UI</FontFamily>
-    <FontFamily x:Key="Font.Heading">Segoe UI Semibold</FontFamily>
+    <!-- WPF-FLUENT-001: tipografía Fluent (Segoe UI Variable, Win11) con
+         degradación automática a Segoe UI en Windows 10: WPF resuelve la pila
+         coma a coma con la PRIMERA fuente instalada. -->
+    <FontFamily x:Key="Font.Body">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Heading">Segoe UI Variable Display, Segoe UI Semibold, Segoe UI</FontFamily>
 
     <!-- ─────────── Espaciado (escala 4/8) ─────────── -->
     <sys:Double x:Key="Space.XS">4</sys:Double>
@@ -36,8 +39,8 @@
     <sys:Double x:Key="Space.XXL">32</sys:Double>
 
     <!-- ─────────── Radios ─────────── -->
-    <CornerRadius x:Key="Radius.Card">12</CornerRadius>
-    <CornerRadius x:Key="Radius.Control">8</CornerRadius>
+    <CornerRadius x:Key="Radius.Card">8</CornerRadius>
+    <CornerRadius x:Key="Radius.Control">4</CornerRadius>
     <CornerRadius x:Key="Radius.Pill">999</CornerRadius>
 
     <!-- ═════════════ Textos ═════════════ -->

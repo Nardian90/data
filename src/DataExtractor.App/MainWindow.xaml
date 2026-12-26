@@ -1,6 +1,12 @@
-<Window x:Class="DataExtractor.App.MainWindow"
+<!-- WPF-FLUENT-001: FluentWindow (WPF UI) — esquinas redondeadas y comportamientos
+     Fluent en Win11 con la misma barra de título estándar (ExtendsContentIntoTitleBar
+     es false por defecto: el contenido nunca queda bajo los botones del sistema).
+     La navegación lateral RadioButton y los AutomationProperties.Name se conservan
+     intactos: el smoke UIA navega por RadioButton (ci/wpf-ui-smoke.ps1). -->
+<ui:FluentWindow x:Class="DataExtractor.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:v="clr-namespace:DataExtractor.App.Views"
         xmlns:ctl="clr-namespace:DataExtractor.App.Controls"
         Title="DataExtractor — Consultas empresariales Versat"
@@ -8,7 +14,7 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Brush.Background}"
         Icon="Assets/dataextractor.ico"
-        FontFamily="Segoe UI" KeyboardNavigation.TabNavigation="Continue"
+        FontFamily="Segoe UI Variable Text, Segoe UI" KeyboardNavigation.TabNavigation="Continue"
         TextElement.Foreground="{DynamicResource Brush.Text}">
 
     <!-- PR #5 — composición Zen: sidebar contraíble (232↔56) + área de contenido
@@ -258,4 +264,4 @@
             </Grid>
         </Border>
     </Grid>
-</Window>
+</ui:FluentWindow>

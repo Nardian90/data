@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <!-- WPF-FLUENT-001: WPF UI 4.3.0 (estable, MIT) — Fluent Design para WPF:
+         ventana/estilos Fluent + paleta del paquete. La paleta propia (Theme.Dark/
+         Light) sigue siendo la ÚNICA fuente de verdad de color: ThemeManager
+         sobrescribe los tokens Fluent de alto impacto con los Brush.* verificados
+         (contraste WCAG AA, prueba U14). Compatibilidad: net8/9/10-windows7.0. -->
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
     <ProjectReference Include="..\DataExtractor.Core\DataExtractor.Core.csproj" />
     <ProjectReference Include="..\DataExtractor.Platform.Infrastructure\DataExtractor.Platform.Infrastructure.csproj" />
     <ProjectReference Include="..\DataExtractor.Modules.PlanReal\DataExtractor.Modules.PlanReal.csproj" />

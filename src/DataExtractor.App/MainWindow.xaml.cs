@@ -7,7 +7,10 @@ using DataExtractor.App.Views;
 
 namespace DataExtractor.App;
 
-public partial class MainWindow : Window
+// WPF-FLUENT-001: FluentWindow (WPF UI) sustituye a Window sin cambios de lógica:
+// la geometría persistente/DPI, la navegación por RadioButtons, el badge DEMO y
+// las notificaciones se conservan exactamente igual.
+public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly MainWindowViewModel _vm;
     private readonly InicioView _inicio = new();
