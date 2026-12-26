@@ -2018,6 +2018,22 @@ Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural (parte Linux; WP
           tm.Contains("dicts[0]") && !tm.Contains("dicts[1] ="));
     // U17-6 (SKIP visible): la resolución REAL con WPF solo se puede acreditar en Windows.
     Skip("U17-6: resolución REAL WPF (construcción de ventanas en STA) = selftest Windows (--selftest-resources del smoke)");
+
+    // U17-7 (WPF-FLUENT-001): integración Fluent (WPF UI) SIN doble paleta —
+    // ThemeManager combina la paleta Fluent del paquete con los tokens propios
+    // (los Brush.* verificados U14 siguen siendo la única fuente de color) y
+    // MainWindow usa FluentWindow manteniendo la navegación RadioButton del smoke.
+    Check("U17-7a: ThemeManager integra paleta Fluent (pack Theme/ + overrides propios) sin sustituir los tokens",
+          tm.Contains("Wpf.Ui;component/Resources/Theme/") && tm.Contains("CrearPaletaFluent")
+          && tm.Contains("FluentControlsUri"));
+    var csproj = File.ReadAllText(Path.Combine(themesDir, "..", "DataExtractor.App.csproj"));
+    Check("U17-7b: paquete WPF-UI 4.3.0 (estable) referenciado con versión fija",
+          csproj.Contains("WPF-UI") && csproj.Contains("4.3.0") && csproj.Contains("PackageReference"));
+    var mwXaml = File.ReadAllText(Path.Combine(themesDir, "..", "MainWindow.xaml"));
+    var mwCs = File.ReadAllText(Path.Combine(themesDir, "..", "MainWindow.xaml.cs"));
+    Check("U17-7c: MainWindow es FluentWindow y conserva la navegación RadioButton + AutomationNames del smoke",
+          mwXaml.Contains("<ui:FluentWindow") && mwXaml.Contains("RadioButton") && mwXaml.Contains("AutomationProperties.Name")
+          && mwCs.Contains("FluentWindow"));
 }
 
 // ═════════════════════════════════════════════════════════════════
