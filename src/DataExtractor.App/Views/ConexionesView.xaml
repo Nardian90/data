@@ -3,13 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:DataExtractor.App.Controls"
     TextElement.Foreground="{DynamicResource Brush.Text}">
+    <!-- WPF-FLUENT-001: rediseño visual de Conexiones (secciones con encabezado
+         + separadores + campos a dos columnas). Se conservan TODOS los x:Name,
+         manejadores, bindings y textos funcionales (code-behind intacto), incluido
+         «Perfiles guardados» que verifica el smoke UIA. Solo tokens, sin hex. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10,6" MaxWidth="860" HorizontalAlignment="Left">
             <TextBlock Text="Conexiones" Style="{StaticResource TxtTitulo}"/>
             <TextBlock Text="Configure el acceso a SQL Server. La conexión predeterminada apunta a la instancia local SQLEXPRESS y a la base PacoCabrera_ANALISIS."
                        Style="{StaticResource TxtSubtitulo}" TextWrapping="Wrap" Margin="0,2,0,16"/>
 
-            <!-- Perfiles guardados -->
+            <!-- ══════════ Perfiles guardados ══════════ -->
             <Border Style="{StaticResource Tarjeta}">
                 <StackPanel>
                     <Grid>
@@ -17,10 +21,15 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Perfiles guardados" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal">
+                            <controls:Icon Geometry="{StaticResource Icon.Nav.Conexiones}" Width="16" Height="16"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Perfiles guardados" FontSize="14" FontWeight="SemiBold"
+                                       Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
                         <Button Grid.Column="1" Content="＋ Nuevo perfil" Style="{StaticResource BtnSecundario}" Click="NuevoPerfil"/>
                     </Grid>
-                    <ListBox x:Name="ListaPerfiles" Margin="0,10,0,0" MinHeight="90" MaxHeight="190"
+                    <ListBox x:Name="ListaPerfiles" Margin="0,12,0,0" MinHeight="90" MaxHeight="190"
                              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface}"
                              Foreground="{DynamicResource Brush.Text}"
                              SelectionChanged="Lista_SelectionChanged">
@@ -54,19 +63,34 @@
                 </StackPanel>
             </Border>
 
-            <!-- Editor de conexión -->
+            <!-- ══════════ Datos de conexión ══════════ -->
             <Border Style="{StaticResource Tarjeta}" Margin="0,14,0,0">
                 <StackPanel>
-                    <TextBlock Text="Datos de conexión" FontSize="14" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal">
+                        <controls:Icon Geometry="{StaticResource Icon.Action.Conectar}" Width="16" Height="16"
+                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Datos de conexión" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,4"/>
 
                     <TextBlock Text="Nombre del perfil" Style="{StaticResource TxtEtiqueta}"/>
                     <TextBox x:Name="TxNombre" Style="{StaticResource Input}" MaxWidth="420" HorizontalAlignment="Left"/>
 
-                    <TextBlock Text="Servidor (ej.: .\SQLEXPRESS  ·  SRVST  ·  192.168.1.10\INSTANCIA)" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBox x:Name="TxServidor" Style="{StaticResource Input}" MaxWidth="420" HorizontalAlignment="Left"/>
-
-                    <TextBlock Text="Base de datos" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBox x:Name="TxBase" Style="{StaticResource Input}" MaxWidth="420" HorizontalAlignment="Left"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Servidor (ej.: .\SQLEXPRESS  ·  SRVST  ·  192.168.1.10\INSTANCIA)" Style="{StaticResource TxtEtiqueta}"/>
+                            <TextBox x:Name="TxServidor" Style="{StaticResource Input}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                            <TextBlock Text="Base de datos" Style="{StaticResource TxtEtiqueta}"/>
+                            <TextBox x:Name="TxBase" Style="{StaticResource Input}"/>
+                        </StackPanel>
+                    </Grid>
 
                     <TextBlock Text="Autenticación" Style="{StaticResource TxtEtiqueta}"/>
                     <StackPanel Orientation="Horizontal">
@@ -95,7 +119,9 @@
                     <CheckBox x:Name="CkTrust" Style="{StaticResource Check}" Margin="0,10,0,0"
                               Content="Confiar en certificado del servidor (solo para instancias locales de prueba)"/>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,16,0,14"/>
+
+                    <StackPanel Orientation="Horizontal">
                         <Button Content="Probar conexión" Style="{StaticResource BtnPrimario}" Click="Probar"/>
                         <Button Content="Guardar perfil" Style="{StaticResource BtnSecundario}" Margin="10,0,0,0" Click="Guardar"/>
                         <Button x:Name="BtnDesconectar" Content="Desconectar" Style="{StaticResource BtnSecundario}"

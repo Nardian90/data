@@ -3,48 +3,101 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:DataExtractor.App.Controls"
     TextElement.Foreground="{DynamicResource Brush.Text}">
+    <!-- WPF-FLUENT-001: dashboard reorganizado (estado + accesos + mensajes del
+         sistema). Conserva intactos el subtítulo, los bindings de InicioVm y los
+         manejadores IrVales/IrConexiones; los pares de color de los chips
+         (Success/Warning sobre AccentSurface) ya estaban verificados AA en ambos
+         temas (REV-001). Sin hexágonos: solo tokens. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="10,6">
+        <StackPanel Margin="10,6" MaxWidth="900" HorizontalAlignment="Left">
             <TextBlock Text="Inicio" Style="{StaticResource TxtTitulo}"/>
             <TextBlock Text="Resumen del estado de DataExtractor" Style="{StaticResource TxtSubtitulo}" Margin="0,2,0,16"/>
 
+            <!-- ══════════ Estado de la conexión activa ══════════ -->
             <Border Style="{StaticResource Tarjeta}">
                 <StackPanel>
-                    <TextBlock Text="Estado de la conexión" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}"/>
-                    <Grid Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <controls:Icon Geometry="{StaticResource Icon.Action.Conectar}" Width="18" Height="18"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Estado de la conexión" FontSize="14" FontWeight="SemiBold"
+                                       Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <!-- Chip de estado: se deriva del motor real (Motor="—" ⇒ sin
+                             conexión SQL). Par AA verificado: Warning/Success sobre
+                             AccentSurface (REV-001, ambos temas). DataTrigger directo
+                             sin convertidor. -->
+                        <Border Grid.Column="1" CornerRadius="{StaticResource Radius.Pill}" Padding="10,3"
+                                Background="{DynamicResource Brush.AccentSurface}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource Brush.Success}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Motor}" Value="—">
+                                                    <Setter Property="Fill" Value="{DynamicResource Brush.Warning}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Margin="7,0,0,0" FontSize="11.5" FontWeight="SemiBold"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Conectado"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Motor}" Value="—">
+                                                    <Setter Property="Text" Value="Sin conexión"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,14,0,12"/>
+
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,10,12">
                             <TextBlock Text="Servidor" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Servidor}" Style="{StaticResource TxtDato}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1">
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,10,12">
                             <TextBlock Text="Base de datos" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Base}" Style="{StaticResource TxtDato}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
                             <TextBlock Text="Motor" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Motor}" Style="{StaticResource TxtDato}" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </Grid>
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
+                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
                             <TextBlock Text="Usuario" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Usuario}" Style="{StaticResource TxtDato}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1">
+                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,10,0">
                             <TextBlock Text="Collation" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Collation}" Style="{StaticResource TxtDato}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Grid.Row="1" Grid.Column="2">
                             <TextBlock Text="Compatibilidad" Style="{StaticResource TxtEtiqueta}"/>
                             <TextBlock Text="{Binding Compat}" Style="{StaticResource TxtDato}"/>
                         </StackPanel>
@@ -52,7 +105,9 @@
                 </StackPanel>
             </Border>
 
-            <Grid Margin="0,16,0,0">
+            <!-- ══════════ Accesos directos ══════════ -->
+            <TextBlock Text="Accesos directos" FontSize="14" FontWeight="SemiBold" Margin="0,16,0,8"/>
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
@@ -61,10 +116,10 @@
                 <Border Grid.Column="0" Style="{StaticResource Tarjeta}" Margin="0,0,8,0">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                        <controls:Icon Geometry="{StaticResource Icon.Nav.Vales}" Width="18" Height="18"
-                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
-                        <TextBlock Text="Vales de salida por recursos" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
-                    </StackPanel>
+                            <controls:Icon Geometry="{StaticResource Icon.Nav.Vales}" Width="18" Height="18"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Vales de salida por recursos" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                        </StackPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12.5" Margin="0,8,0,0"
                                    Text="Consulte el histórico completo de vales de salida por recurso, con filtros por fecha, almacén, concepto, área y responsable. Exportación a Excel y CSV con todos los resultados filtrados."/>
                         <Button Content="Ir a Vales de salida" Style="{StaticResource BtnPrimario}"
@@ -75,10 +130,10 @@
                 <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Margin="8,0,0,0">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                        <controls:Icon Geometry="{StaticResource Icon.Action.Conectar}" Width="18" Height="18"
-                                       Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
-                        <TextBlock Text="Configurar conexión" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
-                    </StackPanel>
+                            <controls:Icon Geometry="{StaticResource Icon.Action.Conectar}" Width="18" Height="18"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Configurar conexión" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                        </StackPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12.5" Margin="0,8,0,0"
                                    Text="DataExtractor se conecta a SQL Server mediante Microsoft.Data.SqlClient, sin instalar controladores ODBC. La conexión inicial predeterminada es .\SQLEXPRESS con autenticación de Windows y la base PacoCabrera_ANALISIS."/>
                         <Button Content="Ir a Conexiones" Style="{StaticResource BtnSecundario}"
@@ -87,9 +142,14 @@
                 </Border>
             </Grid>
 
+            <!-- ══════════ Mensajes del sistema / cómo empezar ══════════ -->
             <Border Style="{StaticResource Tarjeta}" Margin="0,16,0,0">
                 <StackPanel>
-                    <TextBlock Text="Cómo empezar" FontSize="14" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal">
+                        <controls:Icon Geometry="{StaticResource Icon.Nav.Inicio}" Width="16" Height="16"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Cómo empezar" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
                     <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="1. Restaure la base PacoCabrera_ANALISIS en su instancia SQL Server (ver RESTAURACION_BASE.md del paquete). 2. Configure la conexión en el módulo Conexiones. 3. Ejecute la consulta de vales y compare con las vistas originales en Diagnóstico."/>
                 </StackPanel>
