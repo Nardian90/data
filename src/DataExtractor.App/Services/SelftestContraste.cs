@@ -45,11 +45,13 @@ public static class SelftestContraste
             app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
             // Vistas reales del producto (en Demo: sin SQL, sin credenciales, sin archivos).
+            // WPF-NATIVE-FLUENT-002: ConsultasView hospeda la consulta de Vales (ctor con
+            // su vista embebida, igual que en MainWindow).
             var vistas = new List<(string nombre, FrameworkElement el)>
             {
                 ("InicioView", new Views.InicioView()),
                 ("ConexionesView", new Views.ConexionesView()),
-                ("ConsultasView", new Views.ConsultasView()),
+                ("ConsultasView", new Views.ConsultasView(new Views.ValesView())),
                 ("PlanRealView", new Views.PlanRealView()),
                 ("ValesView", new Views.ValesView()),
                 ("DiagnosticoView", new Views.DiagnosticoView()),

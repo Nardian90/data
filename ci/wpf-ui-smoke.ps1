@@ -215,7 +215,7 @@ function Invoke-MainFlow {
     "pid=$($script:proc.Id)" | Out-File artifacts_arranque.txt -Encoding utf8
 
     # PR #5: el arranque muestra SplashWindow primero; MainWindow llega tras
-    # «Continuar» (escenario A: modo Real). El splash es frameless (título del
+    # «Continuar» (escenario A: modo Real). El splash es una ventana estándar (título del
     # proceso = 'DataExtractor' mientras vive el splash).
     $hwnd = [IntPtr]::Zero
     $splashOk = $false
@@ -254,7 +254,7 @@ function Invoke-MainFlow {
     if ($hwnd -eq [IntPtr]::Zero -and $bootSplash) { $hwnd = $script:proc.MainWindowHandle }
 
     # REM-001/B3: verificación por ENUMERACIÓN de ventanas del PID (MainWindowHandle
-    # no siempre fiable con splash frameless): EnumWindows + IsWindowVisible + título.
+    # no siempre fiable con splash estándar): EnumWindows + IsWindowVisible + título.
     if ($hwnd -eq [IntPtr]::Zero) {
         try {
             Add-Type -TypeDefinition '
@@ -290,7 +290,7 @@ public static class EnumWin {
     "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     if ($hwnd -eq [IntPtr]::Zero -and -not $splashOk) { Fail "sin ventana tras 45 s (ni splash: WPF no dibujó)"; return }
-    if ($splashOk) { Ok "PR5: SplashWindow presente (título de proceso 'DataExtractor', frameless)" }
+    if ($splashOk) { Ok "PR5: SplashWindow presente (título de proceso 'DataExtractor', ventana estándar)" }
     else { Fail "se esperaba el splash PR5 y apareció otra ventana: '$($script:proc.MainWindowTitle)'" }
 
     # Esperar a que la precarga habilite los botones y pulsar «Continuar» (modo Real).
@@ -425,7 +425,7 @@ public static class Win32Geom {
 
     # ══════════ [6] Controles base derivados del XAML (Fase E1) ══════════
     Write-Output "=== [6] aserciones de controles (search + confirmación en árbol) ==="
-    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Plan vs Real', 'Vales de salida', 'Diagnóstico', 'Configuración')
+    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Plan vs Real', 'Diagnóstico', 'Configuración')
     foreach ($n in $navs) {
         $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procId)
         Save-Evidence "artifacts_uia_search.txt" $r.out
@@ -449,9 +449,9 @@ public static class Win32Geom {
 
     # ══════════ [8] Navegación real a Conexiones (nivel 6) ══════════
     Write-Output "=== [8] navegación UIA a Conexiones ==="
-    $r = Run-Tool winapp @('ui', 'invoke', 'Conexiones', '-a', $procId, '--type', 'RadioButton')
+    $r = Run-Tool winapp @('ui', 'invoke', 'Conexiones', '-a', $procId, '--type', 'ListItem')
     Save-Evidence "artifacts_uia_invoke_conexiones.txt" $r.out
-    if ($r.code -ne 0) { Fail "invoke 'Conexiones' RadioButton falló (exit=$($r.code))"; return }
+    if ($r.code -ne 0) { Fail "invoke 'Conexiones' (ListItem) falló (exit=$($r.code))"; return }
     Start-Sleep -Seconds 2
     $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
     Save-Evidence "artifacts_uia_tree_conexiones.txt" $r.out
@@ -461,9 +461,9 @@ public static class Win32Geom {
 
     # ══════════ [9] Navegación real a Plan vs Real (Fase E2, nivel 7) ══════════
     Write-Output "=== [9] navegación UIA a Plan vs Real ==="
-    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procId, '--type', 'RadioButton')
+    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procId, '--type', 'ListItem')
     Save-Evidence "artifacts_uia_invoke_planreal.txt" $r.out
-    if ($r.code -ne 0) { Fail "invoke 'Plan vs Real' RadioButton falló (exit=$($r.code))"; return }
+    if ($r.code -ne 0) { Fail "invoke 'Plan vs Real' (ListItem) falló (exit=$($r.code))"; return }
     Start-Sleep -Seconds 3
     $script:proc.Refresh()
     if ($script:proc.HasExited) { Fail "proceso murió al navegar a Plan vs Real (exit=$($script:proc.ExitCode))"; return }
@@ -629,7 +629,7 @@ public static class Win32Geom {
                         $invokedB = $false
                         for ($try = 1; $try -le 6 -and -not $invokedB; $try++) {
                             Start-Sleep -Seconds 2
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'ListItem')
                             if ($r.code -eq 0) { $invokedB = $true } else { Write-Output "  B intento $try : Plan vs Real aún no disponible (exit=$($r.code))" }
                         }
                         Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
@@ -733,18 +733,18 @@ public static class Win32Geom {
                     if ($titleDemo -eq 'DataExtractor — DEMO') { Ok "D2: título de ventana == 'DataExtractor — DEMO' (identificación permanente)" }
                     else { Fail "D2: título esperado 'DataExtractor — DEMO' y fue '$titleDemo'" }
 
-                    # D3: badge DEMO — DATOS SINTÉTICOS visible en el árbol UIA.
+                    # D3 (WPF-NATIVE-FLUENT-002): indicador DISCRETO de modo Demo en la barra de estado.
                     $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '6')
                     Save-Evidence "artifacts_uia_tree_demo.txt" $r.out
                     $treeD = ConvertTo-Plain $r.out
-                    if ($treeD -match 'DEMO — DATOS SINTÉTICOS') { Ok "D3: badge 'DEMO — DATOS SINTÉTICOS' presente en la barra de estado" }
-                    else { Fail "D3: badge DEMO ausente del árbol UIA" }
+                    if ($treeD -match 'Modo DEMO — datos sintéticos') { Ok "D3: indicador discreto 'Modo DEMO — datos sintéticos' presente en la barra de estado" }
+                    else { Fail "D3: indicador de modo DEMO ausente del árbol UIA" }
                     $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_demo_dark.png")
                     Save-Evidence "artifacts_screenshot_demo_dark.txt" $r.out
                     Ok "D3b: captura Demo (tema oscuro) tomada"
 
                     # D4: navegación a Plan vs Real en Demo → dashboard con datos sintéticos.
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdD, '--type', 'RadioButton')
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdD, '--type', 'ListItem')
                     Save-Evidence "artifacts_uia_invoke_planreal_demo.txt" $r.out
                     if ($r.code -ne 0) { Fail "D4: invoke 'Plan vs Real' falló en Demo (exit=$($r.code))" }
                     else {
@@ -767,19 +767,23 @@ public static class Win32Geom {
                         Ok "D5b: captura Plan vs Real DEMO tomada"
                     }
 
-                    # D6: Vales en Demo — catálogos y consulta de 500 líneas sintéticas.
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Vales de salida', '-a', $procIdD, '--type', 'RadioButton')
+                    # D6 (WPF-NATIVE-FLUENT-002): Vales es una CONSULTA del catálogo:
+                    # al abrir «Consultas» la entrada «Vales de salida por recursos»
+                    # queda seleccionada por defecto (vista hospedada, mismo motor).
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
                     Save-Evidence "artifacts_uia_invoke_vales_demo.txt" $r.out
                     if ($r.code -eq 0) {
                         Start-Sleep -Seconds 3
-                        $r = Run-Tool winapp @('ui', 'search', 'Consultar', '-a', $procIdD)
+                        $r = Run-Tool winapp @('ui', 'search', 'Vales de salida por recursos', '-a', $procIdD)
                         Save-Evidence "artifacts_uia_search_vales_demo.txt" $r.out
-                        if ($r.code -eq 0) { Ok "D6: Vales navegable en DEMO (botón Consultar presente)" }
-                        else { Fail "D6: Vales en DEMO sin botón Consultar" }
-                    } else { Fail "D6: invoke 'Vales de salida' falló en Demo" }
+                        $catOk = ($r.code -eq 0)
+                        $r = Run-Tool winapp @('ui', 'search', 'Consultar', '-a', $procIdD)
+                        if ($catOk -and $r.code -eq 0) { Ok "D6: catálogo con 'Vales de salida por recursos' y botón Consultar presente en DEMO" }
+                        else { Fail "D6: catálogo de Vales sin entrada o sin botón Consultar en DEMO" }
+                    } else { Fail "D6: invoke 'Consultas' falló en Demo" }
 
                     # D7: cambio de tema en CALIENTE (Config → Claro → captura → volver a Oscuro).
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                     Save-Evidence "artifacts_uia_invoke_config_demo.txt" $r.out
                     if ($r.code -eq 0) {
                         Start-Sleep -Seconds 2
@@ -831,23 +835,23 @@ public static class Win32Geom {
                                 @{ nav = 'Inicio';         ficha = 'inicio' },
                                 @{ nav = 'Plan vs Real';   ficha = 'planreal' },
                                 @{ nav = 'Consultas';      ficha = 'consultas' },
-                                @{ nav = 'Vales de salida'; ficha = 'vales' },
+                                @{ nav = 'Consultas'; ficha = 'vales' }   # WPF-NATIVE-FLUENT-002: la consulta de Vales queda hospedada en el catálogo,
                                 @{ nav = 'Diagnóstico';    ficha = 'diagnostico' },
                                 @{ nav = 'Configuración';  ficha = 'config' }
                             )
                             foreach ($temaCaptura in @('dark', 'light')) {
                                 if ($temaCaptura -eq 'light') {
-                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                                     Start-Sleep -Seconds 1
                                     $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
                                     Start-Sleep -Seconds 2
                                 }
                                 foreach ($sup in $superficies) {
-                                    $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton')
+                                    $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'ListItem')
                                     if ($r.code -ne 0) {
                                         # navegación por UIA no disponible para esta superficie: reintentos cortos
                                         $navOk = $false
-                                        for ($t2 = 1; $t2 -le 3 -and -not $navOk; $t2++) { Start-Sleep -Seconds 2; $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton'); if ($r.code -eq 0) { $navOk = $true } }
+                                        for ($t2 = 1; $t2 -le 3 -and -not $navOk; $t2++) { Start-Sleep -Seconds 2; $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'ListItem'); if ($r.code -eq 0) { $navOk = $true } }
                                         if (-not $navOk) { Fail "REV-001 F: navegar a '$($sup.nav)' falló en tema $temaCaptura (exit=$($r.code))"; continue }
                                     }
                                     Start-Sleep -Seconds 2
@@ -858,11 +862,11 @@ public static class Win32Geom {
                                 }
                             }
                             # volver al estado de trabajo (Oscuro, Inicio)
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                             Start-Sleep -Seconds 1
                             $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
                             Start-Sleep -Seconds 1
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'ListItem')
                         } else { Fail "D7: invoke 'Claro' falló (exit=$($r.code))" }
                     } else { Fail "D7: invoke 'Configuración' falló en Demo" }
 
