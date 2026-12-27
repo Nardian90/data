@@ -26,22 +26,28 @@
             <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
             <Style.Triggers>
-                <!-- Consulta abierta (vuelta al espacio de trabajo ya iniciado):
-                     borde de acento + relleno de acento sutil (forma + color). -->
-                <DataTrigger Binding="{Binding EsActiva}" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                    <Setter Property="Background" Value="{DynamicResource AccentFillColorTertiaryBrush}"/>
-                </DataTrigger>
+                <!-- Orden deliberado (misión 010): el hover es transitorio y se pisa por
+                     la marca de consulta abierta (estado persistente, el que debe verse
+                     al volver del espacio de trabajo); el foco de teclado (última) sigue
+                     ganando para el usuario de teclado. -->
                 <!-- Hover: relleno de capa + trazo secundario del Fluent. -->
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}"/>
                 </Trigger>
-                <!-- Foco de teclado: borde de foco del Fluent. -->
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <!-- Consulta abierta (vuelta del espacio de trabajo ya iniciado):
+                     borde de acento + relleno de acento sutil (forma + color). -->
+                <DataTrigger Binding="{Binding EsActiva}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentFillColorTertiaryBrush}"/>
+                </DataTrigger>
+                <!-- Foco de teclado: borde de foco del Fluent. Desde la misión 010 el
+                     foco vive en el ListBoxItem contenedor (o en el botón interno):
+                     el ancestro activo cubre ambos casos. -->
+                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource KeyboardFocusBorderColorBrush}"/>
                     <Setter Property="BorderThickness" Value="2"/>
-                </Trigger>
+                </DataTrigger>
                 <!-- Deshabilitado (defensivo: hoy ninguna tarjeta se deshabilita). -->
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.45"/>
@@ -85,20 +91,55 @@
         </Grid>
 
         <!-- ══════════ Tarjetas (adaptativas: ancho fijo, alto proporcional) ══════════ -->
-        <ItemsControl x:Name="Tarjetas" Grid.Row="1"
-                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                      Focusable="False">
-            <ItemsControl.ItemsPanel>
+        <!-- MISIÓN 010 (D-009-1): ListBox nativo en lugar de ItemsControl. El contenedor
+             que genera ItemsControl (ContentPresenter) NO crea AutomationPeer, así que
+             la exposición UIA de cada tarjeta dependía por completo del puente
+             ItemAutomationPeer — que WPF no reconecta al desacoplar/reacoplar el módulo
+             con la biblioteca colapsada: las tarjetas quedaban como DataItem sin hijos
+             y con Nombre = ToString() del VM (auditoría 009, 3/3 reproducciones).
+             ListBoxItem es un control con AutomationPeer PROPIO: la identidad accesible
+             de cada tarjeta sobrevive a la navegación. El contenedor no pinta estados:
+             la tarjeta sigue gestionando hover/foco/abierta con sus propios estilos. -->
+        <ListBox x:Name="Tarjetas" Grid.Row="1"
+                 AutomationProperties.Name="Fuentes de datos"
+                 Background="Transparent" BorderThickness="0" Padding="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 Focusable="False">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                    <Setter Property="VerticalContentAlignment" Value="Top"/>
+                    <!-- Identidad accesible ESTABLE de cada tarjeta: el nombre llega a
+                         UIA desde el propio contenedor (no del puente de ítems). -->
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Nombre}"/>
+                    <Setter Property="AutomationProperties.HelpText" Value="{Binding Descripcion}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
                     <WrapPanel Orientation="Horizontal" ItemWidth="316"/>
                 </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
                 <DataTemplate>
+                    <!-- El foco de teclado vive en el ListBoxItem contenedor: la tarjeta
+                         no necesita ser Focusable (un solo punto de tabulado por tarjeta)
+                         y recibe la activación por túnel (PreviewKeyDown). -->
                     <Border Width="300" Margin="0,0,0,14"
                             Style="{StaticResource TarjetaConsulta}"
-                            Cursor="Hand" Focusable="True"
-                            MouseLeftButtonDown="Tarjeta_Clic" KeyDown="Tarjeta_Teclado"
+                            Cursor="Hand"
+                            MouseLeftButtonDown="Tarjeta_Clic" PreviewKeyDown="Tarjeta_Teclado"
                             AutomationProperties.Name="{Binding Nombre}"
                             AutomationProperties.HelpText="{Binding Descripcion}"
                             ToolTip="{Binding Disponibilidad}">
@@ -108,7 +149,10 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
+                                <!-- Fila del pie flexible: absorbe el estiramiento del
+                                     WrapPanel (altura uniforme por fila) y ancla el pie
+                                     abajo; el aire queda sobre el pie, no bajo él. -->
+                                <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
                             <!-- Nivel 1: insignia de icono + nombre + categoría -->
@@ -163,8 +207,12 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Nivel 5: estado REAL de validación + acción principal -->
-                            <StackPanel Grid.Row="4" Margin="0,12,0,0">
+                            <!-- Nivel 5: estado REAL de validación + acción principal.
+                                 La fila del pie es flexible y ancla abajo: al estirarse
+                                 la tarjeta a la altura de su fila del WrapPanel, el
+                                 hueco queda ENTRE el contenido y el pie (zona de aire
+                                 natural), no como bloque muerto bajo el pie. -->
+                            <StackPanel Grid.Row="4" Margin="0,12,0,0" VerticalAlignment="Bottom">
                                 <Separator Background="{DynamicResource ControlStrokeColorDefaultBrush}"/>
                                 <Grid Margin="0,10,0,0">
                                     <Grid.ColumnDefinitions>
@@ -179,7 +227,12 @@
                                                    VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                     </StackPanel>
+                                    <!-- Acción principal de la tarjeta (misión 010 §5.B):
+                                         primacía inequívoca con el estilo de acento de la
+                                         aplicación (relleno de acento + texto sobre acento,
+                                         sigue el tema Dark/Light automáticamente). -->
                                     <Button Grid.Column="1" Content="Abrir consulta" Click="AbrirClic"
+                                            Style="{DynamicResource BtnPrimario}"
                                             Padding="12,4" MinWidth="104"
                                             AutomationProperties.Name="{Binding NombreAbrir}"
                                             ToolTip="{Binding NombreAbrir}"/>
@@ -188,8 +241,8 @@
                         </Grid>
                     </Border>
                 </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            </ListBox.ItemTemplate>
+        </ListBox>
 
         <!-- Mensaje cuando no hay tarjetas (cableado en el code-behind) -->
         <TextBlock x:Name="MensajeVacio" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"

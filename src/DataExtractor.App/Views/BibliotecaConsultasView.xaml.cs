@@ -129,6 +129,10 @@ public sealed class ConsultaTarjetaVm : INotifyPropertyChanged
             : $"{definicion.CamposFiltrables.Count} filtros disponibles";
     }
 
+    /// <summary>Nombre legible en lugar del nombre de clase: es el fallback de
+    /// UI Automation para el ítem (nunca debe exponerse «ConsultaTarjetaVm»).</summary>
+    public override string ToString() => Nombre;
+
     /// <summary>Taxonomía descriptiva por consulta (solo presentación; el id
     /// es el identificador estable del registro real de definiciones).</summary>
     public static string CategoriaDeId(string id) => id switch
