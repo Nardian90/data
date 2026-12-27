@@ -194,6 +194,31 @@ function Invoke-MainFlow {
         Ok "REV-001: contraste WCAG AA sobre árbol visual real: $($contraste.checks - $contraste.fallas)/$($contraste.checks) pares OK en Dark+Light (0 incumplimientos)"
     } else { Ok "REV-001: contraste WCAG superado (sin JSON de detalle: $conOut)" }
 
+    # ══════════ [2d] MISIÓN 010 (D-009-1): selftest de accesibilidad UIA ══════════
+    # El exe se ejecuta con --selftest-uia-consultas: reproduce ABRIR una consulta,
+    # desacoplar/reacoplar el módulo (la navegación del MainWindow) y VOLVER, y exige
+    # 8/8 tarjetas accesibles (nombre exacto, tipo ListItem y botón «Abrir consulta»
+    # con patrón Invoke) ANTES y DESPUÉS de navegar, en tres ciclos, más foco de
+    # teclado real. Es la prueba de regresión obligatoria de la misión 010.
+    Write-Output "=== [2d] selftest de UIA del módulo Consultas (--selftest-uia-consultas) ==="
+    $evidenciaUia = "$PWD\publish\selftest_uia_consultas.json"
+    $psiUia = New-Object System.Diagnostics.ProcessStartInfo
+    $psiUia.FileName = "$PWD\publish\DataExtractor.exe"
+    $psiUia.Arguments = "--selftest-uia-consultas --selftest-uia-evidencia `"$evidenciaUia`""
+    $psiUia.UseShellExecute = $false
+    $psiUia.RedirectStandardOutput = $true
+    $psiUia.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+    $uiaProc = [System.Diagnostics.Process]::Start($psiUia)
+    $uiaOut = $uiaProc.StandardOutput.ReadToEnd()
+    $uiaProc.WaitForExit(180000) | Out-Null
+    Save-Evidence "artifacts_selftest_uia.txt" $uiaOut
+    if (Test-Path -LiteralPath $evidenciaUia) { Copy-Item -LiteralPath $evidenciaUia "artifacts_selftest_uia_consultas.json" -Force }
+    if ($uiaProc.ExitCode -ne 0) {
+        Fail "MISIÓN-010 D-009-1: selftest UIA de consultas FAIL (exit=$($uiaProc.ExitCode)) — ver artifacts_selftest_uia.txt y artifacts_selftest_uia_consultas.json"
+        return
+    }
+    Ok "MISIÓN-010 D-009-1: biblioteca accesible por UIA de forma estable — 8/8 tarjetas antes y después de navegar (3 ciclos) + teclado"
+
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -1026,27 +1051,34 @@ public static class DispRes009 {
                         if ($r.code -ne 0) { throw "009: biblioteca no visible tras volver (exit=$($r.code))" }
                         Ok "009-AV 1: biblioteca visible en DEMO, tema Oscuro, tamaño natural del runner"
 
-                        # ── B) presencia de las 8 consultas + diagnóstico del defecto UIA ──
-                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '10')
-                        Save-Evidence "artifacts_009_inspect_A.txt" $r.out
-                        $dataItems009 = ([regex]::Matches($r.out, 'ConsultaTarjetaVm')).Count
-                        if ($dataItems009 -eq 8) { Ok "009-AV 2: las 8 consultas presentes en la biblioteca (8 contenedores DataItem en el árbol UIA)" }
-                        else { Fail "009-AV 2: se esperaban 8 contenedores de consulta y hay $dataItems009" }
+                        # ── B) presencia de las 8 consultas + integridad de su exposición UIA ──
                         $nombres009 = @('Saldo de cuenta y centro', 'Actas de conciliación de producción',
                                         'Inventario y gastos por centro de costo', 'Finanzas 80000',
                                         'Ventas', 'Disponibilidad', 'Compras', 'No todo adeudo con cuenta')
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '10')
+                        Save-Evidence "artifacts_009_inspect_A.txt" $r.out
+                        # MISIÓN 010: tras corregir D-009-1 los contenedores dejan de ser
+                        # DataItem anónimos: cada tarjeta es un ListItem CON NOMBRE propio.
+                        $listItems009 = ([regex]::Matches($r.out, ' ListItem ')).Count
+                        $presentesInspect009 = 0
+                        foreach ($n in $nombres009) { if ($r.out.Contains($n)) { $presentesInspect009++ } }
+                        if ($presentesInspect009 -eq 8 -and $listItems009 -ge 8) { Ok "009-AV 2: las 8 consultas presentes en el árbol UIA (ListItem con nombre propio; $listItems009 ListItem totales incluida la navegación lateral)" }
+                        else { Fail "009-AV 2: presencia incompleta en el árbol UIA: $presentesInspect009/8 nombres, ListItem=$listItems009 (ver artifacts_009_inspect_A.txt)" }
                         $presentes009 = 0
                         foreach ($n in $nombres009) {
                             $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procIdD)
                             Save-Evidence "artifacts_009_search_tarjetas.txt" $r.out
                             if ($r.code -eq 0) { $presentes009++ }
                         }
-                        if ($presentes009 -eq 8) { Ok "009-AV 2b: las 8 consultas localizables por nombre vía UIA (8/8)" }
-                        else { Warn "009-AV 2b: solo $presentes009/8 consultas localizables por nombre vía UIA tras la vuelta desde el espacio de trabajo — DEFECTO reproducible documentado (DataItem sin hijos y con Nombre=ToString del VM; ver informe 009 e inspect_A)" }
+                        # MISIÓN 010: la exposición por nombre tras la vuelta deja de ser
+                        # un diagnóstico tolerado (WARN de la auditoría 009) y pasa a ser
+                        # REQUISITO (la misión 010 exige 8/8 tras volver).
+                        if ($presentes009 -eq 8) { Ok "009-AV 2b: las 8 consultas localizables por nombre vía UIA tras la vuelta (8/8) — D-009-1 corregido" }
+                        else { Fail "009-AV 2b: solo $presentes009/8 consultas localizables por nombre vía UIA tras la vuelta — D-009-1 NO corregido (ver artifacts_009_inspect_A.txt y artifacts_selftest_uia_consultas.json)" }
                         $r = Run-Tool winapp @('ui', 'search', 'Validación SQL pendiente', '-a', $procIdD)
                         Save-Evidence "artifacts_009_search_validacion.txt" $r.out
-                        if ($r.code -eq 0) { Ok "009-AV 2c: estado REAL 'Validación SQL pendiente' visible para UIA en las tarjetas" }
-                        else { Warn "009-AV 2c: 'Validación SQL pendiente' no localizable por UIA tras la vuelta (defecto documentado; visible en las capturas)" }
+                        if ($r.code -eq 0) { Ok "009-AV 2c: estado REAL 'Validación SQL pendiente' localizable por UIA en las tarjetas tras la vuelta" }
+                        else { Fail "009-AV 2c: estado de validación no localizable por UIA tras la vuelta (exit=$($r.code))" }
                         $crNat = [Win32Geom]::GetClientRectScreen($hwnd009)
                         "009: natural → cliente $($crNat.Right - $crNat.Left)x$($crNat.Bottom - $crNat.Top)" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
                         $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_natural.png")
@@ -1133,6 +1165,21 @@ public static class DispRes009 {
                         Save-Evidence "artifacts_009_search_exportar.txt" $r.out
                         if ($r.code -eq 0) { Ok "009-AV 7b: 'Exportar' conserva su guarda: exige conexión SQL (nada ficticio exportable)" }
                         else { Fail "009-AV 7b: 'Exportar' sin el aviso esperado (exit=$($r.code))" }
+
+                        # ── MISIÓN 010 (D-009-2): notificación accesible y SIN solapar la
+                        # cabecera — ahora vive en su PROPIA fila sobre la barra de estado
+                        # (antes flotaba sobre el contador/chip de la biblioteca). Con el
+                        # aviso aún visible se captura la ventana completa: cabecera del
+                        # espacio y aviso a la vez, sin solape estructural posible.
+                        $r = Run-Tool winapp @('ui', 'search', 'Cerrar notificación', '-a', $procIdD)
+                        Save-Evidence "artifacts_010_search_cerrar_notif.txt" $r.out
+                        if ($r.code -eq 0) { Ok "010-AV 1: notificación accesible por UIA (botón 'Cerrar notificación' con nombre propio)" }
+                        else { Fail "010-AV 1: botón de cierre de la notificación sin nombre accesible (exit=$($r.code))" }
+                        $r = Apartar-Raton009 950 90
+                        Start-Sleep -Milliseconds 500
+                        $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_010_notificacion_sin_solape.png")
+                        Save-Evidence "artifacts_010_shot_notificacion.txt" $r.out
+                        Assert-Png009 "$PWD\artifacts_010_notificacion_sin_solape.png" 990 690 '010-AV 2: espacio con notificación visible en su fila propia (cabecera despejada)' 1100 800
                         $r = Run-Tool winapp @('ui', 'invoke', 'Limpiar filtros', '-a', $procIdD, '--type', 'Button')
                         Save-Evidence "artifacts_009_invoke_limpiar.txt" $r.out
                         $script:proc.Refresh()
@@ -1228,6 +1275,29 @@ public static class DispRes009 {
                             $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_dark_1366x768.png")
                             Save-Evidence "artifacts_009_shot_ventana1366.txt" $r.out
                             Assert-Png009 "$PWD\artifacts_009_ventana_dark_1366x768.png" 1300 720 '009-AV 11b: ventana completa Dark 1366x768' 1380 790
+                            # ── MISIÓN 010 §7.4: biblioteca Light a 1366×768 ──
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -eq 0) {
+                                Start-Sleep -Seconds 1
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                                if ($r.code -eq 0) {
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 2
+                                    $r = Apartar-Raton009 400 90
+                                    Start-Sleep -Milliseconds 500
+                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_010_ventana_light_1366x768.png")
+                                    Save-Evidence "artifacts_010_shot_ventana_light1366.txt" $r.out
+                                    Assert-Png009 "$PWD\artifacts_010_ventana_light_1366x768.png" 1300 720 '010-AV 4: ventana completa Light 1366x768' 1380 790
+                                    # volver al estado de trabajo (Oscuro)
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                    if ($r.code -ne 0) { Warn "010-AV 4: volver a Consultas (Dark) falló (exit=$($r.code))" }
+                                    Start-Sleep -Seconds 2
+                                } else { Fail "010-AV 4: invoke 'Claro' falló a 1366×768 (exit=$($r.code))" }
+                            } else { Fail "010-AV 4: navegar a Configuración falló a 1366×768 (exit=$($r.code))" }
                         } else {
                             Warn "009-AV 9: imposible cambiar la resolución del escritorio a 1920×1080 ($resR; pantalla $($p009[0])x$($p009[1])) — evidencia a resolución completa no realizable en este runner; queda la evidencia a tamaño natural"
                             $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')

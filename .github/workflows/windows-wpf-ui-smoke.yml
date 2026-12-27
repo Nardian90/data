@@ -88,5 +88,6 @@ jobs:
             artifacts_*.txt
             artifacts_*.log
             artifacts_*.png
+            artifacts_*.json
           if-no-files-found: warn
           retention-days: 7
