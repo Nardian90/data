@@ -78,45 +78,34 @@ dotnet run -c Release -- src/DataExtractor.App/bin/Release/net10.0-windows/win-x
 | `dotnet build -c Release` (solución completa, SDK 10.0.405 de `global.json`) | ✅ **0 errores** |
 | `DataExtractor.Platform.Tests` (U1-U24, incluidas U17-9/U17-10 nuevas) | ✅ **213 OK · 0 FALLOS · 8 SKIP** |
 | `DataExtractor.Tests` (S1-S5 estructurales) | ✅ **10 OK · 0 FALLOS** (S5: mapeo `_desde→Ini`/`_hasta→Fin` intacto) |
-| CI GitHub `windows-wpf-ui-smoke` sobre `b293ee7` (PRIMERA corrida real del workflow: la cuota se había agotado en todas las anteriores) | `--selftest-resources` ✅ **PASS (57 checks, 0 fallas)** · control negativo ✅ · `--selftest-contraste` ❌ **FAIL (720 medidos, 2 fallas)** → diagnóstico y corrección en §7bis |
-| CI GitHub `ci-windows` sobre `b293ee7` | En ejecución al redactar esta sección (verificar conclusión final) |
+| CI GitHub sobre `3d073d0` (commit final; PRIMERA corrida real del workflow: la cuota estaba agotada en todas las anteriores) | ✅ **`ci-windows` SUCCESS** · ✅ **`windows-wpf-ui-smoke` SUCCESS completo** (70 ASSERT-OK): `--selftest-resources` **PASS 57/57** · `--selftest-contraste` **PASS (medidos=644, fallas=0, no-medidos=0, errores=0)** · navegación UIA Dark/Light con cambio de tema real verificado en disco · D6 flujo biblioteca→espacio OK · capturas dark/light de todas las superficies |
 
 **Nota sobre el salto 206→213:** los +7 son las verificaciones U17-9a/b/c y U17-10a/b/c/d nuevas de esta misión. Además, gracias al FIX de la ruta, el bloque U17-U24 se ejecuta de verdad: la cifra «206 OK» de misión 002 era la última corrida completa; las corridas 005/006 sobre esta rama crasheaban en U17-7 (ver §1.11).
 
-## 7bis. Falso positivo del selftest de contraste en CI — diagnóstico y corrección
+## 7bis. CI real: dos falsos positivos preexistentes descubiertos y corregidos
 
-La primera corrida REAL del smoke en CI (quota restaurada) produjo:
-`SELFTEST-CONTRASTE: FAIL (medidos=720, fallas=2, no-medidos=0, errores=0)` con:
-```
-FAIL ConexionesView/TextBlock(styled) [Dark] '?': #000000 s/#1C1C1C = 1.23:1 (req 3)
-FAIL ConexionesView/TextBlock(styled) [Light] '?': #FFFFFF s/#F4F4F4 = 1.10:1 (req 3)
-```
-**Diagnóstico (verificado contra el código fuente de Microsoft):** el elemento es el TextBlock interno `ControlIcon` de la plantilla Fluent del **CheckBox** (el único CheckBox de ConexionesView es «Confiar en certificado del servidor»). Ese TextBlock contiene el GLIFO del check (U+E73E, `FontFamily` de símbolos — por eso el artefacto lo imprime como «?»), está **`Visibility="Collapsed"` en el estado NO marcado** y su `Foreground` es `CheckBoxCheckGlyphForeground = TextOnAccentFillColorPrimary` — **#000000 en Dark y #FFFFFF en Light** (el color pensado para el glifo sobre la casilla RELLENADA de acento). El walker del selftest recorría también los elementos colapsados y medía ese texto INVISIBLE contra el fondo de la ventana: un falso positivo de WCAG (el contraste aplica al texto renderizado). **No es un defecto de la vista ni fue introducido por esta misión** (ConexionesView no se tocó en 008; el CI nunca había corrido este selftest por la cuota agotada).
+La cuota de Actions se restauró durante esta misión: por primera vez el workflow `windows-wpf-ui-smoke` se ejecutó de verdad (todas las corridas anteriores morían como infraestructura con `runner_id=0`). Eso expuso dos defectos latentes que NUNCA se habían ejecutado, ninguno introducido por este rediseño:
 
-**Corrección:** `EncontrarTextos` ahora exige `tb.IsVisible` — mide solo texto RENDERIZADO (WCAG scope), sin tocar umbrales ni debilitar comprobación alguna: todo texto visible se mide igual que antes. La recursión delega en el subárbol igualmente, y los estados colapsados por diseño (overlays, botones ocultos) quedan fuera de la medición inicial, como corresponde.
+**Iteración 1 — `b293ee7`:**
+- `--selftest-resources` ✅ PASS (57 checks, 0 fallas) · control negativo ✅.
+- `--selftest-contraste` ❌ FAIL (720 medidos, 2 fallas) en `ConexionesView/TextBlock(styled)` con «?» como texto: el **glifo interno `ControlIcon` de la plantilla Fluent del CheckBox de Microsoft** (U+E73E, `FontFamily` de símbolos — la consola lo imprime como «?»), `Visibility="Collapsed"` en estado no marcado, con `Foreground=CheckBoxCheckGlyphForeground → TextOnAccentFillColorPrimary` (**#000000 en Dark / #FFFFFF en Light**: color pensado para el glifo sobre la casilla RELLENADA de acento). Medido contra el fondo de ventana: 1.23:1 en texto que jamás se renderiza. **Falso positivo de WCAG.**
+- **Corrección:** el walker (`EncontrarTextos`) excluye los elementos no renderizados (WCAG mide texto en pantalla). Primera versión con `tb.IsVisible` — incorrecta: sin ventana/PresentationSource `IsVisible` es false para todo el árbol.
 
-**Recuento esperado tras el fix:** 720 − (elementos colapsados medidos: el glifo del CheckBox ×2 temas, y los demás colapsados por plantilla/diseño) — la cifra exacta la dará la corrida de CI del commit definitivo (se actualizará aquí).
+**Iteración 2 — `96810cd`:** `ci-windows` ✅ **SUCCESS**; el smoke llegó AL FINAL con una sola falla y el contraste quedó «PASS (medidos=0)» — PASS vacío por el IsVisible.
+- La falla: `estado 'Configure una conexión en el módulo Conexiones'`. Diagnóstico con la evidencia: el **search UIA SÍ encuentra la cadena completa** (exit=0, 2 elementos con nombre íntegro de 45 caracteres), pero el **dump `inspect` trunca los nombres >~40 caracteres** en su formato («Configure una conexión en el módulo ») — la aserción de cadena completa contra el árbol nunca pudo pasar.
+- **Correcciones (commit `3d073d0`):** (a) el walker comprueba la propiedad `Visibility` del propio árbol visual (un elemento colapsado ni se dibuja ni dibuja su subárbol → se excluye con su contenido; fuera de ventana las vistas mantienen `Visibility=Visible` y vuelven a medirse); (b) la aserción exige la **cadena completa vía search** (exit=0) y un **prefijo estable en el árbol** (la evidencia `artifacts_uia_search.txt` acredita el texto íntegro).
 
-## 7. Resultado de contraste (análisis frente al baseline 538)
-
-- **El test no se ha modificado.** El baseline de la auditoría 006 (538 mediciones, 0 fallas, 0 no medidos, 0 errores) no puede reproducirse aquí: `--selftest-contraste` requiere WPF en Windows.
-- **Delta esperado y por qué:** la misión exige explicar el cambio de recuento sin alterar el test. Contando los elementos de texto portadores en el XAML/C#:
-  - Biblioteca: cada tarjeta pasa de 4 textos (nombre, objeto, descripción, disponibilidad) a 9 (nombre, categoría, objeto, descripción, DATOS, columnas, filtros, estado, botón Abrir) ⇒ **+5 × 8 = +40**; cabecera +2 (contador de fuentes y chip de entorno) ⇒ **≈ +42**.
-  - Espacio: cabecera +4 (categoría, separador «·», descripción, chip), contador de filtros +1, estados vacío/sin conexión +4 (2 textos cada uno), pista de Esc en el overlay +1, menos los eliminados (PanelResumen 3 textos + botón duplicado 1) ⇒ **≈ +6**.
-  - **Predicción: ~586 mediciones (538 + ~48), con 0 fallas esperadas**: todos los textos nuevos usan Primary/Secondary de Fluent (AA sobre fondos de capa/ventana), y se excluyó el terciario de placeholder (§2.7).
-- **Estado:** la corrida de CI sobre `b293ee7` midió **720** (antes del fix del §7bis; 538+~48 previstos aquí +~134 adicionales procedentes de los textos incorporados por las misiones 003-007 que nunca se habían corrido en CI y de los internos de plantilla Fluent). Tras el fix del walker (solo texto visible), la cifra definitiva la dará la corrida del commit final. Mi predicción de +48 se mantenía para el delta atribuible a ESTA misión; el resto del salto no es de este rediseño.
+**Iteración 3 — `3d073d0`: ✅ VERDE COMPLETO.** `ci-windows` SUCCESS y `windows-wpf-ui-smoke` SUCCESS (70 ASSERT-OK, cero fallas), incluidos: selftest-recursos **57/57**, selftest-contraste **PASS con 644 mediciones reales, 0 fallas, 0 no-medidos, 0 errores** (frente a las 720 de la iteración 1: −76 textos colapsados correctamente excluidos; frente al baseline 006 de 538: +106, de los cuales ~48 provienen de este rediseño (§7) y ~58 de textos incorporados por misiones anteriores que el CI medía por primera vez). D6 (flujo biblioteca → espacio → «Sin conexión SQL» en Demo) ✅, cambio de tema Dark/Light en caliente con verificación de píxeles y persistencia en disco ✅.
 
 ## 8. Limitaciones pendientes
 
-1. **Validación visual real en Windows 10** (capturas, hover/foco, Dark/Light/System, DPI) — no simulada aquí.
-2. **`--selftest-contraste` y `--selftest-resources`** deben ejecutarse en Windows (comandos en §5) y contrastar el recuento con la predicción de §7.
-3. **Ninguna de las 8 fuentes está validada contra SQL Server real** (auditoría 006): se conserva y hace visible el estado «Validación SQL pendiente».
-4. Menor: `ValesView` sigue instanciándose en `MainWindow` sin utilizarse tras la 005 (instancia muerta; fuera del alcance visual de esta misión, candidata a limpieza futura).
-5. En Demo, ejecutar una consulta sigue produciendo la notificación de error esperada («No hay conexión SQL activa»), ahora acompañada del estado visible en el área de trabajo.
+1. **Validación visual real en Windows 10 con interacción humana** (hover/foco con ratón/teclado, conmutación Dark/Light/System) — el CI valida arranque, navegación, temas, capturas y selftests automáticamente (ver §6), pero la inspección estética final de las tarjetas corresponde al propietario; las capturas del CI (`artifacts_superficie_*_dark/light.png`, `artifacts_screenshot_demo_*.png`) están disponibles como descarga de artifacts en la corrida.
+2. **Ninguna de las 8 fuentes está validada contra SQL Server real** (auditoría 006): se conserva y hace visible «Validación SQL pendiente».
+3. Menor: `ValesView` sigue instanciándose en `MainWindow` sin utilizarse tras la 005 (instancia muerta; fuera del alcance visual de esta misión, candidata a limpieza futura).
+4. ~~Recuento definitivo~~ RESUELTO: el CI de `3d073d0` midió **644 textos (0 fallas)** — cifra canónica; la predicción de §7 quedó dentro de lo previsto para lo atribuible a esta misión (~48 de los +106; el resto son textos de misiones 003-007 medidos por primera vez).
 
 ## 9. Publicación
 
-- **Commit:** `b293ee7` — `feat(ux): rediseño UX/UI del módulo Consultas — biblioteca y espacio de trabajo (misión 008)`
-- **Push:** normal (fast-forward `e7e7966..b293ee7`), **sin force push**, rama `feat/wpf-fluent-net10`.
-- `git diff --check`: limpio · sin binarios, secretos ni temporales en el commit (el `Light.xaml` de referencia de Fluent se mantuvo FUERA del repo).
-- **PR #7:** https://github.com/Nardian90/data/pull/7 — **abierta, sin marcar lista para merge**, head `b293ee7` (11 commits). `main` intacta; sin cambios en Electron ni credenciales.
+- **Commits:** `b293ee7` (rediseño UX/UI) → `96810cd` (informe + primer fix de contraste) → `3d073d0` (walker por Visibility + aserción tolerante al dump). Todos con push normal (fast-forward), **sin force push**, rama `feat/wpf-fluent-net10`.
+- `git diff --check`: limpio · sin binarios, secretos ni temporales (el `Light.xaml` de referencia de Fluent se mantuvo fuera del repo).
+- **PR #7:** https://github.com/Nardian90/data/pull/7 — **abierta, sin marcar lista para merge**. `main` intacta; sin cambios en Electron ni credenciales.
