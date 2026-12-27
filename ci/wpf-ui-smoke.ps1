@@ -1187,6 +1187,9 @@ public static class DispRes009 {
                             $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_1920x1080.png")
                             Save-Evidence "artifacts_009_shot_dark1920.txt" $r.out
                             Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_1920x1080.png" 1500 860 '009-AV 9b: biblioteca Dark 1920x1080 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_dark_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_ventana1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_dark_1920x1080.png" 1850 1020 '009-AV 9d: ventana completa Dark 1920x1080' 1930 1090
                             # Light a 1920×1080
                             $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                             if ($r.code -ne 0) { throw "009: navegar a Configuración falló (exit=$($r.code))" }
@@ -1201,6 +1204,9 @@ public static class DispRes009 {
                             $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_light_1920x1080.png")
                             Save-Evidence "artifacts_009_shot_light1920.txt" $r.out
                             Assert-Png009 "$PWD\artifacts_009_biblioteca_light_1920x1080.png" 1500 860 '009-AV 10: biblioteca Light 1920x1080 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_light_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_ventana_light1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_light_1920x1080.png" 1850 1020 '009-AV 10b: ventana completa Light 1920x1080' 1930 1090
                             $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                             Start-Sleep -Seconds 1
                             $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
@@ -1219,6 +1225,9 @@ public static class DispRes009 {
                             $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_1366x768.png")
                             Save-Evidence "artifacts_009_shot_dark1366.txt" $r.out
                             Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_1366x768.png" 1000 620 '009-AV 11: biblioteca Dark 1366x768 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_dark_1366x768.png")
+                            Save-Evidence "artifacts_009_shot_ventana1366.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_dark_1366x768.png" 1300 720 '009-AV 11b: ventana completa Dark 1366x768' 1380 790
                         } else {
                             Warn "009-AV 9: imposible cambiar la resolución del escritorio a 1920×1080 ($resR; pantalla $($p009[0])x$($p009[1])) — evidencia a resolución completa no realizable en este runner; queda la evidencia a tamaño natural"
                             $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
