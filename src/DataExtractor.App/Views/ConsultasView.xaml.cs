@@ -34,12 +34,5 @@ public partial class ConsultasView : UserControl
     {
         EspacioConsulta.Visibility = Visibility.Collapsed;
         Biblioteca.Visibility = Visibility.Visible;
-        // Auditoría 009 (D-009-1): tras desacoplar/reacoplar el módulo (navegación
-        // entre vistas) con la biblioteca colapsada, WPF dejaba los contenedores de
-        // las tarjetas expuestos a UI Automation SIN hijos y con Nombre = ToString
-        // del VM, rompiendo lectores de pantalla y automatización por nombre.
-        // Regenerar los contenedores al volver reconstruye sus pares; los VM (y la
-        // marca EsActiva de la tarjeta abierta) se conservan intactos.
-        Biblioteca.RegenerarTarjetas();
     }
 }
