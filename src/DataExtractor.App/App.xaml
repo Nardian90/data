@@ -29,6 +29,7 @@
                 <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Padding" Value="12,6"/>
                 <Setter Property="MinWidth" Value="100"/>
                 <Setter Property="Cursor" Value="Hand"/>
