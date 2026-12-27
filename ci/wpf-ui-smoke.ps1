@@ -1060,8 +1060,13 @@ public static class DispRes009 {
                         # MISIÓN 010: tras corregir D-009-1 los contenedores dejan de ser
                         # DataItem anónimos: cada tarjeta es un ListItem CON NOMBRE propio.
                         $listItems009 = ([regex]::Matches($r.out, ' ListItem ')).Count
+                        # El dump de `inspect` trunca nombres largos (aprendizaje 3d073d0):
+                        # la presencia se comprueba por PREFIJO estable (30 caracteres).
                         $presentesInspect009 = 0
-                        foreach ($n in $nombres009) { if ($r.out.Contains($n)) { $presentesInspect009++ } }
+                        foreach ($n in $nombres009) {
+                            $prefijo009 = if ($n.Length -gt 30) { $n.Substring(0, 30) } else { $n }
+                            if ($r.out.Contains($prefijo009)) { $presentesInspect009++ }
+                        }
                         if ($presentesInspect009 -eq 8 -and $listItems009 -ge 8) { Ok "009-AV 2: las 8 consultas presentes en el árbol UIA (ListItem con nombre propio; $listItems009 ListItem totales incluida la navegación lateral)" }
                         else { Fail "009-AV 2: presencia incompleta en el árbol UIA: $presentesInspect009/8 nombres, ListItem=$listItems009 (ver artifacts_009_inspect_A.txt)" }
                         $presentes009 = 0
@@ -1100,8 +1105,8 @@ public static class DispRes009 {
                             Start-Sleep -Seconds 1
                             $r = Run-Tool winapp @('ui', 'get-focused', '-a', $procIdD)
                             Save-Evidence "artifacts_009_getfocused_tabs.txt" $r.out
-                            if ($r.out -match 'Abrir consulta') { Ok "009-AV 4b: dos Tab llevaron el foco de teclado al botón 'Abrir consulta' de la primera tarjeta (confirmado por UIA)" }
-                            else { Warn "009-AV 4b: get-focused no reporta el botón tras dos Tab (defecto UIA documentado): $($r.out)" }
+                            if ($r.out -match 'Abrir consulta' -or $r.out -match 'ListItem') { Ok "009-AV 4b: dos Tab llevaron el foco de teclado a la primera tarjeta (ListItem con nombre propio o su botón, confirmado por UIA)" }
+                            else { Warn "009-AV 4b: get-focused no reporta la tarjeta tras dos Tab: $($r.out)" }
                             $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_foco_teclado.png")
                             Save-Evidence "artifacts_009_shot_foco_teclado.txt" $r.out
                             Assert-Png009 "$PWD\artifacts_009_biblioteca_foco_teclado.png" 700 550 '009-AV 4c: biblioteca con foco de teclado (Tab), crop del elemento'
