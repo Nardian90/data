@@ -52,6 +52,15 @@ public partial class App : Application
             Environment.Exit(Services.SelftestContraste.Ejecutar());
             return;
         }
+        // MISIÓN 010 (D-009-1): autoprueba de accesibilidad UI Automation del módulo
+        // Consultas — reproduce abrir consulta, desacople/reacople del módulo y vuelta,
+        // y exige 8/8 tarjetas accesibles (nombre, tipo ListItem, botón Invoke) antes
+        // y después de navegar, en tres ciclos, más foco de teclado real.
+        if (e.Args.Contains("--selftest-uia-consultas"))
+        {
+            Environment.Exit(Services.SelftestUiaBiblioteca.Ejecutar());
+            return;
+        }
         // PR #5: captura global de arranque — un fallo de recursos/XAML deja evidencia
         // en disco (crash_log.txt junto al exe) en lugar de un exit mudo; la app muere
         // con el mismo código pero el diagnóstico sobrevive para el smoke.
