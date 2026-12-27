@@ -1,0 +1,191 @@
+=== Árbol UIA tras volver del espacio de trabajo (volcado winapp inspect, ANSI retirado) ===
+
+win-dataextractorde-4661 Window "DataExtractor — DEMO" (-8,-8 1040x736)
+  TitleBar TitleBar value="DataExtractor — DEMO" (16,-5 1008x28)
+    SystemMenuBar MenuBar "System" (0,0 22x22)
+      mnu-system-6c2a MenuItem "System" [collapsed] (0,0 22x22)
+    Minimize-Restore Button "Minimize" (883,0 47x29)
+    Maximize-Restore Button "Restore" (930,0 46x29)
+    Close Button (976,0 48x29)
+  lbl-dx-6841 Text "DX" (22,45 18x18)
+  lbl-dataextractor-3e6d Text "DataExtractor" (58,38 123x18)
+  lbl-anlisisempresar-1ea8 Text "Análisis empresarial" (58,56 123x14)
+  BtnContraer Button (181,40 28x28)
+  NavModulos List (6,85 207x627)
+    itm-inicio-df05 ListItem "Inicio" (6,86 207x36)
+      lbl-inicio-ee40 Text "Inicio" (47,95 31x18)
+    itm-conexiones-85ef ListItem "Conexiones" (6,124 207x36) [disabled]
+      lbl-conexiones-0c5d Text "Conexiones" (47,133 66x18) [disabled]
+    itm-consultas-b624 ListItem "Consultas" (6,162 207x36)
+      lbl-consultas-93dc Text "Consultas" (47,171 56x18)
+    itm-planvsreal-895b ListItem "Plan vs Real" (6,200 207x36)
+      lbl-planvsreal-754e Text "Plan vs Real" (47,209 67x18)
+    itm-diagnstico-f8ba ListItem "Diagnóstico" (6,238 207x36)
+      lbl-diagnstico-e812 Text "Diagnóstico" (47,247 68x18)
+    itm-configuracin-7e56 ListItem "Configuración" (6,276 207x36)
+      lbl-configuracin-bc0d Text "Configuración" (47,285 81x18)
+  elm-688c Custom (240,37 764x623)
+    Biblioteca Custom (240,37 764x623)
+      lbl-bibliotecadecon-c095 Text "Biblioteca de consultas" (254,47 541x29)
+      lbl-seleccioneunafu-baae Text "Seleccione una fuente de datos para
+ejecutar consultas de solo lectura. Todas la…" (254,80 541x34)
+      TxtContadorFuentes Text "8 fuentes · SELECT de solo lectura" (820,58
+170x16)
+      ChipEntornoTexto Text "Modo DEMO — datos sintéticos" (820,84 160x14)
+      Tarjetas List "Fuentes de datos" [scroll:v] (254,128 736x522)
+        itm-saldodecuentayc-daf9 ListItem "Saldo de cuenta y centro" (254,128
+316x279)
+          lbl-saldodecuentayc-af9c Text "Saldo de cuenta y centro" (325,143
+220x18)
+          lbl-contabilidad-de07 Text "Contabilidad" (325,163 220x13)
+          lbl-dboasaldoctacen-397e Text "dbo.AsaldoCtacentro" (325,181 220x13)
+          lbl-saldocontablepo-de83 Text "Saldo contable por cuenta y centro de
+costo. Objeto técnico dbo.AsaldoCtacentro …" (325,202 220x49)
+          lbl-datos-3fc0 Text "DATOS" (325,261 220x13)
+          lbl-cuentacentrocos-2fdb Text "Cuenta · CentroCosto · Periodo ·
+Importe · Moneda" (325,277 220x15)
+          lbl-4filtrosdisponi-6137 Text "4 filtros disponibles" (343,297 90x14)
+          sep-e2ed Separator (279,340 266x1) [disabled]
+          lbl-validacinsqlpen-792b Text "Validación SQL pendiente" (293,358
+118x14)
+          btn-abrirconsultasa-1a49 Button "Abrir consulta: Saldo de cuenta y
+centro" (430,351 115x29)
+            lbl-abrirconsulta-48d0 Text "Abrir consulta" (443,356 89x19)
+        itm-actasdeconcilia-834a ListItem "Actas de conciliación de producción"
+(570,128 316x279)
+          lbl-actasdeconcilia-a5ab Text "Actas de conciliación de producción"
+(641,143 220x37)
+          lbl-produccin-5ccd Text "Producción" (641,182 220x13)
+          lbl-pacocabreradboa-a982 Text "PacoCabrera.dbo.AactaConcProducc"
+(641,198 220x13)
+          lbl-actasdeconcilia-8eb7 Text "Actas de conciliación de producción.
+Objeto PacoCabrera.dbo.AactaConcProducc con…" (641,219 220x50)
+          lbl-datos-326c Text "DATOS" (641,279 220x12)
+          lbl-actafechacentro-8296 Text "Acta · Fecha · Centro · Importe ·
+Estado" (641,294 220x15)
+          lbl-4filtrosdisponi-94b6 Text "4 filtros disponibles" (659,314 90x14)
+          sep-805e Separator (595,340 266x1) [disabled]
+          lbl-validacinsqlpen-77df Text "Validación SQL pendiente" (609,358
+118x14)
+          btn-abrirconsultaac-0975 Button "Abrir consulta: Actas de conciliación
+de producción" (746,351 115x29)
+            lbl-abrirconsulta-6e15 Text "Abrir consulta" (759,356 89x19)
+        itm-inventarioygast-3621 ListItem "Inventario y gastos por centro de
+costo" (254,407 316x279)
+          lbl-inventarioygast-8a33 Text "Inventario y gastos por centro de
+costo" (325,422 220x37)
+          lbl-inventario-f7b6 Text "Inventario" (325,461 220x13)
+          lbl-pacocabreradboa-875c Text "PacoCabrera.dbo.AInvGastoCCosto"
+(325,477 220x14)
+          lbl-inventarioygast-d2d0 Text "Inventario y gastos por centro de
+costo. Objeto PacoCabrera.dbo.AInvGastoCCosto …" (325,499 220x49)
+          lbl-datos-a7a8 Text "DATOS" (325,558 220x13)
+          lbl-fechacentroccpr-76a0 Text "Fecha · Centro · CC · Producto ·
+Cantidad · Importe · Almacen" (325,574 220x14)
+          lbl-4filtrosdisponi-f93a Text "4 filtros disponibles" (343,593 90x14)
+          sep-9b15 Separator (279,619 266x1) [disabled]
+          lbl-validacinsqlpen-d32b Text "Validación SQL pendiente" (293,638
+118x14)
+          btn-abrirconsultain-ac4c Button "Abrir consulta: Inventario y gastos
+por centro de costo" (430,630 115x29)
+            lbl-abrirconsulta-b2ff Text "Abrir consulta" (443,635 89x19)
+        itm-finanzas80000-c74f ListItem "Finanzas 80000" (570,407 316x279)
+          lbl-finanzas80000-0a15 Text "Finanzas 80000" (641,422 220x18)
+          lbl-finanzas-762d Text "Finanzas" (641,442 220x14)
+          lbl-pacocabreradboa-f36c Text "PacoCabrera.dbo.Afzas80000" (641,460
+220x13)
+          lbl-registrosfinanc-4f9b Text "Registros financieros del grupo 80000.
+Objeto PacoCabrera.dbo.Afzas80000 con cal…" (641,481 220x50)
+          lbl-datos-fe00 Text "DATOS" (641,541 220x12)
+          lbl-cuentafechaimpo-d91f Text "Cuenta · Fecha · Importe · Moneda ·
+Centro" (641,556 220x15)
+          lbl-4filtrosdisponi-f9af Text "4 filtros disponibles" (659,576 90x14)
+          sep-a0fe Separator (595,619 266x1) [disabled]
+          lbl-validacinsqlpen-2006 Text "Validación SQL pendiente" (609,638
+118x14)
+          btn-abrirconsultafi-936f Button "Abrir consulta: Finanzas 80000"
+(746,630 115x29)
+            lbl-abrirconsulta-6fc4 Text "Abrir consulta" (759,635 89x19)
+        itm-ventas-79a4 ListItem "Ventas" (254,686 316x262) [offscreen]
+          lbl-ventas-a018 Text "Ventas" (325,701 220x19)
+          lbl-ventas-1457 Text "Ventas" (325,722 220x13)
+          lbl-pacocabreradboa-fb8f Text "PacoCabrera.dbo.Aventas" (325,739
+220x13)
+          lbl-registrosdevent-b95d Text "Registros de ventas. Objeto
+PacoCabrera.dbo.Aventas con calificación de base de …" (325,760 220x50)
+          lbl-datos-5cd9 Text "DATOS" (325,820 220x12)
+          lbl-fechanumerovent-aa24 Text "Fecha · NumeroVenta · Cliente ·
+Producto · Cantidad · Importe · Almacen" (325,835 220x15)
+          lbl-5filtrosdisponi-96ed Text "5 filtros disponibles" (343,855 90x14)
+          sep-9d29 Separator (279,881 266x1) [disabled]
+          lbl-validacinsqlpen-ee31 Text "Validación SQL pendiente" (293,899
+118x14)
+          btn-abrirconsultave-0b9b Button "Abrir consulta: Ventas" (430,892
+115x29)
+            lbl-abrirconsulta-89fb Text "Abrir consulta" (443,897 89x19)
+        itm-disponibilidad-4ef1 ListItem "Disponibilidad" (570,686 316x262) [
+offscreen]
+          lbl-disponibilidad-f4d8 Text "Disponibilidad" (641,701 220x19)
+          lbl-recursos-6210 Text "Recursos" (641,722 220x13)
+          lbl-pacocabreradboa-eded Text "PacoCabrera.dbo.ADisponta" (641,739
+220x13)
+          lbl-disponibilidadd-0827 Text "Disponibilidad de recursos. Objeto
+PacoCabrera.dbo.ADisponta con calificación de…" (641,760 220x50)
+          lbl-datos-5d19 Text "DATOS" (641,820 220x12)
+          lbl-recursoalmacenc-ad66 Text "Recurso · Almacen · CantidadDisponible
+· Fecha" (641,835 220x15)
+          lbl-3filtrosdisponi-c14a Text "3 filtros disponibles" (659,855 90x14)
+          sep-c3e2 Separator (595,881 266x1) [disabled]
+          lbl-validacinsqlpen-e59e Text "Validación SQL pendiente" (609,899
+118x14)
+          btn-abrirconsultadi-9c23 Button "Abrir consulta: Disponibilidad"
+(746,892 115x29)
+            lbl-abrirconsulta-e0e2 Text "Abrir consulta" (759,897 89x19)
+        itm-compras-5804 ListItem "Compras" (254,948 316x261) [offscreen]
+          lbl-compras-5e9d Text "Compras" (325,963 220x18)
+          lbl-compras-c116 Text "Compras" (325,983 220x13)
+          lbl-dboacompras-c137 Text "dbo.Acompras" (325,1001 220x13)
+          lbl-registrosdecomp-c2e6 Text "Registros de compras. Objeto
+dbo.Acompras del catálogo activo." (325,1022 220x33)
+          lbl-datos-d8c6 Text "DATOS" (325,1065 220x12)
+          lbl-fechanumerocomp-f530 Text "Fecha · NumeroCompra · Proveedor ·
+Producto · Cantidad · Importe · Almacen" (325,1080 220x15)
+          lbl-5filtrosdisponi-6692 Text "5 filtros disponibles" (343,1100 90x14)
+          sep-2884 Separator (279,1143 266x1) [disabled]
+          lbl-validacinsqlpen-01cf Text "Validación SQL pendiente" (293,1161
+118x14)
+          btn-abrirconsultaco-0a9e Button "Abrir consulta: Compras" (430,1154
+115x28)
+            lbl-abrirconsulta-7d24 Text "Abrir consulta" (443,1159 89x18)
+        itm-notodoadeudocon-04ae ListItem "No todo adeudo con cuenta" (570,948
+316x261) [offscreen]
+          lbl-notodoadeudocon-4ded Text "No todo adeudo con cuenta" (641,963
+220x18)
+          lbl-adeudos-e826 Text "Adeudos" (641,983 220x13)
+          lbl-dboanontodoadco-bd0f Text "dbo.AnonTodoADconCuenta" (641,1001
+220x13)
+          lbl-registrodeadeud-8cdd Text "Registro de adeudos no totales con
+cuenta. Objeto dbo.AnonTodoADconCuenta del ca…" (641,1022 220x49)
+          lbl-datos-1a51 Text "DATOS" (641,1081 220x13)
+          lbl-cuentaadeudofec-493d Text "Cuenta · Adeudo · Fecha · Centro ·
+Estado" (641,1097 220x15)
+          lbl-4filtrosdisponi-ab32 Text "4 filtros disponibles" (659,1117 90x14)
+          sep-a4ac Separator (595,1143 266x1) [disabled]
+          lbl-validacinsqlpen-4fe0 Text "Validación SQL pendiente" (609,1161
+118x14)
+          btn-abrirconsultano-0182 Button "Abrir consulta: No todo adeudo con
+cuenta" (746,1154 115x28)
+            lbl-abrirconsulta-06b9 Text "Abrir consulta" (759,1159 89x18)
+  stb-09f4 StatusBar (220,670 804x50)
+    lbl-mododemodatossi-7480 Text "Modo DEMO — datos sintéticos" (253,687
+174x16)
+    lbl-datasetsinttico-dda3 Text "Dataset sintético determinista (sin SQL
+Server)" (437,687 234x16)
+    sep-3466 Separator (681,683 13x24) [disabled]
+    StatusCentro Text "Entorno: DEMO — datos sintéticos no productivos · Sin
+conexión SQL" (704,687 302x16)
+    EstadoDemo Text "Modo DEMO — datos sintéticos" (1014,688 160x14)
+    StatusVersion Text "v1.0.0" (1188,688 28x14)
+Found 134 elements (--depth 10). Use the first token as selector, e.g.: winapp
+ui invoke mnu-system-6c2a -a <app>
+Use -i to only show interactive elements.
