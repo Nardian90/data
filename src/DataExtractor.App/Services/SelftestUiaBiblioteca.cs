@@ -1,42 +1,41 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Threading;
 using DataExtractor.App.Themes;
-using DataExtractor.App.Views;
-using DataExtractor.Core.Data;
 
 namespace DataExtractor.App.Services;
 
 /// <summary>
 /// MISIÓN 010 (D-009-1) — autoprueba REAL de accesibilidad UI Automation del
 /// módulo Consultas. Se invoca con `DataExtractor.exe --selftest-uia-consultas`
-/// (STA real) y reproduce el recorrido exigido por la misión:
+/// (STA real) y reproduce el recorrido exigido por la misión, sobre el
+/// MainWindow REAL del producto (el módulo asume su host: el botón «Volver»
+/// consulta Application.Current.MainWindow):
 ///
-///   1. Ventana real que hospeda el módulo Consultas en un ContentControl
-///      (el mismo patrón de navegación del MainWindow).
+///   1. MainWindow real + navegación lateral real (SelectionItemPattern sobre
+///      el ítem «Consultas», como haría el usuario) → biblioteca.
 ///   2. Inspección del árbol UIA (cliente System.Windows.Automation) ANTES de
-///      navegar: las 8 tarjetas deben ser Localizables por nombre, con tipo
-///      ListItem, y cada una debe exponer su botón «Abrir consulta: …» con
-///      patrón Invoke.
-///   3. Apertura REAL de una consulta invocando el botón por UIA.
-///   4. Desacople/reacople del módulo (la navegación del MainWindow cambia el
-///      Content del host con la biblioteca colapsada) y vuelta con el botón
-///      «← Volver a consultas» — el flujo donde la auditoría 009 midió el
-///      defecto D-009-1 (DataItem sin hijos y con Nombre=ToString del VM).
-///   5. Re-inspección del árbol: mismas 8/8 condiciones. El ciclo se repite
-///      tres veces (estabilidad en sucesivas navegaciones).
-///   6. Teclado: la primera tarjeta debe poder recibir el foco (SetFocus real
-///      por UIA y propiedad IsKeyboardFocused).
+///      navegar: las 8 tarjetas localizables por nombre, con tipo ListItem, y
+///      cada una exponiendo su botón «Abrir consulta: …» con patrón Invoke.
+///   3. Apertura REAL de una consulta invocando su botón por UIA.
+///   4. Navegación a otro módulo y vuelta (la propia navegación del
+///      MainWindow: NavModulos/Contenido, con la biblioteca colapsada) y
+///      vuelta con el botón «← Volver a consultas» — el flujo donde la
+///      auditoría 009 midió D-009-1 (DataItem sin hijos, Nombre=ToString VM).
+///   5. Re-inspección: mismas 8/8 condiciones. El ciclo se repite tres veces.
+///   6. Teclado: la primera tarjeta recibe foco real (UIA SetFocus +
+///      HasKeyboardFocus).
 ///
-/// No se relaja ningún criterio: si la estructura UIA degrada, el selftest
-/// falla y vuelca el árbol observado como diagnóstico (selftest_uia_consultas.json
-/// junto al exe o en la ruta que el smoke pase con --selftest-uia-evidencia).
+/// Sin criterios relajados: si la estructura UIA degrada, el selftest falla y
+/// vuelca el árbol observado como diagnóstico (selftest_uia_consultas.json
+/// junto al exe, o la ruta pasada con --selftest-uia-evidencia).
 /// </summary>
 public static class SelftestUiaBiblioteca
 {
-    private const string TituloVentana = "DataExtractor — selftest UIA consultas";
+    // Título del MainWindow en modo Real (el selftest no activa Demo: las
+    // tarjetas y su exposición UIA son idénticas en ambos modos).
+    private const string TituloVentana = "DataExtractor — Consultas empresariales Versat";
     private const string NombreVolver = "← Volver a consultas";
 
     public static int Ejecutar()
@@ -46,35 +45,22 @@ public static class SelftestUiaBiblioteca
         void Check(string id, bool ok, string detalle = "") => resultados.Add((id, ok, detalle));
 
         Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-        Window ventana = null!;
-        ContentControl host = null!;
-        ConsultasView vista = null!;
+        MainWindow main = null!;
 
-        // Ventana real en el hilo de UI (STA) que hospeda el módulo como hace
-        // MainWindow; la parte cliente de UIA corre en otro hilo STA mientras
-        // este bombea (Dispatcher.Run): los InvokePattern re-entran aquí.
+        // MainWindow REAL en el hilo de UI (STA). La parte cliente de UIA corre en
+        // otro hilo STA mientras este bombea (Dispatcher.Run): los InvokePattern y
+        // SelectionItemPattern re-entran aquí de forma segura.
         dispatcher.Invoke(() =>
         {
             ThemeManager.ApplyTheme(ThemeSettings.Load());
-            host = new ContentControl { Focusable = false };
-            vista = new ConsultasView();
-            host.Content = vista;
-            ventana = new Window
-            {
-                Title = TituloVentana,
-                Width = 1180,
-                Height = 800,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                ShowActivated = true,
-                Content = host,
-            };
-            ventana.Show();
+            main = new MainWindow(new MainWindowViewModel());
+            main.Show();
         });
 
         int exit;
         var worker = new Thread(() =>
         {
-            try { exit = Flujo(ventana, host, vista, Check, diagnostico); }
+            try { exit = Flujo(main, Check, diagnostico); }
             catch (Exception ex)
             {
                 Check("U25-FATAL", false, $"{ex.GetType().FullName}: {ex.Message}");
@@ -88,7 +74,7 @@ public static class SelftestUiaBiblioteca
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
         Dispatcher.Run();
-        ventana.Close();
+        main.Close();
 
         var fallas = resultados.Where(r => !r.ok).ToList();
         var veredicto = fallas.Count == 0 ? "PASS" : "FAIL";
@@ -118,26 +104,35 @@ public static class SelftestUiaBiblioteca
 
     // ─────────────── Flujo UIA (hilo cliente STA) ───────────────
 
-    private static int Flujo(Window ventana, ContentControl host, ConsultasView vista,
-                              Action<string, bool, string> check, List<string> diagnostico)
+    private static int Flujo(MainWindow main, Action<string, bool, string> check, List<string> diagnostico)
     {
         var raiz = AutomationElement.RootElement;
         var ventanaUia = Esperar(() => raiz.FindFirst(TreeScope.Children, new AndCondition(
             new PropertyCondition(AutomationElement.ProcessIdProperty, Environment.ProcessId),
             new PropertyCondition(AutomationElement.NameProperty, TituloVentana))), 20_000);
-        check("U25-0: ventana expuesta a UI Automation", ventanaUia != null,
+        check("U25-0: MainWindow expuesto a UI Automation", ventanaUia != null,
               ventanaUia == null ? "la ventana no apareció en el árbol raíz en 20 s" : "");
         if (ventanaUia == null) { VolcarArbol(raiz, diagnostico); return 1; }
 
         // Nombres REALES de las 8 consultas del registro (nada hardcodeado).
-        var nombres = ConsultaRegistro.Consultas.Select(c => c.Nombre).ToArray();
+        var nombres = DataExtractor.Core.Data.ConsultaRegistro.Consultas.Select(c => c.Nombre).ToArray();
         check("U25-0b: el registro expone 8 consultas", nombres.Length == 8, $"n={nombres.Length}");
+
+        // Navegación REAL del usuario a la biblioteca: seleccionar el ítem
+        // «Consultas» de la barra lateral mediante UIA (SelectionItemPattern).
+        var navConsultas = Esperar(() => ventanaUia.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            new PropertyCondition(AutomationElement.NameProperty, "Consultas"))), 10_000);
+        check("U25-1a: ítem de navegación «Consultas» accesible", navConsultas != null, "");
+        if (navConsultas == null) { VolcarArbol(ventanaUia, diagnostico); return 1; }
+        ((SelectionItemPattern)navConsultas.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        System.Threading.Thread.Sleep(500);
 
         // La lista de tarjetas debe existir como List con nombre propio.
         var lista = ventanaUia.FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.List),
             new PropertyCondition(AutomationElement.NameProperty, "Fuentes de datos")));
-        check("U25-1: la biblioteca es una lista accesible («Fuentes de datos»)", lista != null,
+        check("U25-1b: la biblioteca es una lista accesible («Fuentes de datos»)", lista != null,
               lista == null ? "List 'Fuentes de datos' no encontrada" : "");
         if (lista == null) VolcarArbol(ventanaUia, diagnostico);
 
@@ -151,7 +146,8 @@ public static class SelftestUiaBiblioteca
         check("U25-3: sin nombres técnicos del ViewModel en el árbol", tecnicos.Count == 0,
               $"encontrados={tecnicos.Count}");
 
-        // B) Tres ciclos: abrir → desacople/reacople del módulo → volver → re-medir.
+        // B) Tres ciclos: abrir → navegar a otro módulo y volver (desacople/reacople
+        //    del módulo con la biblioteca colapsada) → «Volver a consultas» → re-medir.
         for (int ciclo = 1; ciclo <= 3; ciclo++)
         {
             var btnAbrir = Esperar(() => ventanaUia.FindFirst(TreeScope.Descendants, new AndCondition(
@@ -167,10 +163,11 @@ public static class SelftestUiaBiblioteca
             check($"U25-5.{ciclo}: la consulta abrió el espacio de trabajo (botón «Volver» presente)", btnVolver != null, "");
             if (btnVolver == null) { VolcarArbol(ventanaUia, diagnostico); return 1; }
 
-            // Desacople/reacople del módulo: la navegación del MainWindow sustituye el
-            // Content del host mientras la biblioteca queda colapsada (espacio abierto).
-            ventana.Dispatcher.Invoke(() => host.Content = new TextBlock { Text = "otro módulo" });
-            ventana.Dispatcher.Invoke(() => host.Content = vista);
+            // Navegación real del MainWindow: Inicio (desacopla el módulo con la
+            // biblioteca colapsada) y vuelta a Consultas (lo reacopla). Es la misma
+            // mecánica que expone NavModulos a la navegación del usuario.
+            main.Dispatcher.Invoke(() => main.NavModulos.SelectedIndex = 0);   // Inicio
+            main.Dispatcher.Invoke(() => main.NavModulos.SelectedIndex = 2);   // Consultas
 
             btnVolver = Esperar(() => ventanaUia.FindFirst(TreeScope.Descendants, new AndCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
@@ -197,7 +194,7 @@ public static class SelftestUiaBiblioteca
         System.Threading.Thread.Sleep(400);
         bool enfocada = tarjeta1.GetCurrentPropertyValue(AutomationElement.HasKeyboardFocusProperty) is true;
         check("U25-8: navegación por teclado — la tarjeta recibe foco real (UIA SetFocus)", enfocada,
-              enfocada ? "" : "IsKeyboardFocused=false tras SetFocus");
+              enfocada ? "" : "HasKeyboardFocus=false tras SetFocus");
 
         // El veredicto lo computa el llamador con los `check` registrados.
         return 0;
