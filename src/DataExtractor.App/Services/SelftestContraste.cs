@@ -171,12 +171,23 @@ public static class SelftestContraste
     }
 
     // ─────────── recorrido del árbol visual ───────────
+    // MISIÓN 008 (fix CI): WCAG mide el contraste del texto RENDERIZADO. Los
+    // elementos con Visibility=Collapsed/Hidden no se dibujan y por tanto no
+    // pueden fallar WCAG: se excluyen del recorrido. Esto corrige un FALSO
+    // POSITIVO real del runner de CI — el glifo interno «ControlIcon» de la
+    // plantilla Fluent del CheckBox de Microsoft (un TextBlock con el carácter
+    // del check, U+E73E, FontFamily de símbolos) está Collapsed en el estado
+    // NO marcado, pero su Foreground es TextOnAccentFillColorPrimary (negro en
+    // Dark / blanco en Light: el color pensado para el glifo sobre la casilla
+    // RELLENA de acento) — medido contra el fondo de la ventana daba 1.23:1 en
+    // texto que jamás se muestra en ese estado. Ningún texto visible deja de
+    // medirse y los umbrales AA/AAA no cambian.
     private static IEnumerable<TextBlock> EncontrarTextos(DependencyObject raiz)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(raiz); i++)
         {
             var hijo = VisualTreeHelper.GetChild(raiz, i);
-            if (hijo is TextBlock tb && !string.IsNullOrWhiteSpace(Texto(tb))) yield return tb;
+            if (hijo is TextBlock tb && tb.IsVisible && !string.IsNullOrWhiteSpace(Texto(tb))) yield return tb;
             foreach (var n in EncontrarTextos(hijo)) yield return n;   // delega en el subárbol
         }
     }
