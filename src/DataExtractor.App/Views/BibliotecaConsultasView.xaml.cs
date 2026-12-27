@@ -52,6 +52,21 @@ public partial class BibliotecaConsultasView : UserControl
             t.EsActiva = t.Id == id;
     }
 
+    /// <summary>
+    /// Regenera los contenedores de las tarjetas (auditoría 009, D-009-1).
+    /// Al desacoplar el módulo del host de contenido (navegación a otra vista)
+    /// con la biblioteca colapsada y volver desde el espacio de trabajo, WPF
+    /// dejaba los contenedores expuestos a UI Automation como DataItem sin hijos
+    /// y con Nombre = ToString() del VM (pares huérfanos). Reasignar el
+    /// ItemsSource reconstruye contenedores y pares de automatización; los VM —
+    /// y con ello la marca <see cref="ConsultaTarjetaVm.EsActiva"/> — se conservan.
+    /// </summary>
+    internal void RegenerarTarjetas()
+    {
+        Tarjetas.ItemsSource = null;
+        Tarjetas.ItemsSource = _tarjetas;
+    }
+
     // ───────────── Apertura de tarjeta (ratón, teclado y botón) ─────────────
 
     private void Tarjeta_Clic(object sender, MouseButtonEventArgs e) => AbrirDesdeElemento(sender as FrameworkElement);
