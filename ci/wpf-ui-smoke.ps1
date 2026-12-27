@@ -432,13 +432,24 @@ public static class Win32Geom {
         if ($r.code -eq 0 -and (ConvertTo-Plain $tree1) -match [regex]::Escape($n)) { Ok "nav '$n': search exit=0 y presente en el árbol" }
         else { Fail "nav '$n': search exit=$($r.code) o ausente del árbol" }
     }
-    $estados = @('Sin conexión', 'Configure una conexión en el módulo Conexiones', 'Resumen del estado de DataExtractor')
+    $estados = @('Sin conexión', 'Resumen del estado de DataExtractor')
     foreach ($e in $estados) {
         $r = Run-Tool winapp @('ui', 'search', $e, '-a', $procId)
         Save-Evidence "artifacts_uia_search.txt" $r.out
         if ($r.code -eq 0 -and $tree1 -match [regex]::Escape($e)) { Ok "estado '$e': search exit=0 y presente en el árbol" }
         else { Fail "estado '$e': search exit=$($r.code) o ausente del árbol" }
     }
+    # Texto de guía de conexión: la cadena COMPLETA se exige vía search (exit=0);
+    # en el árbol se verifica un PREFIJO estable porque InicioView/StatusBar
+    # usan TextTrimming y UIA expone el nombre RECORTADO cuando la ventana es
+    # estrecha (p. ej. escritorio del runner a 1024×720: el árbol muestra
+    # «Configure una conexión en el módulo …»). El prefijo acredita que la guía
+    # se renderiza; el search acredita el texto íntegro.
+    $e = 'Configure una conexión en el módulo Conexiones'
+    $r = Run-Tool winapp @('ui', 'search', $e, '-a', $procId)
+    Save-Evidence "artifacts_uia_search.txt" $r.out
+    if ($r.code -eq 0 -and $tree1 -match [regex]::Escape('Configure una conexión')) { Ok "estado '$e': search completo exit=0 y guía presente en el árbol (prefijo estable frente a TextTrimming)" }
+    else { Fail "estado '$e': search exit=$($r.code) o guía ausente del árbol" }
 
     # ══════════ [7] Captura inicial (InicioView) validada (Fase D3) ══════════
     Write-Output "=== [7] captura inicial ==="
