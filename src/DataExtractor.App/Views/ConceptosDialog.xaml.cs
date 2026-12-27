@@ -9,11 +9,20 @@ public partial class ConceptosDialog : Window
     private readonly List<CatalogoItem> _todos;
     public HashSet<int> Seleccionados { get; } = new();
 
+    /// <summary>Estilo CheckBox del tema Fluent nativo (definido en App.xaml).
+    /// Se resuelve una sola vez con TryFindResource para evitar la excepción
+    /// ResourceReferenceKeyNotFoundException que FindResource lanzaba cuando
+    /// el recurso aún no estaba disponible (causa del cierre inesperado al
+    /// pulsar «Seleccionar conceptos…»).
+    /// </summary>
+    private static readonly Style? EstiloCheck =
+        Application.Current?.TryFindResource("Check") as Style;
+
     public ConceptosDialog(List<CatalogoItem> conceptos, HashSet<int> preSeleccionados)
     {
         InitializeComponent();
-        _todos = conceptos;
-        Seleccionados.UnionWith(preSeleccionados);
+        _todos = conceptos ?? new List<CatalogoItem>();
+        Seleccionados.UnionWith(preSeleccionados ?? new HashSet<int>());
         Pintar("");
     }
 
@@ -28,7 +37,7 @@ public partial class ConceptosDialog : Window
                 continue;
             var chk = new CheckBox
             {
-                Style = (Style)FindResource("Check"),
+                Style = EstiloCheck ?? new Style(typeof(CheckBox)),
                 Content = $"{c.Codigo} — {c.Descripcion}",
                 Tag = c.Id,
                 IsChecked = Seleccionados.Contains(c.Id),

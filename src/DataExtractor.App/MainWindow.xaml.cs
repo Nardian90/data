@@ -85,9 +85,7 @@ public partial class MainWindow : Window
         // Enlaza eventos de las vistas con el estado global
         _conexiones.ConexionCambiada += (_, _) => { _ = _vm.RefrescarEstadoAsync(); };
 
-        // El catálogo de Consultas HOSPEDA la vista de Vales (spec §7): se crea
-        // después de _vales y comparte la MISMA instancia (sin duplicar motor).
-        _consultas = new ConsultasView(_vales);
+        _consultas = new ConsultasView();
 
         // Navegación lateral estándar (spec §5.B): los seis módulos del producto.
         // «Vales de salida» ya no es un módulo de navegación: es la consulta del
@@ -271,6 +269,15 @@ public partial class MainWindow : Window
     public void NavegarDiagnostico() => NavModulos.SelectedItem = _navItems[4];
     public void NavegarPlanReal() => NavModulos.SelectedItem = _navItems[3];
 
+    /// <summary>Muestra la biblioteca de consultas (espacio de trabajo de Consultas).</summary>
+    public void MostrarBibliotecaConsultas()
+    {
+        if (Contenido.Content is ConsultasView cv)
+            cv.VolverABiblioteca();
+        else
+            NavModulos.SelectedItem = _navItems[2];
+    }
+
     /// <summary>Al entrar/salir del Demo las vistas se re-componen: refresco del contenido.</summary>
     private void NavegarConEstado()
     {
@@ -287,6 +294,11 @@ public partial class MainWindow : Window
         Sidebar.Width = _sidebarExpandida ? 220 : 56;
         MarcaTexto.Visibility = _sidebarExpandida ? Visibility.Visible : Visibility.Collapsed;
         OcultarTextosItems(_sidebarExpandida);
+        // Botón siempre visible: cambia icono y tooltip según estado.
+        BtnContraer.ToolTip = _sidebarExpandida ? "Contraer panel de navegación" : "Expandir panel de navegación";
+        IconoContraer.Geometry = _sidebarExpandida
+            ? (Geometry)FindResource("Icon.Action.Contraer")
+            : (Geometry)FindResource("Icon.Action.Expandir");
     }
 
     /// <summary>Alterna la plantilla de items expandida/compacta (icono solo).</summary>

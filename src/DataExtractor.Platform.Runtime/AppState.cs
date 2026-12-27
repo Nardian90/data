@@ -21,6 +21,7 @@ public sealed class AppState
     public ConnectionProfile? PerfilActivo { get; private set; }
     public string? PasswordActiva { get; set; }
     private IValesProvider? _repo;
+    private ConsultaEjecutor? _consultaEjecutor;
     public EngineInfo? Motor { get; private set; }
 
     public void SetMotor(EngineInfo m) => Motor = m;
@@ -62,6 +63,7 @@ public sealed class AppState
     {
         PerfilActivo = null;
         _repo = null;
+        _consultaEjecutor = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -81,15 +83,20 @@ public sealed class AppState
         PasswordActiva = plainPassword;
         var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
         _repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
+        _consultaEjecutor = new ConsultaEjecutor(cs, p.CommandTimeoutSeconds);
         EstadoCambio?.Invoke();
     }
 
     /// <summary>PR #5: el Repo SQL solo es accesible en modo Real (fail-closed).</summary>
     public IValesProvider? Repo => Modo == ModoApp.Demo ? null : _repo;
 
+    /// <summary>Ejecutor de consultas SQL genéricas, solo modo Real (fail-closed).</summary>
+    public IConsultaEjecutor? ConsultaEjecutor => Modo == ModoApp.Demo ? null : _consultaEjecutor;
+
     public void Desactivar()
     {
         _repo = null;
+        _consultaEjecutor = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -105,6 +112,7 @@ public sealed class AppState
             PerfilActivo = p;
             PasswordActiva = plainPassword;
             _repo = repo;
+            _consultaEjecutor = new ConsultaEjecutor(cs, p.CommandTimeoutSeconds);
             Motor = motor;
             EstadoCambio?.Invoke();
             return (true, motor.Version);

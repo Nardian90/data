@@ -1992,17 +1992,27 @@ Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural del Fluent nativ
         // U17-6 (SKIP visible): la resolución REAL con WPF solo se puede acreditar en Windows.
         Skip("U17-6: resolución REAL WPF (construcción de ventanas en STA) = selftest Windows (--selftest-resources del smoke)");
 
-        // U17-7: catálogo de consultas visible (spec §7) con las consultas REALES.
+        // U17-7: biblioteca de consultas visible (spec §7) con las 8 fuentes SQL integradas.
         var consultasXaml = File.ReadAllText(Path.Combine(appDir, "Views", "ConsultasView.xaml"));
         var consultasCs = File.ReadAllText(Path.Combine(appDir, "Views", "ConsultasView.xaml.cs"));
-        Check("U17-7a: catálogo de consultas presente (ListBox Catalogo) con la consulta de vales integrada",
-              consultasXaml.Contains("Catalogo") && consultasCs.Contains("Vales de salida por recursos")
-              && consultasCs.Contains("SeleccionarConsultaVales"));
-        Check("U17-7b: «Vales de salida» no es módulo de navegación (es consulta del catálogo) y NavegarVales abre Consultas",
-              !mwCs.Contains("Nombre = \"Vales de salida\"") && mwCs.Contains("SeleccionarConsultaVales"));
-        Check("U17-7c: el catálogo documenta origen/parámetros y las próximas SIN simular que existen",
-              consultasCs.Contains("OrigenLargo") && consultasCs.Contains("Parametros")
-              && consultasXaml.Contains("PRÓXIMAS (no implementadas aún)"));
+        var bibliotecaCs = File.ReadAllText(Path.Combine(appDir, "Views", "BibliotecaConsultasView.xaml.cs"));
+        var espacioCs = File.ReadAllText(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml.cs"));
+        var consultaDef = File.ReadAllText(Path.Combine(appDir, "..", "..", "..", "Core", "Data", "ConsultaDefinicion.cs"));
+        Check("U17-7a: biblioteca de consultas presente (BibliotecaConsultasView) con las 8 fuentes SQL integradas",
+              consultasXaml.Contains("BibliotecaConsultasView") && bibliotecaCs.Contains("ConsultaRegistro.Consultas")
+              && consultaDef.Contains("Saldo de cuenta y centro")
+              && consultaDef.Contains("Actas de conciliación de producción")
+              && consultaDef.Contains("Inventario y gastos por centro de costo")
+              && consultaDef.Contains("Finanzas 80000")
+              && consultaDef.Contains("Ventas")
+              && consultaDef.Contains("Disponibilidad")
+              && consultaDef.Contains("Compras")
+              && consultaDef.Contains("No todo adeudo con cuenta"));
+        Check("U17-7b: «Vales de salida» no es módulo de navegación (es tarjeta de la biblioteca) y EspacioConsultaView existe",
+              !mwCs.Contains("Nombre = \"Vales de salida\"") && File.Exists(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml")));
+        Check("U17-7c: las definiciones SQL documentan objeto, origen, parámetros y filtros SIN simular que existen",
+              consultaDef.Contains("ObjetoSql") && consultaDef.Contains("SqlSelect") && consultaDef.Contains("CamposFiltrables")
+              && espacioCs.Contains("ConstruirFiltros") && espacioCs.Contains("LeerFiltros"));
 
         // U17-8: semántica del modo Demo corregida (spec §6).
         var inicioCs = File.ReadAllText(Path.Combine(appDir, "Views", "InicioView.xaml.cs"));

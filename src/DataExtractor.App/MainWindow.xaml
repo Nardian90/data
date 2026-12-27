@@ -11,13 +11,11 @@
          barra de título NATIVA de Windows — minimizar, maximizar/restaurar y cerrar
          reales, redimensionamiento y bordes del sistema. Sin WindowStyle="None",
          sin botones dibujados a mano, sin WindowChrome ni AllowsTransparency.
-         El tema Fluent NATIVO (Application.ThemeMode) estila todos los controles:
-         aquí no hay plantillas manuales de navegación ni tarjetas decorativas. La
-         navegación lateral es un ListBox WPF estándar con estilos Fluent.
+         El tema Fluent NATIVO (Application.ThemeMode) estila todos los controles.
 
          Estructura (spec §5): A) barra superior nativa del sistema · B) navegación
-         lateral estándar (Inicio, Conexiones, Consultas, Plan vs Real, Diagnóstico,
-         Configuración) · C) área de trabajo · D) barra de estado discreta. -->
+         lateral expandible/contraíble (Inicio, Conexiones, Consultas, Plan vs Real,
+         Diagnóstico, Configuración) · C) área de trabajo · D) barra de estado discreta. -->
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -25,6 +23,8 @@
         </Grid.ColumnDefinitions>
 
         <!-- ══════════ B. Navegación lateral (ListBox estándar, Fluent) ══════════ -->
+        <!-- Expandido: 220 px (icono + nombre + identidad DataExtractor).
+             Contraído: 56 px (solo iconos + botón de expansión visible). -->
         <Border x:Name="Sidebar" Grid.Column="0" Width="220"
                 Background="{DynamicResource ApplicationBackgroundBrush}"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
@@ -35,7 +35,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <!-- Marca: acento del SISTEMA (no verde fijo) -->
+                    <!-- Marca: acento del SISTEMA -->
                     <Border Grid.Column="0" Background="{DynamicResource AccentFillColorDefaultBrush}"
                             CornerRadius="8" Width="34" Height="34">
                         <TextBlock Text="DX" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
@@ -48,8 +48,10 @@
                         <TextBlock Text="Análisis empresarial" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    FontSize="10.5"/>
                     </StackPanel>
-                    <Button Grid.Column="2" x:Name="BtnContraer" Click="ContraerSidebar"
-                            ToolTip="Contraer o expandir el panel" Width="28" Height="28" Padding="0">
+                    <!-- Botón SIEMPRE visible: en estado expandido muestra "contraer",
+                         en contraído muestra "expandir". Nunca desaparece. -->
+                    <Button Grid.Column="2" x:Name="BtnContraer" Click="ContraerSidebar" x:FieldModifier="public"
+                            ToolTip="Contraer panel de navegación" Width="28" Height="28" Padding="0">
                         <ctl:Icon x:Name="IconoContraer" Geometry="{StaticResource Icon.Action.Contraer}"
                                   Width="15" Height="15" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </Button>
@@ -62,9 +64,19 @@
                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                             <Setter Property="AutomationProperties.Name" Value="{Binding Nombre}"/>
                             <Setter Property="IsEnabled" Value="{Binding Habilitado}"/>
-                            <Setter Property="ToolTip" Value="{Binding ToolTipNota}"/>
                             <Setter Property="Padding" Value="10,8"/>
                             <Setter Property="Margin" Value="0,1"/>
+                            <!-- Contraste WCAG: seleccionado usa acento del tema
+                                 con texto sobre acento (ratio ≥ 4.5:1 en Fluent). -->
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+                                </Trigger>
+                            </Style.Triggers>
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>

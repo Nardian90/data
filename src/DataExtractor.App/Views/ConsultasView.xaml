@@ -1,104 +1,13 @@
 <UserControl x:Class="DataExtractor.App.Views.ConsultasView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:DataExtractor.App.Controls">
-    <!-- WPF-NATIVE-FLUENT-002 (spec §7): catálogo VISIBLE de las consultas
-         realmente implementadas y verificadas en la base WPF. A la izquierda,
-         el selector (ListBox estándar Fluent); a la derecha, el área de trabajo
-         de la consulta elegida. «Vales de salida» es una entrada más del
-         catálogo (hospeda la MISMA vista/motor, sin duplicar operaciones).
-         No se inventan consultas: las no implementadas se documentan abajo. -->
-    <Grid Margin="6,4"
-          TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+             xmlns:views="clr-namespace:DataExtractor.App.Views"
+             TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Grid Margin="0">
+        <!-- Biblioteca de tarjetas (vista inicial de Consultas) -->
+        <views:BibliotecaConsultasView x:Name="Biblioteca" ConsultaSeleccionada="Biblioteca_ConsultaSeleccionada"/>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock Text="Consultas" FontSize="22" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <TextBlock Text="Biblioteca de consultas de DataExtractor. Todas son SELECT parametrizados de solo lectura: no requieren instalar vistas ni procedimientos en la base."
-                       FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-        </StackPanel>
-
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- ══════════ Catálogo (selector estándar Fluent) ══════════ -->
-            <DockPanel Grid.Column="0" Margin="0,0,14,0">
-                <ListBox x:Name="Catalogo" SelectionChanged="Catalogo_Cambio" BorderThickness="1">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                            <Setter Property="AutomationProperties.Name" Value="{Binding Titulo}"/>
-                            <Setter Property="Padding" Value="12,10"/>
-                            <Setter Property="Margin" Value="0,1"/>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Titulo}" FontSize="13.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                </StackPanel>
-                                <TextBlock Text="{Binding Categoria}" FontSize="11" Margin="0,3,0,0"
-                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                                <TextBlock Text="{Binding Origen}" FontSize="10.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <!-- Próximas consultas: DOCUMENTADAS, no implementadas (spec §7:
-                     no simular que existen). -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="2,10,2,0">
-                    <TextBlock Text="PRÓXIMAS (no implementadas aún)" FontSize="10.5" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
-                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Text="· Conduces de facturación (AvConduces).&#x0a;· Disponibilidad de recursos por almacén (familia ADispon).&#x0a;· Ventas históricas (Aventas)."/>
-                </StackPanel>
-            </DockPanel>
-
-            <!-- ══════════ Área de trabajo de la consulta seleccionada ══════════ -->
-            <Border Grid.Column="1" BorderThickness="1,0,0,0"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
-                <Grid Margin="14,0,0,0">
-                    <!-- Consulta con motor propio: la vista se hospeda aquí -->
-                    <ContentControl x:Name="AreaTrabajo"/>
-
-                    <!-- Consultas que viven en su módulo: ficha descriptiva + apertura -->
-                    <ScrollViewer x:Name="FichaInfo" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
-                            <TextBlock Text="{Binding Titulo}" FontSize="17" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{Binding Categoria}" FontSize="11.5" Margin="0,3,0,0"
-                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                            <Separator Margin="0,12,0,12"/>
-                            <TextBlock Text="Descripción" FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock Text="{Binding Descripcion}" FontSize="12.5" TextWrapping="Wrap"
-                                       LineHeight="19" Margin="0,4,0,0"/>
-                            <TextBlock Text="Parámetros y filtros" FontSize="11" FontWeight="SemiBold" Margin="0,14,0,0"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock Text="{Binding Parametros}" FontSize="12.5" TextWrapping="Wrap"
-                                       LineHeight="19" Margin="0,4,0,0"/>
-                            <TextBlock Text="Origen de los datos" FontSize="11" FontWeight="SemiBold" Margin="0,14,0,0"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <TextBlock Text="{Binding OrigenLargo}" FontSize="12.5" TextWrapping="Wrap"
-                                       LineHeight="19" Margin="0,4,0,0"/>
-                            <Button x:Name="BtnAbrirModulo" Content="Abrir módulo" MinWidth="150" Margin="0,18,0,0"
-                                    HorizontalAlignment="Left" Click="AbrirModulo"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-        </Grid>
+        <!-- Espacio de trabajo de una consulta (se muestra al elegir una tarjeta) -->
+        <views:EspacioConsultaView x:Name="EspacioConsulta" Visibility="Collapsed"/>
     </Grid>
 </UserControl>

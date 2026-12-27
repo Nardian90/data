@@ -17,6 +17,65 @@ using DataExtractor.Core.Data;
 using DataExtractor.Core.Models;
 using DataExtractor.Core.Services;
 
+// ── [S] PRUEBAS ESTRUCTURALES (sin base de datos) ─────────────────────────
+// Se ejecutan SIEMPRE, incluso sin DATAEXTRACTOR_TEST_CS.
+// Comprueban defectos corregidos en MISIÓN 005 que no requieren SQL Server.
+int passedS = 0, failedS = 0;
+void CheckS(string nombre, bool ok, string detalle = "")
+{
+    if (ok) { passedS++; Console.WriteLine($"  [OK]   {nombre} {detalle}"); }
+    else { failedS++; Console.WriteLine($"  [FALLA] {nombre} {detalle}"); }
+}
+
+Console.WriteLine("══════════ PRUEBAS ESTRUCTURALES — MISIÓN 005 (sin SQL Server) ══════════");
+
+// S1. Crash de «Seleccionar conceptos»: FindResource → TryFindResource.
+var csDialogSource = File.ReadAllText(@"src/DataExtractor.App/Views/ConceptosDialog.xaml.cs");
+CheckS("S1 ConceptosDialog usa TryFindResource (no FindResource)",
+    csDialogSource.Contains("TryFindResource") && !csDialogSource.Contains("(Style)FindResource(\"Check\")"),
+    csDialogSource.Contains("TryFindResource") ? "TryFindResource presente" : "FALTA TryFindResource");
+CheckS("S1 ConceptosDialog tiene estilo fallback",
+    csDialogSource.Contains("new Style(typeof(CheckBox))"),
+    "fallback style presente");
+
+// S2. ConsultaDefinicion: parámetros SQL sin corchetes inválidos [@param].
+var consultaDefSource = File.ReadAllText(@"src/DataExtractor.Core/Data/ConsultaDefinicion.cs");
+bool hayParamCorchete = consultaDefSource.Contains("[@");
+CheckS("S2 Sin parámetros [@param] en ConsultaDefinicion",
+    !hayParamCorchete, hayParamCorchete ? "¡AÚN HAY [@param]!" : "limpio");
+CheckS("S2 Parámetros @Cuenta válidos", consultaDefSource.Contains("(@Cuenta IS NULL OR [Cuenta] = @Cuenta)"));
+CheckS("S2 Parámetros @FechaIni/@FechaFin válidos",
+    consultaDefSource.Contains("(@FechaIni IS NULL OR [Fecha] >= @FechaIni)")
+    && consultaDefSource.Contains("(@FechaFin IS NULL OR [Fecha] < DATEADD(day, 1, @FechaFin))"));
+
+// S3. ConsultaEjecutor: @Skip/@Take pasados como parámetros, no sustitución de texto.
+var ejecutorSource = File.ReadAllText(@"src/DataExtractor.Core/Data/ConsultaEjecutor.cs");
+CheckS("S3 ConsultaEjecutor usa Parametros para @Skip/@Take",
+    ejecutorSource.Contains("filtros.Parametros[\"@Skip\"]") && ejecutorSource.Contains("filtros.Parametros[\"@Take\"]"));
+CheckS("S3 ConsultaEjecutor sin .Replace de @Skip/@Take",
+    !ejecutorSource.Contains(".Replace(\"@Skip\"") && !ejecutorSource.Contains(".Replace(\"@Take\""));
+
+// S4. ConsultaRegistro: las 8 fuentes están registradas.
+int registros = System.Text.RegularExpressions.Regex.Matches(consultaDefSource, @"Registrar\(new ConsultaDefinicion").Count;
+CheckS("S4: 8 consultas registradas en ConsultaRegistro", registros == 8, $"registradas={registros}");
+
+// S5. EspacioConsultaView: mapeo de parámetros de fecha (desde→Ini, hasta→Fin).
+var espacioSource = File.ReadAllText(@"src/DataExtractor.App/Views/EspacioConsultaView.xaml.cs");
+CheckS("S5 EspacioConsultaView mapea _desde → Ini",
+    espacioSource.Contains("_desde\".Length) + \"Ini\""),
+    "mapeo de fecha desdel presente");
+CheckS("S5 EspacioConsultaView mapea _hasta → Fin",
+    espacioSource.Contains("_hasta\".Length) + \"Fin\""),
+    "mapeo de fecha hasta presente");
+
+Console.WriteLine($"\n[S] RESULTADO ESTRUCTURAL: {passedS} OK · {failedS} FALLOS");
+if (failedS > 0)
+{
+    Console.WriteLine("\n════════════════════════════════════════════");
+    Console.WriteLine($"RESULTADO GLOBAL: {failedS} FALLOS ESTRUCTURALES");
+    return 1;
+}
+
 var cs = Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_CS");
 if (string.IsNullOrWhiteSpace(cs))
 {
@@ -25,7 +84,8 @@ if (string.IsNullOrWhiteSpace(cs))
         "Ejemplo (autenticación de Windows):\n" +
         "  DATAEXTRACTOR_TEST_CS=\"Server=.\\SQLEXPRESS;Database=PacoCabrera_ANALISIS;Integrated Security=true;Encrypt=true;TrustServerCertificate=true\"\n" +
         "Vea docs/VALIDACION_SQL.md.");
-    return 2;
+    Console.WriteLine("\nPruebas estructurales completadas (sin DB). Pruebas de integración omitidas por falta de cadena de conexión.");
+    return 0;
 }
 
 // Oráculo local opcional: valores de referencia de SU base de datos.
@@ -275,9 +335,9 @@ foreach (var tmp in new[] { csvPath, xlsxPath, xlsxBig })
     try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* no romper la suite por limpieza */ }
 }
 
-// ── Resumen ──
+// ── Resumen (pruebas de integración con DB) ──
 Console.WriteLine("\n════════════════════════════════════════════");
-Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS");
+Console.WriteLine($"RESULTADO INTEGRACIÓN: {passed} OK · {failed} FALLOS");
 Console.WriteLine($"Fin: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 return failed == 0 ? 0 : 1;
 

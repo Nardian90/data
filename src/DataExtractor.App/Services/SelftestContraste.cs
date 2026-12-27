@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Documents;   // TextElement (herencia de Foreground)
 using DataExtractor.App.Themes;
+using DataExtractor.Core.Data;
 
 namespace DataExtractor.App.Services;
 
@@ -66,7 +67,24 @@ public static class SelftestContraste
             {
                 ("InicioView", new Views.InicioView()),
                 ("ConexionesView", new Views.ConexionesView()),
-                ("ConsultasView", new Views.ConsultasView(new Views.ValesView())),
+                ("ConsultasView", new Views.ConsultasView()),
+                ("BibliotecaConsultasView", new Views.BibliotecaConsultasView()),
+                ("EspacioConsultaView", new Views.EspacioConsultaView(new ConsultaDefinicion
+                {
+                    Id = "demo",
+                    Nombre = "Consulta de demostración",
+                    IconoKey = "Icon.Datos.Tabla",
+                    ObjetoSql = "dbo.TablaDemo",
+                    TipoOrigen = "Tabla",
+                    Disponibilidad = "Demo",
+                    Descripcion = "Consulta de demostración para contraste.",
+                    Columnas = new List<string> { "Columna1", "Columna2" },
+                    CamposFiltrables = new List<string> { "Columna1" },
+                    SqlSelect = "SELECT 1 AS Columna1, 2 AS Columna2",
+                    SqlCount = "SELECT COUNT_BIG(*) FROM (VALUES (1,2)) t(Columna1, Columna2)",
+                    ColumnasOrden = new List<string> { "Columna1" },
+                    PaginaPorDefecto = 200,
+                })),
                 ("PlanRealView", new Views.PlanRealView()),
                 ("ValesView", new Views.ValesView()),
                 ("DiagnosticoView", new Views.DiagnosticoView()),

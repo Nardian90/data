@@ -1,0 +1,90 @@
+<UserControl x:Class="DataExtractor.App.Views.BibliotecaConsultasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ctl="clr-namespace:DataExtractor.App.Controls"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800"
+             TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Grid Margin="10,6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="Biblioteca de consultas" FontSize="22" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <TextBlock Text="Seleccione una fuente de datos para ejecutar consultas de solo lectura. Todas las definiciones SQL residen dentro de DataExtractor."
+                       FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
+
+        <!-- Cuadrícula de tarjetas (adaptable: 3 por fila en escritorio) -->
+        <ItemsControl x:Name="Tarjetas" Grid.Row="1"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto"
+                      VirtualizingPanel.IsVirtualizing="True">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" ItemWidth="270" ItemHeight="340"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Width="270" Height="340" Margin="8"
+                            CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            Cursor="Hand" MouseLeftButtonDown="Tarjeta_Clic">
+                        <Grid Margin="16">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Icono y nombre -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ctl:Icon Grid.Column="0" Width="20" Height="20" Margin="0,0,10,0"
+                                          Geometry="{Binding IconoKey, Converter={StaticResource IconoKeyConverter}, FallbackValue={StaticResource Icon.Datos.Tabla}}"
+                                          Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Nombre}" FontSize="15" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Grid>
+
+                            <!-- Objeto SQL -->
+                            <TextBlock Grid.Row="1" Text="{Binding ObjetoSql}" FontSize="10.5"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+                            <!-- Descripción -->
+                            <TextBlock Grid.Row="2" Text="{Binding Descripcion}" FontSize="11"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="17"/>
+
+                            <!-- Disponibilidad -->
+                            <TextBlock Grid.Row="3" Text="{Binding Disponibilidad}" FontSize="10"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Margin="0,12,0,0" FontStyle="Italic"/>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Mensaje cuando no hay tarjetas -->
+        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="No hay fuentes de datos disponibles."
+                   Visibility="Collapsed"/>
+    </Grid>
+</UserControl>
