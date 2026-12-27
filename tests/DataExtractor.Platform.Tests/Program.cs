@@ -1997,7 +1997,11 @@ Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural del Fluent nativ
         var consultasCs = File.ReadAllText(Path.Combine(appDir, "Views", "ConsultasView.xaml.cs"));
         var bibliotecaCs = File.ReadAllText(Path.Combine(appDir, "Views", "BibliotecaConsultasView.xaml.cs"));
         var espacioCs = File.ReadAllText(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml.cs"));
-        var consultaDef = File.ReadAllText(Path.Combine(appDir, "..", "..", "..", "Core", "Data", "ConsultaDefinicion.cs"));
+        var consultaDef = File.ReadAllText(// FIX MISIÓN 008 (bug preexistente 005): la ruta apuntaba 3 niveles ARRIBA del
+            // repo (<repo>/../../Core) y File.ReadAllText crasheaba la suite (la evidencia
+            // pruebas_005.txt termina con esa stack trace en la línea 2000). Ruta real:
+            // src/DataExtractor.Core junto a DataExtractor.App.
+            Path.Combine(appDir, "..", "DataExtractor.Core", "Data", "ConsultaDefinicion.cs"));
         Check("U17-7a: biblioteca de consultas presente (BibliotecaConsultasView) con las 8 fuentes SQL integradas",
               consultasXaml.Contains("BibliotecaConsultasView") && bibliotecaCs.Contains("ConsultaRegistro.Consultas")
               && consultaDef.Contains("Saldo de cuenta y centro")
@@ -2020,6 +2024,36 @@ Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural del Fluent nativ
               inicioCs.Contains("Modo DEMO — datos sintéticos")
               && mwXaml.Contains("Modo DEMO — datos sintéticos")
               && inicioCs.Contains("Sin conexión"));
+
+        // U17-9 (MISIÓN 008 — UX/UI): biblioteca con jerarquía por niveles,
+        // estados interactivos y diferenciación sin colores manuales.
+        var biblioXaml = File.ReadAllText(Path.Combine(appDir, "Views", "BibliotecaConsultasView.xaml"));
+        Check("U17-9a: tarjetas con jerarquía real (DATOS, filtros, «Validación SQL pendiente», acción «Abrir consulta»)",
+              biblioXaml.Contains("DATOS") && biblioXaml.Contains("Validación SQL pendiente")
+              && biblioXaml.Contains("Abrir consulta") && biblioXaml.Contains("Icon.Datos.Filtro"));
+        Check("U17-9b: estados interactivos hover/foco-teclado/abierta (borde+relleno, sin depender solo del color)",
+              biblioXaml.Contains("IsMouseOver") && biblioXaml.Contains("IsKeyboardFocusWithin")
+              && biblioXaml.Contains("EsActiva"));
+        Check("U17-9c: tarjetas operables por teclado, chip de entorno y taxonomía descriptiva en presentación",
+              bibliotecaCs.Contains("Tarjeta_Teclado") && bibliotecaCs.Contains("EstadoEntornoUi")
+              && bibliotecaCs.Contains("CategoriaDeId") && bibliotecaCs.Contains("MensajeVacio"));
+
+        // U17-10 (MISIÓN 008 — UX/UI): espacio de trabajo coherente con la biblioteca.
+        var espacioXaml = File.ReadAllText(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml"));
+        Check("U17-10a: cabecera con identidad (icono, origen, descripción) y chip de entorno compartido",
+              espacioXaml.Contains("IconoConsulta") && espacioXaml.Contains("TxtObjetoSql")
+              && espacioXaml.Contains("TxtDescripcion") && espacioXaml.Contains("ChipEntorno")
+              && espacioCs.Contains("EstadoEntornoUi"));
+        Check("U17-10b: estados explícitos vacío/sin conexión (nunca datos ficticios como reales)",
+              espacioXaml.Contains("EstadoSinConexion") && espacioXaml.Contains("EstadoVacio")
+              && espacioCs.Contains("MostrarEstadoSegunEntorno"));
+        Check("U17-10c: tabla profesional: AutoGenerateColumns off, importes/cantidades alineados a la derecha y barra única de resultados",
+              espacioXaml.Contains("AutoGenerateColumns=\"False\"")
+              && espacioCs.Contains("EsColumnaImporte") && espacioCs.Contains("HorizontalAlignment.Right")
+              && espacioXaml.Contains("TxtInfoPagina") && !espacioXaml.Contains("PanelResumen"));
+        Check("U17-10d: sin botón «Limpiar filtros» duplicado en el panel de filtros (solo la barra de acciones)",
+              System.Text.RegularExpressions.Regex.Matches(espacioCs, "Limpiar filtros").Count == 0
+              && espacioXaml.Contains("BtnLimpiar"));
     }
     else Skip("U17: App no disponible en este checkout");
 }

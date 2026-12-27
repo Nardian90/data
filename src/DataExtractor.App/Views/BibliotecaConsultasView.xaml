@@ -7,84 +7,193 @@
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
              TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-    <Grid Margin="10,6">
+    <!-- MISIÓN 008 (UX/UI): biblioteca de consultas rediseñada.
+         Jerarquía por niveles (§3.1): 1) icono + nombre + categoría · 2) origen
+         técnico secundario · 3) descripción empresarial · 4) datos que
+         proporciona + filtros · 5) estado REAL de validación + acción principal.
+         Estados interactivos (§3.4): hover / foco teclado / abierta (vuelta del
+         espacio de trabajo) — dos canales (borde + relleno), no solo color.
+         Distribución adaptable: WrapPanel con tarjeta de ancho fijo y alto
+         proporcional (sin ItemHeight forzado), sin cuadrícula rígida. -->
+
+    <UserControl.Resources>
+        <!-- Tarjeta de consulta: los fondos/bordes van en el Style (no locales)
+             para que los triggers de estados puedan sustituirlos. -->
+        <Style x:Key="TarjetaConsulta" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,14,16,12"/>
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+            <Style.Triggers>
+                <!-- Consulta abierta (vuelta al espacio de trabajo ya iniciado):
+                     borde de acento + relleno de acento sutil (forma + color). -->
+                <DataTrigger Binding="{Binding EsActiva}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentFillColorTertiaryBrush}"/>
+                </DataTrigger>
+                <!-- Hover: relleno de capa + trazo secundario del Fluent. -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}"/>
+                </Trigger>
+                <!-- Foco de teclado: borde de foco del Fluent. -->
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource KeyboardFocusBorderColorBrush}"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </Trigger>
+                <!-- Deshabilitado (defensivo: hoy ninguna tarjeta se deshabilita). -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="14,10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Cabecera -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Biblioteca de consultas" FontSize="22" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            <TextBlock Text="Seleccione una fuente de datos para ejecutar consultas de solo lectura. Todas las definiciones SQL residen dentro de DataExtractor."
-                       FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-        </StackPanel>
+        <!-- ══════════ Cabecera: título + contador + estado del entorno ══════════ -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Biblioteca de consultas" FontSize="22" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                <TextBlock Text="Seleccione una fuente de datos para ejecutar consultas de solo lectura. Todas las definiciones SQL residen dentro de DataExtractor."
+                           FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" MaxWidth="620"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtContadorFuentes" FontSize="11.5" HorizontalAlignment="Right"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <!-- Estado del entorno (§5): nunca mezclar Demo con conexión real. -->
+                <Border x:Name="ChipEntorno" CornerRadius="11" Padding="10,4" Margin="0,6,0,0"
+                        HorizontalAlignment="Right" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="ChipEntornoPunto" Width="7" Height="7" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ChipEntornoTexto" FontSize="11" FontWeight="SemiBold" Margin="8,0,0,0"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
 
-        <!-- Cuadrícula de tarjetas (adaptable: 3 por fila en escritorio) -->
+        <!-- ══════════ Tarjetas (adaptativas: ancho fijo, alto proporcional) ══════════ -->
         <ItemsControl x:Name="Tarjetas" Grid.Row="1"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                      VirtualizingPanel.IsVirtualizing="True">
+                      Focusable="False">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" ItemWidth="270" ItemHeight="340"/>
+                    <WrapPanel Orientation="Horizontal" ItemWidth="316"/>
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Width="270" Height="340" Margin="8"
-                            CornerRadius="8" BorderThickness="1"
-                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                            Background="{DynamicResource ControlFillColorDefaultBrush}"
-                            Cursor="Hand" MouseLeftButtonDown="Tarjeta_Clic">
-                        <Grid Margin="16">
+                    <Border Width="300" Margin="0,0,0,14"
+                            Style="{StaticResource TarjetaConsulta}"
+                            Cursor="Hand" Focusable="True"
+                            MouseLeftButtonDown="Tarjeta_Clic" KeyDown="Tarjeta_Teclado"
+                            AutomationProperties.Name="{Binding Nombre}"
+                            AutomationProperties.HelpText="{Binding Descripcion}"
+                            ToolTip="{Binding Disponibilidad}">
+                        <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <!-- Icono y nombre -->
+                            <!-- Nivel 1: insignia de icono + nombre + categoría -->
                             <Grid Grid.Row="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <ctl:Icon Grid.Column="0" Width="20" Height="20" Margin="0,0,10,0"
-                                          Geometry="{Binding IconoKey, Converter={StaticResource IconoKeyConverter}, FallbackValue={StaticResource Icon.Datos.Tabla}}"
-                                          Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Nombre}" FontSize="15" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" Margin="0,1,12,0"
+                                        Background="{DynamicResource AccentFillColorTertiaryBrush}"
+                                        VerticalAlignment="Top">
+                                    <ctl:Icon Geometry="{Binding IconoKey, Converter={StaticResource IconoKeyConverter}}"
+                                              Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Nombre}" FontSize="14" FontWeight="SemiBold"
+                                               TextWrapping="Wrap" MaxHeight="40"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{Binding Categoria}" FontSize="10" Margin="0,2,0,0"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                                </StackPanel>
                             </Grid>
 
-                            <!-- Objeto SQL -->
-                            <TextBlock Grid.Row="1" Text="{Binding ObjetoSql}" FontSize="10.5"
+                            <!-- Nivel 2: origen técnico (secundario) -->
+                            <TextBlock Grid.Row="1" Text="{Binding ObjetoSql}" FontSize="10"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                       Margin="46,3,0,0" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding ObjetoSql}"/>
 
-                            <!-- Descripción -->
-                            <TextBlock Grid.Row="2" Text="{Binding Descripcion}" FontSize="11"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                       Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="17"/>
+                            <!-- Nivel 3: descripción empresarial -->
+                            <TextBlock Grid.Row="2" Text="{Binding Descripcion}" FontSize="11.5"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Margin="46,8,0,0" TextWrapping="Wrap" MaxHeight="54"
+                                       TextTrimming="CharacterEllipsis" LineHeight="16.5"
+                                       ToolTip="{Binding Descripcion}"/>
 
-                            <!-- Disponibilidad -->
-                            <TextBlock Grid.Row="3" Text="{Binding Disponibilidad}" FontSize="10"
-                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                       Margin="0,12,0,0" FontStyle="Italic"/>
+                            <!-- Nivel 4: datos que proporciona + filtros disponibles -->
+                            <StackPanel Grid.Row="3" Margin="46,10,0,0">
+                                <TextBlock Text="DATOS" FontSize="9.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock Text="{Binding DatosTexto}" FontSize="11" Margin="0,3,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding DatosTexto}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0" ToolTip="{Binding FiltrosTexto}">
+                                    <ctl:Icon Geometry="{StaticResource Icon.Datos.Filtro}" Width="12" Height="12"
+                                              Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding FiltrosTexto}" FontSize="10.5" Margin="6,0,0,0"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Nivel 5: estado REAL de validación + acción principal -->
+                            <StackPanel Grid.Row="4" Margin="0,12,0,0">
+                                <Separator Background="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal"
+                                                ToolTip="Definición disponible en DataExtractor. Ninguna de las fuentes ha sido validada contra SQL Server real (auditoría 006).">
+                                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SystemFillColorCautionBrush}"
+                                                 VerticalAlignment="Center"/>
+                                        <TextBlock Text="Validación SQL pendiente" FontSize="10.5" Margin="7,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Abrir consulta" Click="AbrirClic"
+                                            Padding="12,4" MinWidth="104"
+                                            AutomationProperties.Name="{Binding NombreAbrir}"
+                                            ToolTip="{Binding NombreAbrir}"/>
+                                </Grid>
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <!-- Mensaje cuando no hay tarjetas -->
-        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <!-- Mensaje cuando no hay tarjetas (cableado en el code-behind) -->
+        <TextBlock x:Name="MensajeVacio" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                    FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                   Text="No hay fuentes de datos disponibles."
-                   Visibility="Collapsed"/>
+                   Text="No hay fuentes de datos disponibles." Visibility="Collapsed"/>
     </Grid>
 </UserControl>

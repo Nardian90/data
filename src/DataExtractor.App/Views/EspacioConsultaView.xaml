@@ -3,83 +3,146 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ctl="clr-namespace:DataExtractor.App.Controls"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
              TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-    <Grid Margin="10,6">
+    <!-- MISIÓN 008 (UX/UI): espacio de trabajo de consulta rediseñado, coherente
+         con la biblioteca (misma insignia de icono y lenguaje visual).
+         Cabecera con identidad completa (consulta + origen + descripción + estado
+         del entorno), filtros sin acciones duplicadas, una sola barra de estado
+         de resultados junto a la paginación, y estados explícitos de vacío y sin
+         conexión (nunca datos ficticios presentados como reales). -->
+
+    <Grid Margin="14,10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Cabecera: volver + nombre + objeto SQL -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
-            <Button x:Name="BtnVolver" Content="← Volver a consultas" Click="BtnVolver_Click"
-                    Padding="10,6" MinWidth="140"/>
-            <StackPanel Margin="20,0,0,0">
-                <TextBlock x:Name="TxtNombreConsulta" FontSize="20" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                <TextBlock x:Name="TxtObjetoSql" FontSize="11" Margin="0,4,0,0"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap"/>
-            </StackPanel>
-        </StackPanel>
+        <!-- ══════════ Cabecera: volver + identidad de la consulta + entorno ══════════ -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
-        <!-- Área de filtros -->
-        <GroupBox Grid.Row="1" Header="Filtros" Padding="12,10,12,12">
+            <Button x:Name="BtnVolver" Grid.Column="0" Content="← Volver a consultas" Click="BtnVolver_Click"
+                    Padding="10,6" MinWidth="140" VerticalAlignment="Center"/>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0">
+                <Border Width="34" Height="34" CornerRadius="7" Background="{DynamicResource AccentFillColorTertiaryBrush}"
+                        VerticalAlignment="Center">
+                    <ctl:Icon x:Name="IconoConsulta" Width="18" Height="18" HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtNombreConsulta" FontSize="18" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                        <TextBlock x:Name="TxtCategoria" FontSize="10" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                        <TextBlock Text="·" FontSize="10" Margin="7,0,7,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="TxtObjetoSql" FontSize="10.5" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="420"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtDescripcion" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                               MaxWidth="480" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Estado del entorno (§5): visible durante TODO el trabajo. -->
+            <Border x:Name="ChipEntorno" Grid.Column="2" CornerRadius="11" Padding="10,4"
+                    Background="{DynamicResource ControlFillColorSecondaryBrush}" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="ChipEntornoPunto" Width="7" Height="7" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ChipEntornoTexto" FontSize="11" FontWeight="SemiBold" Margin="8,0,0,0"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ══════════ Filtros ══════════ -->
+        <GroupBox Grid.Row="1" Padding="12,10,12,12">
+            <GroupBox.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Filtros" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtContadorFiltros" FontSize="11" Margin="8,0,0,0" Opacity="0.9"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </GroupBox.Header>
             <ScrollViewer x:Name="FiltrosScroll" VerticalScrollBarVisibility="Auto"
                           MaxHeight="140" HorizontalScrollBarVisibility="Disabled">
                 <WrapPanel x:Name="PanelFiltros" Orientation="Horizontal"/>
             </ScrollViewer>
         </GroupBox>
 
-        <!-- Barra de acciones -->
+        <!-- ══════════ Acciones (ejecutar es la acción primaria: IsDefault) ══════════ -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,10">
             <Button x:Name="BtnConsultar" Content="Consultar" Click="BtnConsultar_Click"
-                    MinWidth="110" Padding="14,6"/>
+                    MinWidth="110" Padding="14,6" FontWeight="SemiBold" IsDefault="True"/>
             <Button x:Name="BtnExportar" Content="Exportar" Click="BtnExportar_Click"
                     Margin="10,0,0,0" MinWidth="100" Padding="14,6"/>
             <Button x:Name="BtnLimpiar" Content="Limpiar filtros" Click="BtnLimpiar_Click"
                     Margin="10,0,0,0" MinWidth="100" Padding="14,6"/>
             <Button x:Name="BtnCancelar" Content="Cancelar" Click="BtnCancelar_Click"
-                    Margin="10,0,0,0" MinWidth="90" Padding="14,6" Visibility="Collapsed"/>
+                    Margin="10,0,0,0" MinWidth="90" Padding="14,6" Visibility="Collapsed" IsCancel="True"/>
             <ProgressBar x:Name="Progreso" Visibility="Collapsed" Margin="20,0,0,0"
                          Width="200" IsIndeterminate="True" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <!-- Resumen de resultados -->
-        <Border Grid.Row="3" Visibility="Collapsed" x:Name="PanelResumen"
-                CornerRadius="6" Padding="12" Margin="0,0,0,10"
-                Background="{DynamicResource ControlFillColorTertiaryBrush}"
-                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="TxtTotalFilas" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                <TextBlock x:Name="TxtDuracion" FontSize="12" Margin="16,0,0,0"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                <TextBlock x:Name="TxtPagina" FontSize="12" Margin="16,0,0,0"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-            </StackPanel>
-        </Border>
-
-        <!-- DataGrid -->
-        <Border Grid.Row="4" BorderThickness="1"
+        <!-- ══════════ Tabla de resultados + barra de estado única ══════════ -->
+        <Border Grid.Row="3" BorderThickness="1" CornerRadius="6"
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
+
                 <DataGrid x:Name="GridResultados" Grid.Row="0"
-                          CanUserAddRows="False" AutoGenerateColumns="True"
+                          CanUserAddRows="False" AutoGenerateColumns="False"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           VirtualizingPanel.VirtualizationMode="Recycling"
-                          CanUserSortColumns="True" CanUserResizeColumns="True"/>
-                <!-- Paginación -->
+                          CanUserSortColumns="True" CanUserResizeColumns="True"
+                          Background="Transparent" BorderThickness="0"/>
+
+                <!-- Estado: sin conexión SQL (nunca datos ficticios como reales) -->
+                <StackPanel x:Name="EstadoSinConexion" Grid.Row="0" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" MaxWidth="420" Visibility="Collapsed">
+                    <ctl:Icon Geometry="{StaticResource Icon.Estado.Aviso}" Width="30" Height="30"
+                              HorizontalAlignment="Center"
+                              Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
+                    <TextBlock Text="Sin conexión SQL" FontSize="15" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                    <TextBlock Text="Las definiciones de consulta residen en DataExtractor, pero su ejecución requiere una conexión SQL real configurada en el módulo Conexiones (modo Real). El modo DEMO no consulta datos empresariales."
+                               FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+
+                <!-- Estado: vacío antes de la primera consulta -->
+                <StackPanel x:Name="EstadoVacio" Grid.Row="0" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" MaxWidth="420" Visibility="Collapsed">
+                    <ctl:Icon Geometry="{StaticResource Icon.Datos.Tabla}" Width="30" Height="30"
+                              HorizontalAlignment="Center"
+                              Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="Sin resultados todavía" FontSize="15" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                    <TextBlock Text="Ajuste los filtros y pulse Consultar para obtener los datos de esta fuente."
+                               FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+
+                <!-- Barra única de resultados + paginación -->
                 <Border Grid.Row="1" BorderThickness="0,1,0,0" Padding="12,7"
+                        CornerRadius="0,0,6,6"
                         BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                         Background="{DynamicResource ControlFillColorTertiaryBrush}">
                     <Grid>
@@ -88,14 +151,22 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" x:Name="TxtInfoPagina" VerticalAlignment="Center" FontSize="12"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Sin resultados"/>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtInfoPagina" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Text="Sin resultados"/>
+                            <TextBlock x:Name="TxtPaginaActual" FontSize="12" Margin="14,0,0,0"
+                                       VerticalAlignment="Center" FontWeight="SemiBold"/>
+                        </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="⏮" Click="PagPrimera" Width="38" Padding="0"/>
-                            <Button Content="◀" Click="PagAnterior" Width="38" Padding="0" Margin="6,0,0,0"/>
-                            <TextBlock x:Name="TxtPaginaActual" VerticalAlignment="Center" Margin="12,0" FontSize="12.5">Página 1</TextBlock>
-                            <Button Content="▶" Click="PagSiguiente" Width="38" Padding="0"/>
-                            <Button Content="⏭" Click="PagUltima" Width="38" Padding="0" Margin="6,0,0,0"/>
+                            <Button Content="⏮" Click="PagPrimera" Width="38" Padding="0"
+                                    AutomationProperties.Name="Primera página"/>
+                            <Button Content="◀" Click="PagAnterior" Width="38" Padding="0" Margin="6,0,0,0"
+                                    AutomationProperties.Name="Página anterior"/>
+                            <Button Content="▶" Click="PagSiguiente" Width="38" Padding="0" Margin="6,0,0,0"
+                                    AutomationProperties.Name="Página siguiente"/>
+                            <Button Content="⏭" Click="PagUltima" Width="38" Padding="0" Margin="6,0,0,0"
+                                    AutomationProperties.Name="Última página"/>
                             <TextBlock Text="Filas:" VerticalAlignment="Center" Margin="16,0,4,0" FontSize="12"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                             <ComboBox x:Name="CbPorPagina" Width="80" SelectionChanged="CbPorPagina_SelectionChanged" SelectedIndex="1">
@@ -110,14 +181,17 @@
             </Grid>
         </Border>
 
-        <!-- Overlay de carga -->
-        <Border x:Name="Overlay" Grid.Row="0" Grid.RowSpan="5" Visibility="Collapsed"
-                Background="{DynamicResource ApplicationBackgroundBrush}" Opacity="0.82"
-                Panel.ZIndex="10">
+        <!-- Overlay de carga (ejecución cancelable) -->
+        <Border x:Name="Overlay" Grid.Row="0" Grid.RowSpan="4" Visibility="Collapsed"
+                Background="{DynamicResource ApplicationBackgroundBrush}" Opacity="0.86"
+                Panel.ZIndex="10" CornerRadius="6">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ProgressBar Width="260" Margin="0,0,0,12" IsIndeterminate="True"/>
                 <TextBlock x:Name="OverlayTxt" Text="Consultando…" FontSize="13" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                <TextBlock Text="Puede cancelar con Cancelar o Esc" FontSize="10.5" Margin="0,6,0,0"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
         </Border>
     </Grid>

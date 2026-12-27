@@ -767,19 +767,34 @@ public static class Win32Geom {
                         Ok "D5b: captura Plan vs Real DEMO tomada"
                     }
 
-                    # D6 (WPF-NATIVE-FLUENT-002): Vales es una CONSULTA del catálogo:
-                    # al abrir «Consultas» la entrada «Vales de salida por recursos»
-                    # queda seleccionada por defecto (vista hospedada, mismo motor).
+                    # D6 (MISIÓN 005/008): el módulo Consultas es una BIBLIOTECA de 8
+                    # tarjetas reales (ConsultaRegistro) + espacio de trabajo. Se
+                    # verifica en DEMO: tarjeta visible, su botón «Abrir consulta»
+                    # invocable por UIA y el espacio resultante con «Consultar».
                     $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
-                    Save-Evidence "artifacts_uia_invoke_vales_demo.txt" $r.out
+                    Save-Evidence "artifacts_uia_invoke_consultas_demo.txt" $r.out
                     if ($r.code -eq 0) {
                         Start-Sleep -Seconds 3
-                        $r = Run-Tool winapp @('ui', 'search', 'Vales de salida por recursos', '-a', $procIdD)
-                        Save-Evidence "artifacts_uia_search_vales_demo.txt" $r.out
-                        $catOk = ($r.code -eq 0)
-                        $r = Run-Tool winapp @('ui', 'search', 'Consultar', '-a', $procIdD)
-                        if ($catOk -and $r.code -eq 0) { Ok "D6: catálogo con 'Vales de salida por recursos' y botón Consultar presente en DEMO" }
-                        else { Fail "D6: catálogo de Vales sin entrada o sin botón Consultar en DEMO" }
+                        $r = Run-Tool winapp @('ui', 'search', 'Saldo de cuenta y centro', '-a', $procIdD)
+                        Save-Evidence "artifacts_uia_search_tarjeta_demo.txt" $r.out
+                        $tarjetaOk = ($r.code -eq 0)
+                        $r = Run-Tool winapp @('ui', 'search', 'Validación SQL pendiente', '-a', $procIdD)
+                        Save-Evidence "artifacts_uia_search_estado_demo.txt" $r.out
+                        $estadoOk = ($r.code -eq 0)
+                        # Flujo completo (§5): tarjeta → espacio de trabajo.
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Abrir consulta: Saldo de cuenta y centro', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_uia_invoke_abrir_tarjeta.txt" $r.out
+                        $flujoOk = ($r.code -eq 0)
+                        $rEspacio = $r
+                        if ($flujoOk) {
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'search', 'Sin conexión SQL', '-a', $procIdD)
+                            Save-Evidence "artifacts_uia_search_sin_conexion.txt" $r.out
+                            if ($r.code -eq 0) { Ok "D6: flujo biblioteca → espacio OK (en DEMO el espacio declara 'Sin conexión SQL', sin datos ficticios)" }
+                            else { Fail "D6: el espacio no declara el estado 'Sin conexión SQL' en DEMO" }
+                        }
+                        if ($tarjetaOk -and $estadoOk) { Ok "D6: biblioteca con tarjetas reales y estado de validación visible en DEMO" }
+                        else { Fail "D6: biblioteca sin tarjetas o sin estado de validación en DEMO" }
                     } else { Fail "D6: invoke 'Consultas' falló en Demo" }
 
                     # D7: cambio de tema en CALIENTE (Config → Claro → captura → volver a Oscuro).

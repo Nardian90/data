@@ -12,9 +12,16 @@ using DataExtractor.Platform.Runtime;
 namespace DataExtractor.App.Views;
 
 /// <summary>
-/// Espacio de trabajo de una consulta específica.
+/// Espacio de trabajo de una consulta específica (MISIÓN 008 — UX/UI).
 /// Muestra filtros dinámicos, ejecuta la consulta SQL integrada, pagina los
 /// resultados y permite exportación en flujo.
+///
+/// La lógica de datos (SQL, filtros, exportación, cancelación) es EXACTAMENTE
+/// la de MISIÓN 005; aquí solo cambia la presentación: cabecera con identidad
+/// completa de la consulta, chip de entorno, estados explícitos de vacío/sin
+/// conexión, barra única de resultados junto a la paginación y columnas
+/// alineadas para información contable (importes/cantidades a la derecha,
+/// fechas con formato, columnas de texto proporcionales).
 /// </summary>
 public partial class EspacioConsultaView : UserControl
 {
@@ -40,32 +47,36 @@ public partial class EspacioConsultaView : UserControl
             SqlCount = "",
             ColumnasOrden = new List<string>(),
         };
+        Services.EstadoEntornoUi.Aplicar(ChipEntornoTexto, ChipEntornoPunto);
+        AppState.Instance.EstadoCambio += () => Dispatcher.Invoke(() =>
+            Services.EstadoEntornoUi.Aplicar(ChipEntornoTexto, ChipEntornoPunto));
     }
 
     public EspacioConsultaView(ConsultaDefinicion definicion)
         : this()
     {
-        _definicion = definicion;
-
-        TxtNombreConsulta.Text = definicion.Nombre;
-        TxtObjetoSql.Text = $"Objeto SQL: {definicion.ObjetoSql} ({definicion.TipoOrigen})";
-
-        ConstruirFiltros();
-        CbPorPagina.SelectedItem = CbPorPagina.Items.OfType<ComboBoxItem>()
-            .FirstOrDefault(i => i.Content?.ToString() == definicion.PaginaPorDefecto.ToString())
-            ?? CbPorPagina.Items[1];
+        CargarConsulta(definicion);
     }
 
     /// <summary>Carga (o recarga) la definición de consulta en este espacio.</summary>
     internal void CargarConsulta(ConsultaDefinicion definicion)
     {
         _definicion = definicion;
+
         TxtNombreConsulta.Text = definicion.Nombre;
-        TxtObjetoSql.Text = $"Objeto SQL: {definicion.ObjetoSql} ({definicion.TipoOrigen})";
+        TxtCategoria.Text = ConsultaTarjetaVm.CategoriaDeId(definicion.Id);
+        TxtObjetoSql.Text = $"{definicion.ObjetoSql} · {definicion.TipoOrigen}";
+        TxtDescripcion.Text = definicion.Descripcion;
+        TxtDescripcion.Visibility = string.IsNullOrEmpty(definicion.Descripcion)
+            ? Visibility.Collapsed : Visibility.Visible;
+        IconoConsulta.Geometry = Application.Current.TryFindResource(definicion.IconoKey) as System.Windows.Media.Geometry
+            ?? (System.Windows.Media.Geometry)FindResource("Icon.Datos.Tabla");
 
         PanelFiltros.Children.Clear();
         _controlesFiltro.Clear();
         ConstruirFiltros();
+        TxtContadorFiltros.Text = definicion.CamposFiltrables.Count == 0
+            ? "" : $"· {definicion.CamposFiltrables.Count} campos";
 
         CbPorPagina.SelectedItem = CbPorPagina.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(i => i.Content?.ToString() == definicion.PaginaPorDefecto.ToString())
@@ -73,8 +84,25 @@ public partial class EspacioConsultaView : UserControl
 
         GridResultados.Columns.Clear();
         GridResultados.ItemsSource = null;
-        PanelResumen.Visibility = Visibility.Collapsed;
         _resultadoActual = null;
+        MostrarEstadoSegunEntorno();
+    }
+
+    /// <summary>
+    /// Estados explícitos (§5): sin conexión SQL nunca se presentan datos
+    /// ficticios como reales; con conexión, estado vacío antes de consultar.
+    /// </summary>
+    private void MostrarEstadoSegunEntorno()
+    {
+        EstadoSinConexion.Visibility = Visibility.Collapsed;
+        EstadoVacio.Visibility = Visibility.Collapsed;
+        if (_resultadoActual is not null) return;
+        if (AppState.Instance.ConsultaEjecutor is null)
+            EstadoSinConexion.Visibility = Visibility.Visible;
+        else
+            EstadoVacio.Visibility = Visibility.Visible;
+        TxtInfoPagina.Text = "Sin resultados";
+        TxtPaginaActual.Text = "";
     }
 
     // ───────────── Filtros dinámicos ─────────────
@@ -101,13 +129,31 @@ public partial class EspacioConsultaView : UserControl
             if (campo.Equals("Fecha", StringComparison.OrdinalIgnoreCase) ||
                 campo.EndsWith("Fecha", StringComparison.OrdinalIgnoreCase))
             {
-                // Fecha: Desde / Hasta (dos controles)
-                var dpDesde = new DatePicker { Width = 120, Margin = new Thickness(0, 0, 4, 0) };
-                var dpHasta = new DatePicker { Width = 120, Margin = new Thickness(0, 0, 0, 0) };
-                var contenedor = new StackPanel { Orientation = Orientation.Horizontal };
-                contenedor.Children.Add(dpDesde);
-                contenedor.Children.Add(dpHasta);
-                ctrl = contenedor;
+                // Fecha: Desde / Hasta (dos controles etiquetados)
+                var wrap = new StackPanel { Orientation = Orientation.Horizontal };
+                var spDesde = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+                spDesde.Children.Add(new TextBlock
+                {
+                    Text = "Desde",
+                    FontSize = 10,
+                    Margin = new Thickness(0, 0, 0, 2),
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextFillColorSecondaryBrush"),
+                });
+                var dpDesde = new DatePicker { Width = 125 };
+                spDesde.Children.Add(dpDesde);
+                var spHasta = new StackPanel();
+                spHasta.Children.Add(new TextBlock
+                {
+                    Text = "Hasta (incluido)",
+                    FontSize = 10,
+                    Margin = new Thickness(0, 0, 0, 2),
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextFillColorSecondaryBrush"),
+                });
+                var dpHasta = new DatePicker { Width = 125 };
+                spHasta.Children.Add(dpHasta);
+                wrap.Children.Add(spDesde);
+                wrap.Children.Add(spHasta);
+                ctrl = wrap;
                 _controlesFiltro[paramName + "_desde"] = dpDesde;
                 _controlesFiltro[paramName + "_hasta"] = dpHasta;
             }
@@ -117,14 +163,14 @@ public partial class EspacioConsultaView : UserControl
                      campo.EndsWith("Estado", StringComparison.OrdinalIgnoreCase) ||
                      campo.EndsWith("Moneda", StringComparison.OrdinalIgnoreCase))
             {
-                var cb = new ComboBox { Width = 150, Margin = new Thickness(0, 0, 0, 0) };
+                var cb = new ComboBox { Width = 160 };
                 cb.Items.Add(new ComboBoxItem { Content = "(todos)" });
                 ctrl = cb;
                 _controlesFiltro[paramName] = cb;
             }
             else
             {
-                var txt = new TextBox { Width = 150, Margin = new Thickness(0, 0, 0, 0) };
+                var txt = new TextBox { Width = 160 };
                 ctrl = txt;
                 _controlesFiltro[paramName] = txt;
             }
@@ -140,22 +186,11 @@ public partial class EspacioConsultaView : UserControl
             {
                 Text = "Sin filtros disponibles para esta fuente.",
                 FontSize = 11,
-                Foreground = (System.Windows.Media.Brush)FindResource("TextFillColorTertiaryBrush"),
+                Foreground = (System.Windows.Media.Brush)FindResource("TextFillColorSecondaryBrush"),
                 FontStyle = FontStyles.Italic,
                 Margin = new Thickness(0, 8, 0, 0)
             });
         }
-
-        // Botón limpiar siempre visible
-        var btnLimpiarFiltros = new Button
-        {
-            Content = "Limpiar filtros",
-            Padding = new Thickness(10, 6, 10, 6),
-            Margin = new Thickness(16, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Bottom
-        };
-        btnLimpiarFiltros.Click += (_, _) => LimpiarFiltros();
-        PanelFiltros.Children.Add(btnLimpiarFiltros);
     }
 
     private void LimpiarFiltros()
@@ -215,6 +250,7 @@ public partial class EspacioConsultaView : UserControl
     {
         if (AppState.Instance.ConsultaEjecutor is null)
         {
+            MostrarEstadoSegunEntorno();
             ((MainWindow)Application.Current.MainWindow).Notificar("No hay conexión SQL activa. Configure la conexión primero.", "error");
             return;
         }
@@ -228,7 +264,8 @@ public partial class EspacioConsultaView : UserControl
         Overlay.Visibility = Visibility.Visible;
         BtnCancelar.Visibility = Visibility.Visible;
         Progreso.Visibility = Visibility.Visible;
-        PanelResumen.Visibility = Visibility.Collapsed;
+        EstadoSinConexion.Visibility = Visibility.Collapsed;
+        EstadoVacio.Visibility = Visibility.Collapsed;
         GridResultados.Columns.Clear();
         GridResultados.ItemsSource = null;
 
@@ -264,6 +301,8 @@ public partial class EspacioConsultaView : UserControl
             Overlay.Visibility = Visibility.Collapsed;
             BtnCancelar.Visibility = Visibility.Collapsed;
             Progreso.Visibility = Visibility.Collapsed;
+            if (_resultadoActual is null)
+                MostrarEstadoSegunEntorno();
         }
     }
 
@@ -271,7 +310,12 @@ public partial class EspacioConsultaView : UserControl
     {
         if (_resultadoActual is null) return;
 
-        // Columnas dinámicas
+        EstadoSinConexion.Visibility = Visibility.Collapsed;
+        EstadoVacio.Visibility = Visibility.Collapsed;
+
+        // Columnas dinámicas con alineación profesional (§4): importes y
+        // cantidades a la derecha con formato numérico; fechas con formato
+        // corto; identificadores compactos; texto proporcional.
         GridResultados.Columns.Clear();
         foreach (var col in _resultadoActual.Columnas)
         {
@@ -279,8 +323,35 @@ public partial class EspacioConsultaView : UserControl
             {
                 Header = col,
                 Binding = new Binding("[" + col + "]") { TargetNullValue = "" },
-                Width = new DataGridLength(1, DataGridLengthUnitType.Star)
             };
+
+            if (EsColumnaImporte(col))
+            {
+                txtCol.Binding.StringFormat = "N2";
+                txtCol.Width = new DataGridLength(110);
+                txtCol.ElementStyle = EstiloAlineado(HorizontalAlignment.Right);
+            }
+            else if (EsColumnaCantidad(col))
+            {
+                txtCol.Binding.StringFormat = "N2";
+                txtCol.Width = new DataGridLength(110);
+                txtCol.ElementStyle = EstiloAlineado(HorizontalAlignment.Right);
+            }
+            else if (EsColumnaFecha(col))
+            {
+                txtCol.Binding.StringFormat = "dd/MM/yyyy";
+                txtCol.Width = new DataGridLength(105);
+            }
+            else if (EsColumnaIdentificador(col))
+            {
+                txtCol.Width = new DataGridLength(95);
+                txtCol.ElementStyle = EstiloAlineado(HorizontalAlignment.Right);
+            }
+            else
+            {
+                txtCol.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+                txtCol.MinWidth = 140;
+            }
             GridResultados.Columns.Add(txtCol);
         }
 
@@ -288,12 +359,36 @@ public partial class EspacioConsultaView : UserControl
         var filasView = _resultadoActual.Filas.Select(f => new FilaResultado(f)).ToList();
         GridResultados.ItemsSource = filasView;
 
-        PanelResumen.Visibility = Visibility.Visible;
-        TxtTotalFilas.Text = $"Total: {_resultadoActual.TotalFilas:N0} filas";
-        TxtDuracion.Text = $"Duración: {_resultadoActual.Duracion.TotalMilliseconds:0} ms";
-        TxtPaginaActual.Text = $"Página {_resultadoActual.Pagina} de {_resultadoActual.TotalPaginas}";
+        // Barra única de resultados (junto a la paginación, sin caja aparte).
         TxtInfoPagina.Text = $"{_resultadoActual.TotalFilas:N0} registros · {_resultadoActual.Duracion.TotalMilliseconds:0} ms";
+        TxtPaginaActual.Text = $"Página {_resultadoActual.Pagina} de {_resultadoActual.TotalPaginas}";
     }
+
+    /// <summary>Importes/valores monetarios: derecha con formato N2.</summary>
+    private static bool EsColumnaImporte(string col) =>
+        col.Contains("Importe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Cantidades y saldos: derecha con formato N2.</summary>
+    private static bool EsColumnaCantidad(string col) =>
+        col.Contains("Cantidad", StringComparison.OrdinalIgnoreCase)
+        || col.Contains("Adeudo", StringComparison.OrdinalIgnoreCase)
+        || col.Contains("Saldo", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Fechas: formato corto dd/MM/yyyy.</summary>
+    private static bool EsColumnaFecha(string col) =>
+        col.Contains("Fecha", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Identificadores numéricos (nº documento, cuenta, acta): compactos.</summary>
+    private static bool EsColumnaIdentificador(string col) =>
+        col.Contains("Numero", StringComparison.OrdinalIgnoreCase)
+        || col.Contains("Acta", StringComparison.OrdinalIgnoreCase)
+        || col.Equals("Cuenta", StringComparison.OrdinalIgnoreCase);
+
+    private static Style EstiloAlineado(HorizontalAlignment alineacion) => new()
+    {
+        TargetType = typeof(TextBlock),
+        Setters = { new Setter(TextBlock.HorizontalAlignmentProperty, alineacion) },
+    };
 
     private void BtnCancelar_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
@@ -383,8 +478,8 @@ public partial class EspacioConsultaView : UserControl
         LimpiarFiltros();
         GridResultados.Columns.Clear();
         GridResultados.ItemsSource = null;
-        PanelResumen.Visibility = Visibility.Collapsed;
         _resultadoActual = null;
+        MostrarEstadoSegunEntorno();
     }
 
     // ───────────── Paginación ─────────────
