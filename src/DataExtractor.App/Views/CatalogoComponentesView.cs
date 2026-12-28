@@ -93,8 +93,25 @@ public sealed class CatalogoComponentesView : UserControl
     private void Redibujar()
     {
         _lista.Children.Clear();
-        foreach (var c in _catalogo.Listar())
+        var componentes = _catalogo.Listar();
+        foreach (var c in componentes)
             _lista.Children.Add(CrearTarjeta(c));
+        // MISIÓN 015: los archivos que el catálogo no pudo cargar se muestran (antes desaparecían sin rastro).
+        if (_catalogo.ArchivosIgnorados.Count > 0)
+        {
+            var aviso = new Border
+            {
+                Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(6),
+                Background = TryFindResource("SystemFillColorCautionBackgroundBrush") as Brush,
+                Child = new TextBlock
+                {
+                    Text = "Archivos no cargados (se conservan en la carpeta del catálogo): " + string.Join(" · ", _catalogo.ArchivosIgnorados),
+                    FontSize = 11, TextWrapping = TextWrapping.Wrap,
+                },
+            };
+            aviso.SetValue(AutomationProperties.NameProperty, "Aviso de archivos de componentes no cargados");
+            _lista.Children.Add(aviso);
+        }
     }
 
     private Border CrearTarjeta(ComponenteAnalitico c)
@@ -140,13 +157,32 @@ public sealed class CatalogoComponentesView : UserControl
             botones.Children.Add(b);
         }
         Boton("Editar", () => Editar(c), $"Editar componente {c.Nombre}");
-        Boton("Duplicar", () => { try { _catalogo.Guardar(c.Clonar(c.Nombre + " (copia)")); Notificar($"Componente duplicado: «{c.Nombre} (copia)»"); Redibujar(); } catch (Exception ex) { Notificar(ex.Message, "error"); } });
-        Boton(c.Activo ? "Desactivar" : "Activar", () => { try { c.Activo = !c.Activo; if (!c.EsSistema) { _catalogo.Guardar(c); Redibujar(); } else Notificar("Las plantillas del sistema permanecen activas: duplíquela para personalizar.", "aviso"); } catch (Exception ex) { Notificar(ex.Message, "error"); } });
+        Boton("Duplicar", () => { try { _catalogo.Guardar(c.Clonar(c.Nombre + " (copia)")); Notificar($"Componente duplicado: «{c.Nombre} (copia)»"); Redibujar(); } catch (Exception ex) { Notificar(ex.Message, "error"); } }, $"Duplicar componente {c.Nombre}");
+        Boton(c.Activo ? "Desactivar" : "Activar", () =>
+        {
+            try
+            {
+                // MISIÓN 015: las plantillas del sistema nunca se desactivan (antes el indicador quedaba
+                // invertido en memoria durante toda la sesión, contradiciendo el aviso).
+                if (c.EsSistema) { Notificar("Las plantillas del sistema permanecen activas: duplíquela para personalizar.", "aviso"); return; }
+                c.Activo = !c.Activo;
+                _catalogo.Guardar(c);
+                Redibujar();
+            }
+            catch (Exception ex) { Notificar(ex.Message, "error"); }
+        }, $"{(c.Activo ? "Desactivar" : "Activar")} componente {c.Nombre}"); // MISIÓN 015: nombre de automatización único (lectores de pantalla y smoke)
         Boton("Previsualizar", () => _ = Previsualizar(c), $"Previsualizar componente {c.Nombre}");
         if (!c.EsSistema)
-            Boton("Eliminar", () => { if (_catalogo.Eliminar(c.Id)) { Notificar($"Componente «{c.Nombre}» eliminado."); Redibujar(); } });
+            Boton("Eliminar", () =>
+            {
+                // MISIÓN 015: acción destructiva con confirmación; el archivo se conserva renombrado (.eliminado-…).
+                if (MessageBox.Show($"¿Eliminar el componente «{c.Nombre}»?\nLos dashboards que lo usen mostrarán «Componente no encontrado». El archivo se conserva en la carpeta del catálogo como .eliminado-…",
+                        "Eliminar componente", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (_catalogo.Eliminar(c.Id)) { Notificar($"Componente «{c.Nombre}» eliminado (archivo conservado como .eliminado-…)."); Redibujar(); }
+                else Notificar("No se pudo eliminar el componente.", "error");
+            }, $"Eliminar componente {c.Nombre}");
         else
-            Boton("Restaurar original", () => Notificar($"Plantilla «{c.Nombre}» intacta (las plantillas del sistema no se modifican: los derivados conservan su configuración)."));
+            Boton("Restaurar original", () => Notificar($"Plantilla «{c.Nombre}» intacta (las plantillas del sistema no se modifican: los derivados conservan su configuración)."), $"Restaurar original de {c.Nombre}");
         Boton("Añadir al dashboard", () => _alAnadirAlDashboard(c), $"Añadir al dashboard el componente {c.Nombre}");
         sp.Children.Add(botones);
         return border;
@@ -209,7 +245,9 @@ public sealed class CatalogoComponentesView : UserControl
     private void Editar(ComponenteAnalitico c, bool esNuevo = false)
     {
         var esSistema = c.EsSistema;
-        var trabajo = esSistema ? c.Clonar(c.Nombre + " (copia)") : c;
+        // MISIÓN 015: se edita SIEMPRE una copia; «Cancelar» no deja rastro en el componente vivo
+        // (antes los cambios de signo, operandos, severidad o frecuencia se aplicaban al objeto en memoria).
+        var trabajo = esSistema ? c.Clonar(c.Nombre + " (copia)") : c.Copiar();
         if (esSistema) Notificar("Las plantillas del sistema no se editan: se edita una COPIA derivada.", "aviso");
 
         var ventana = new Window
@@ -354,7 +392,15 @@ public sealed class CatalogoComponentesView : UserControl
                 trabajo.ModoCuentaIndividual = chkIndividual.IsChecked == true;
                 trabajo.RangoDesde = txtDesde.Text.Trim();
                 trabajo.RangoHasta = txtHasta.Text.Trim();
-                trabajo.Tolerancia = decimal.TryParse(txtTolerancia.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var tol) ? tol : 0m;
+                var txtTol = txtTolerancia.Text.Trim();
+                if (!(decimal.TryParse(txtTol, NumberStyles.Number, CultureInfo.CurrentCulture, out var tol)
+                      || decimal.TryParse(txtTol, NumberStyles.Number, CultureInfo.InvariantCulture, out tol)))
+                {
+                    // MISIÓN 015: antes «0,5» en una cultura con coma se convertía en silencio en 0 (exacto).
+                    Notificar("Tolerancia no válida: use un número (p. ej. 0,50). No se guardó nada.", "error");
+                    return;
+                }
+                trabajo.Tolerancia = tol;
             }
             try
             {

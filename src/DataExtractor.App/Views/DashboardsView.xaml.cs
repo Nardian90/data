@@ -60,7 +60,10 @@ public partial class DashboardsView : UserControl
     private DetalleComponenteView? _detalleComponente;
     private readonly DataExtractor.Core.Contabilidad.CatalogoComponentes _catalogoComponentes = new();
     private readonly DataExtractor.Core.Contabilidad.EvaluadorComponentes _evaluadorComponentes = new();
-    private DataExtractor.Core.Contabilidad.DatosContables? _datosContables;
+    /// <summary>Modelo contable por conjunto de filtros efectivos (MISIÓN 015: un widget de componente con
+    /// «filtros propios» evalúa sobre SU modelo; antes todos usaban el modelo de los filtros globales).</summary>
+    private readonly Dictionary<string, DataExtractor.Core.Contabilidad.DatosContables> _modelosComponentes = new(StringComparer.OrdinalIgnoreCase);
+    private List<DataExtractor.Core.Contabilidad.ComponenteAnalitico>? _componentesRefrescar;
     private DataExtractor.Core.Contabilidad.MotorContableSql? _motorContableSql;
 
     // ── filtros: estado aplicado vs pendiente (P1: aplicar por pasos, cancelar cambios) ──
@@ -247,6 +250,12 @@ public partial class DashboardsView : UserControl
 
     private void CrearNueva()
     {
+        try { CrearNuevaCore(); }
+        catch (Exception ex) { Notificar("No se pudo crear la plantilla: " + ex.Message, "error"); }
+    }
+
+    private void CrearNuevaCore()
+    {
         var nueva = new PlantillaDashboard
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -263,9 +272,13 @@ public partial class DashboardsView : UserControl
 
     private void Eliminar(PlantillaDashboard p)
     {
+        // MISIÓN 015: confirmación antes de una acción destructiva; el archivo se conserva renombrado (.eliminado-…).
+        if (MessageBox.Show($"¿Eliminar la plantilla «{p.Nombre}» ({p.Widgets.Count} widgets)?\nEl archivo se conserva en la carpeta de plantillas como .eliminado-…",
+                "Eliminar plantilla", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
-            if (_store.Eliminar(p.Id)) { Notificar($"Plantilla «{p.Nombre}» eliminada."); CargarGaleria(); }
+            if (_store.Eliminar(p.Id)) { Notificar($"Plantilla «{p.Nombre}» eliminada (archivo conservado como .eliminado-…)."); CargarGaleria(); }
+            else Notificar("No se pudo eliminar la plantilla.", "error");
         }
         catch (Exception ex) { Notificar("No se pudo eliminar: " + ex.Message, "error"); }
     }
@@ -658,6 +671,7 @@ public partial class DashboardsView : UserControl
     private async Task RefrescarAsync()
     {
         if (_plantillaActiva is null || _vista is null) return;
+        _componentesRefrescar = null;
         var prov = Proveedor;
         if (prov is null)
         {
@@ -680,11 +694,19 @@ public partial class DashboardsView : UserControl
 
             // MISIÓN 014: modelo contable compartido por los componentes del catálogo
             // (UNA consulta agregada para todos los KPI/cuadres/jerarquía del dashboard)
-            if (_plantillaActiva.Widgets.Any(w => w.Visible && w.ComponenteId is { Length: > 0 }))
+            _modelosComponentes.Clear();
+            _componentesRefrescar = null;
+            var clavesComponentes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in _plantillaActiva.Widgets.Where(x => x.Visible && x.ComponenteId is { Length: > 0 }))
             {
+                var claveModelo = FiltrosEfectivos(w).Resumen();
+                if (!clavesComponentes.Add(claveModelo)) continue;
                 _motorContableSql ??= new DataExtractor.Core.Contabilidad.MotorContableSql(AppState.Instance.CadenaConexionActiva!);
-                _datosContables = await _motorContableSql.CargarAsync(_filtrosAplicados.Analiticos, ct);
+                var modelo = await _motorContableSql.CargarAsync(FiltrosEfectivos(w), ct);
+                _modelosComponentes[claveModelo] = modelo;
                 consultas++;
+                if (modelo.RegistrosIgnorados > 0)
+                    Notificar($"Atención: {modelo.RegistrosIgnorados} filas de la fuente no se pudieron interpretar (año no numérico o cuenta vacía) y NO forman parte de los cálculos.", "aviso");
             }
 
             // una consulta por (definición, filtros efectivos): los widgets que heredan
@@ -746,7 +768,8 @@ public partial class DashboardsView : UserControl
     /// (estado con severidad; evaluación individual cuando el modo lo exige, §7.2).</summary>
     private void RenderizarComponente(InstanciaWidget w, ContentControl contenido)
     {
-        var comp = _catalogoComponentes.Listar().FirstOrDefault(c => c.Id == w.ComponenteId);
+        _componentesRefrescar ??= _catalogoComponentes.Listar(); // una sola lectura del catálogo por refresco (MISIÓN 015)
+        var comp = _componentesRefrescar.FirstOrDefault(c => c.Id == w.ComponenteId);
         if (comp is null)
         {
             contenido.Content = new TextBlock { Text = "Componente no encontrado en el catálogo (puede haber sido eliminado).", Opacity = 0.7, TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
@@ -757,7 +780,7 @@ public partial class DashboardsView : UserControl
             contenido.Content = new TextBlock { Text = "Componente inactivo.", Opacity = 0.7, FontSize = 11.5 };
             return;
         }
-        if (_datosContables is null)
+        if (!_modelosComponentes.TryGetValue(FiltrosEfectivos(w).Resumen(), out var _datosContables))
         {
             contenido.Content = new TextBlock { Text = "Sin datos contables cargados (conexión).", Opacity = 0.7, FontSize = 11.5 };
             return;
@@ -765,7 +788,8 @@ public partial class DashboardsView : UserControl
         var sp = new StackPanel();
         var ver = new Button { Content = "Ver detalle →", Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 3, 8, 3), FontSize = 10.5 };
         ver.SetValue(AutomationProperties.NameProperty, $"Abrir detalle del componente {comp.Nombre}");
-        ver.Click += (_, _) => AbrirDetalleComponente(comp);
+        var widgetDetalle = w;
+        ver.Click += (_, _) => AbrirDetalleComponente(comp, widgetDetalle);
 
         if (comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi)
         {
@@ -775,11 +799,20 @@ public partial class DashboardsView : UserControl
                 contenido.Content = new TextBlock { Text = "Error: " + r.Error, Opacity = 0.7 };
                 return;
             }
-            sp.Children.Add(new TextBlock { Text = (r.Valor ?? 0m).ToString("N2", CultureInfo.CurrentCulture), FontSize = 26, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(new TextBlock { Text = $"Valor a {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)} {EjercicioSeleccionado}", FontSize = 11, Opacity = 0.75 });
+            // MISIÓN 015: sin registros considerados NO se muestra un 0,00 fabricado — se distingue «sin datos».
+            var sinDatos = r.Valor is null;
             sp.Children.Add(new TextBlock
             {
-                Text = r.VariacionAbsoluta is { } v ? $"Variación: {v.ToString("N2", CultureInfo.CurrentCulture)} ({r.VariacionPorcentual:0.##}%)" : "Variación: sin base anterior",
+                Text = sinDatos ? "Sin datos" : r.Valor!.Value.ToString("N2", CultureInfo.CurrentCulture),
+                FontSize = sinDatos ? 20 : 26, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            sp.Children.Add(new TextBlock { Text = sinDatos
+                ? $"No hay registros de «{(comp.CuentaKpi is null ? "" : comp.CuentaKpi.Prefijo.Trim() + (comp.CuentaKpi.TodasLasSubcuentas ? "*" : ""))}» hasta {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)} {EjercicioSeleccionado} con los filtros aplicados"
+                : $"Valor a {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)} {EjercicioSeleccionado} · {r.RegistrosConsiderados:N0} registros considerados",
+                FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock
+            {
+                Text = r.VariacionAbsoluta is { } v ? $"Variación: {v.ToString("N2", CultureInfo.CurrentCulture)} ({r.VariacionPorcentual:0.##}%)" : "Variación: sin base anterior con datos",
                 FontSize = 11, Opacity = 0.75,
             });
             if (r.VariacionAbsoluta is { } v2 && v2 < 0)
@@ -817,7 +850,11 @@ public partial class DashboardsView : UserControl
                 _ => (Brush?)TryFindResource("TextFillColorSecondaryBrush"),
             };
             sp.Children.Add(new TextBlock { Text = r.Estado.ToString(), FontSize = 24, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), Foreground = color });
+            if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes)
+                sp.Children.Add(new TextBlock { Text = "Algún operando no tiene registros en el período: la relación no puede evaluarse (no es un cumplimiento ni un incumplimiento).", FontSize = 10.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             sp.Children.Add(new TextBlock { Text = $"esperado {r.Esperado:N2} · obtenido {r.Obtenido:N2} · diferencia {r.Diferencia:N2} (tolerancia {comp.Tolerancia:0.##})", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable && r.Error != null)
+                sp.Children.Add(new TextBlock { Text = r.Error, FontSize = 10.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.ErrorCalculo && r.Error != null)
                 sp.Children.Add(new TextBlock { Text = r.Error, FontSize = 10.5, Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap });
             sp.Children.Add(new TextBlock { Text = $"Severidad {comp.Severidad} · {comp.Frecuencia}", FontSize = 10.5, Opacity = 0.65 });
@@ -835,12 +872,14 @@ public partial class DashboardsView : UserControl
                 // añade el componente como widget del dashboard actual (misión §8.10)
                 if (_plantillaActiva is null) return;
                 var destino = _plantillaActiva;
-                if (destino.EsSistema)
+                try
                 {
-                    destino = destino.Clonar(Guid.NewGuid().ToString("N"), destino.Nombre + " (copia)", "Personal");
-                    _store.Guardar(destino);
-                    _plantillaActiva = destino;
-                }
+                    if (destino.EsSistema)
+                    {
+                        destino = destino.Clonar(Guid.NewGuid().ToString("N"), destino.Nombre + " (copia)", "Personal");
+                        _store.Guardar(destino);
+                        _plantillaActiva = destino;
+                    }
                 destino.Widgets.Add(new InstanciaWidget
                 {
                     DefinicionId = "componente",
@@ -856,16 +895,20 @@ public partial class DashboardsView : UserControl
                 _store.Guardar(destino);
                 Notificar($"Componente «{comp.Nombre}» añadido al dashboard como widget.");
                 AbrirPlantilla(destino);
+                }
+                catch (Exception ex) { Notificar("No se pudo añadir el componente al dashboard: " + ex.Message, "error"); }
             });
         Raiz.Children.Clear();
         Raiz.Children.Add(vista);
     }
 
-    private void AbrirDetalleComponente(DataExtractor.Core.Contabilidad.ComponenteAnalitico comp)
+    private void AbrirDetalleComponente(DataExtractor.Core.Contabilidad.ComponenteAnalitico comp, InstanciaWidget? widget = null)
     {
-        if (_datosContables is null || _motorContableSql is null) { Notificar("El detalle requiere el modelo contable cargado (conexión).", "aviso"); return; }
+        var claveModelo = widget is null ? _filtrosAplicados.Analiticos.Resumen() : FiltrosEfectivos(widget).Resumen();
+        if (!_modelosComponentes.TryGetValue(claveModelo, out var modeloDetalle) || _motorContableSql is null) { Notificar("El detalle requiere el modelo contable cargado (conexión).", "aviso"); return; }
         _detalle?.Detener();
-        _detalleComponente = new DetalleComponenteView(comp, EjercicioSeleccionado, PeriodoSeleccionado, _datosContables, _motorContableSql, VolverADesdeDetalle)
+        _detalleComponente?.Dispose();
+        _detalleComponente = new DetalleComponenteView(comp, EjercicioSeleccionado, PeriodoSeleccionado, modeloDetalle, _motorContableSql, VolverADesdeDetalle)
         { Margin = new Thickness(0) };
         Raiz.Children.Clear();
         Raiz.Children.Add(_detalleComponente);
@@ -945,9 +988,10 @@ public partial class DashboardsView : UserControl
                 gv.Columns.Add(new GridViewColumn { Header = "Acumulado", DisplayMemberBinding = new Binding("Acumulado") { StringFormat = "N" + w.Config.Decimales }, Width = 120 });
                 lv.View = gv;
                 lv.ItemsSource = filas;
+                // MISIÓN 015: localización robusta del contenedor (ascendiendo por el árbol visual).
                 lv.MouseDoubleClick += (_, e) =>
                 {
-                    if (e.OriginalSource is DependencyObject d && ItemsControl.ItemsControlFromItemContainer(d) is ListView l && l.SelectedItem is FilaDesglose f)
+                    if (e.OriginalSource is DependencyObject d && DetalleComponenteView.EncontrarPadre<ListViewItem>(d) is { } item && item.DataContext is FilaDesglose f)
                         AbrirDetalle(w, null, f.Codigo.Length <= 3 ? f.Codigo : null, f.Codigo.Length > 3 ? f.Codigo : null);
                 };
                 contenido.Content = lv;

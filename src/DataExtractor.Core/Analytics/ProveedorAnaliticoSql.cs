@@ -65,7 +65,7 @@ FROM dbo.AsaldoCtacentro
             // (1) máximo mes con datos del ejercicio para distinguir SinRegistros de NoDisponible
             int? mesMax = null;
             await using (var cmd = new SqlCommand(
-                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej", cn) { CommandTimeout = _timeout })
+                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej AND {NoCierre}", cn) { CommandTimeout = _timeout })
             {
                 cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
                 var o = await cmd.ExecuteScalarAsync(ct);
@@ -78,7 +78,7 @@ FROM dbo.AsaldoCtacentro
             var sql = $"""
                 SELECT [Mes.] AS Mes, {Medida} AS Total, COUNT(*) AS Registros
                 FROM {Origen}
-                WHERE TRY_CONVERT(int, [Año]) = @ej AND {Predicado(definicionId, includePrefixo: true)}{PredicadoFiltros(filtros)}
+                WHERE TRY_CONVERT(int, [Año]) = @ej AND {NoCierre} AND {Predicado(definicionId, includePrefixo: true)}{PredicadoFiltros(filtros)}
                 GROUP BY [Mes.];
                 """;
             await using var cmd2 = new SqlCommand(sql, cn) { CommandTimeout = _timeout };
@@ -121,7 +121,7 @@ FROM dbo.AsaldoCtacentro
 
             int? mesMax = null;
             await using (var cmd = new SqlCommand(
-                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej", cn) { CommandTimeout = _timeout })
+                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej AND {NoCierre}", cn) { CommandTimeout = _timeout })
             {
                 cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
                 var o = await cmd.ExecuteScalarAsync(ct);
@@ -132,7 +132,7 @@ FROM dbo.AsaldoCtacentro
             var sql = $"""
                 SELECT LEFT({ColCuenta}, 3) AS Cuenta, [Mes.] AS Mes, {Medida} AS Total, COUNT(*) AS Registros
                 FROM {Origen}
-                WHERE TRY_CONVERT(int, [Año]) = @ej AND LEFT({ColCuenta}, 3) BETWEEN '700' AND '731'{PredicadoFiltros(filtros)}
+                WHERE TRY_CONVERT(int, [Año]) = @ej AND {NoCierre} AND LEFT({ColCuenta}, 3) BETWEEN '700' AND '731'{PredicadoFiltros(filtros)}
                 GROUP BY LEFT({ColCuenta}, 3), [Mes.]
                 ORDER BY Cuenta, Mes;
                 """;
@@ -197,10 +197,11 @@ FROM dbo.AsaldoCtacentro
             await using (var cmd = new SqlCommand($"""
                 SELECT {Medida} FROM {Origen}
                 WHERE LEFT({ColCuenta}, 3) = '731'
-                  AND ( (TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte ){PredicadoFiltros(filtros)}
+                  AND {HastaCorteRegla51}{PredicadoFiltros(filtros)}
                 """, cn) { CommandTimeout = _timeout })
             {
                 cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
                 EnlazarFiltros(cmd, filtros);
                 var o = await cmd.ExecuteScalarAsync(ct);
                 r.AcumuladoDesdeInicio = o == DBNull.Value ? 0m : (decimal)o;
@@ -209,7 +210,7 @@ FROM dbo.AsaldoCtacentro
             await using (var cmd = new SqlCommand($"""
                 SELECT {Medida} FROM {Origen}
                 WHERE LEFT({ColCuenta}, 3) = '731'
-                  AND TRY_CONVERT(int, [Año]) = @ej AND [Mes.] = @mes{PredicadoFiltros(filtros)}
+                  AND TRY_CONVERT(int, [Año]) = @ej AND [Mes.] = @mes AND {NoCierre}{PredicadoFiltros(filtros)}
                 """, cn) { CommandTimeout = _timeout })
             {
                 cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
@@ -222,11 +223,12 @@ FROM dbo.AsaldoCtacentro
             await using (var cmd = new SqlCommand($"""
                 SELECT {ColCuenta}, {Medida}, COUNT(*) FROM {Origen}
                 WHERE LEFT({ColCuenta}, 3) = '731'
-                  AND ( (TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte ){PredicadoFiltros(filtros)}
+                  AND {HastaCorteRegla51}{PredicadoFiltros(filtros)}
                 GROUP BY {ColCuenta} ORDER BY {ColCuenta};
                 """, cn) { CommandTimeout = _timeout })
             {
                 cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
                 EnlazarFiltros(cmd, filtros);
                 await using var rd = await cmd.ExecuteReaderAsync(ct);
                 while (await rd.ReadAsync(ct))
@@ -246,7 +248,7 @@ FROM dbo.AsaldoCtacentro
         var sql = $"""
             SELECT {ColCuenta}, MAX([Expr1]), {Medida}, COUNT(*) FROM {Origen}
             WHERE LEFT({ColCuenta}, 3) = @pref AND TRY_CONVERT(int, [Año]) = @ej
-              AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
+              AND {NoCierre} AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
             GROUP BY {ColCuenta} ORDER BY {ColCuenta};
             """;
         return await DesgloseGenericoAsync(sql, cmd =>
@@ -264,7 +266,7 @@ FROM dbo.AsaldoCtacentro
         var sql = $"""
             SELECT {ColSub}, MAX([Desc Subelemento]), {Medida}, COUNT(*) FROM {Origen}
             WHERE {ColSub} LIKE @pref + '%' AND TRY_CONVERT(int, [Año]) = @ej
-              AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
+              AND {NoCierre} AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
             GROUP BY {ColSub} ORDER BY {ColSub};
             """;
         return await DesgloseGenericoAsync(sql, cmd =>
@@ -282,7 +284,7 @@ FROM dbo.AsaldoCtacentro
         var sql = $"""
             SELECT LEFT({ColCuenta}, 3), MAX([Expr1]), {Medida}, COUNT(*) FROM {Origen}
             WHERE LEFT({ColCuenta}, 3) BETWEEN '800' AND '900' AND TRY_CONVERT(int, [Año]) = @ej
-              AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
+              AND {NoCierre} AND (@mes IS NULL OR [Mes.] = @mes){PredicadoFiltros(filtros)}
             GROUP BY LEFT({ColCuenta}, 3) ORDER BY LEFT({ColCuenta}, 3);
             """;
         return await DesgloseGenericoAsync(sql, cmd =>
@@ -338,15 +340,16 @@ FROM dbo.AsaldoCtacentro
         }
         if (periodo is int mes)
         {
-            pred.Add("[Mes.] = @mes");
+            pred.Add($"[Mes.] = @mes AND {NoCierre}");
             pars["@mes"] = mes;
         }
         if (corteEjercicio is int cj && cortePeriodo is int cm)
         {
             // Detalle del saldo acumulado (cuenta 731): todos los movimientos que forman
             // el saldo hasta el corte seleccionado (regla §14.C, acumulación desde el inicio).
-            pred.Add("(TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte");
+            pred.Add(HastaCorteRegla51);
             pars["@corte"] = cj * 12 + cm;
+            pars["@ej"] = cj;
         }
         AgregarFiltrosDetalle(pred, pars, filtros);
         var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
@@ -369,11 +372,12 @@ FROM dbo.AsaldoCtacentro
         if (prefijoCuenta is { Length: > 0 }) { pred.Add($"{ColCuenta} LIKE @cta + '%'"); pars["@cta"] = prefijoCuenta; }
         if (prefijoSubelemento is { Length: > 0 }) { pred.Add($"{ColSub} LIKE @sub + '%'"); pars["@sub"] = prefijoSubelemento; }
         if (ejercicio is int ej) { pred.Add("TRY_CONVERT(int, [Año]) = @ej"); pars["@ej"] = ej; }
-        if (periodo is int mes) { pred.Add("[Mes.] = @mes"); pars["@mes"] = mes; }
+        if (periodo is int mes) { pred.Add($"[Mes.] = @mes AND {NoCierre}"); pars["@mes"] = mes; }
         if (corteEjercicio is int cj && cortePeriodo is int cm)
         {
-            pred.Add("(TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte");
+            pred.Add(HastaCorteRegla51);
             pars["@corte"] = cj * 12 + cm;
+            pars["@ej"] = cj;
         }
         AgregarFiltrosDetalle(pred, pars, filtros);
         var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
@@ -466,11 +470,21 @@ FROM dbo.AsaldoCtacentro
         var lista = new List<(string, string)>();
         int total = 0;
         const string filtro = "WHERE [C Costo] LIKE @q + '%' OR [Desc C Costo] LIKE '%' + @q + '%'";
+        // MISIÓN 015: las filas SIN centro de costo (NULL) también son seleccionables; antes quedaban fuera
+        // del catálogo y de cualquier filtro «IN (...)», omitiendo en silencio parte de los movimientos.
+        const string descSinCentro = "Registros sin centro de costo asignado";
+        var q = (texto ?? "").Trim();
+        bool incluirSinCentro;
+        await using (var cmd = new SqlCommand($"SELECT COUNT(*) FROM {Origen} WHERE [C Costo] IS NULL", cn) { CommandTimeout = _timeout })
+            incluirSinCentro = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct)) > 0
+                && (q.Length == 0 || FiltrosAnaliticos.SinCentroCosto.Contains(q, StringComparison.OrdinalIgnoreCase) || descSinCentro.Contains(q, StringComparison.OrdinalIgnoreCase));
         await using (var cmd = new SqlCommand($"SELECT COUNT(DISTINCT [C Costo]) FROM {Origen} {filtro}", cn) { CommandTimeout = _timeout })
         {
             cmd.Parameters.Add("@q", System.Data.SqlDbType.VarChar, 30).Value = texto ?? "";
-            total = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+            // el marcador cuenta como una coincidencia más (MISIÓN 015: antes se sumaba y se sobrescribía)
+            total = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) + (incluirSinCentro ? 1 : 0);
         }
+        if (incluirSinCentro) lista.Add((FiltrosAnaliticos.SinCentroCosto, descSinCentro));
         await using (var cmd = new SqlCommand($"""
             SELECT TOP (@lim) [C Costo], MAX([Desc C Costo]) FROM {Origen} {filtro} AND [C Costo] IS NOT NULL
             GROUP BY [C Costo] ORDER BY [C Costo];
@@ -537,12 +551,23 @@ FROM dbo.AsaldoCtacentro
     // Los valores de centros de costo y moneda provienen de catálogos consultados a
     // la propia base: se enlanzan como PARÁMETROS @ccN/@moneda (nunca concatenados).
 
+    /// <summary>«Cierre de Ejercicio» lleva [Mes.] = 12 en la fuente: NO es un movimiento de diciembre.
+    /// MISIÓN 015 (hallazgo P1): las consultas por mes no lo excluían, de modo que el cierre anual se sumaba a
+    /// diciembre (p. ej. ventas-900 de 2022 mostraba diciembre = +160 211 024,85 en lugar de −15 720 073,22).</summary>
+    private const string NoCierre = "[Mes] <> 'Cierre de Ejercicio'";
+
+    /// <summary>Cláusula «hasta el corte» según la regla 5.1 confirmada (cierres de ejercicios ANTERIORES +
+    /// movimientos ordinarios hasta el corte); sustituye a la suma de todas las filas ≤ corte, que mezclaba
+    /// los cierres con los movimientos (MISIÓN 015). Requiere los parámetros @ej y @corte.</summary>
+    private const string HastaCorteRegla51 =
+        "((([Mes] = 'Cierre de Ejercicio') AND (TRY_CONVERT(int, [Año]) < @ej)) OR (" + NoCierre + " AND ((TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte)))";
+
     /// <summary>Predicado SQL adicional por filtros dimensionales (vacío si no hay).</summary>
     private static string PredicadoFiltros(FiltrosAnaliticos? f)
     {
         var pred = new List<string>();
         if (f?.CentrosCosto is { Count: > 0 } cc)
-            pred.Add("[C Costo] IN (" + string.Join(", ", cc.Select((_, i) => "@cc" + i)) + ")");
+            pred.Add(FiltrosAnaliticos.PredicadoCentrosCosto(cc, i => "@cc" + i));
         if (f?.Moneda is { Length: > 0 } m)
             pred.Add("[Moneda] = @moneda");
         return pred.Count == 0 ? "" : " AND " + string.Join(" AND ", pred);
@@ -551,8 +576,11 @@ FROM dbo.AsaldoCtacentro
     private static void EnlazarFiltros(SqlCommand cmd, FiltrosAnaliticos? f)
     {
         if (f?.CentrosCosto is { Count: > 0 } cc)
-            for (int i = 0; i < cc.Count; i++)
-                cmd.Parameters.Add("@cc" + i, System.Data.SqlDbType.VarChar, 20).Value = cc[i];
+        {
+            var reales = FiltrosAnaliticos.CentrosReales(cc);
+            for (int i = 0; i < reales.Count; i++)
+                cmd.Parameters.Add("@cc" + i, System.Data.SqlDbType.VarChar, 20).Value = reales[i];
+        }
         if (f?.Moneda is { Length: > 0 } m)
             cmd.Parameters.Add("@moneda", System.Data.SqlDbType.NVarChar, 6).Value = m;
     }
@@ -562,8 +590,9 @@ FROM dbo.AsaldoCtacentro
     {
         if (f?.CentrosCosto is { Count: > 0 } cc)
         {
-            for (int i = 0; i < cc.Count; i++) pars["@cc" + i] = cc[i];
-            pred.Add("[C Costo] IN (" + string.Join(", ", cc.Select((_, i) => "@cc" + i)) + ")");
+            var reales = FiltrosAnaliticos.CentrosReales(cc);
+            for (int i = 0; i < reales.Count; i++) pars["@cc" + i] = reales[i];
+            pred.Add(FiltrosAnaliticos.PredicadoCentrosCosto(cc, i => "@cc" + i));
         }
         if (f?.Moneda is { Length: > 0 } m)
         {

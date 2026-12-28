@@ -112,6 +112,26 @@ public sealed class ParametrosAnaliticos
 /// </summary>
 public sealed class FiltrosAnaliticos
 {
+    /// <summary>Valor seleccionable que representa las filas con [C Costo] NULL (MISIÓN 015). No contiene
+    /// « — » para no chocar con el formato «código — descripción» del control de filtro.</summary>
+    public const string SinCentroCosto = "(sin centro de costo)";
+
+    /// <summary>Centros reales de la selección (sin el marcador «sin centro de costo»), en su orden.</summary>
+    public static IReadOnlyList<string> CentrosReales(IReadOnlyList<string>? seleccion) =>
+        seleccion?.Where(c => c != SinCentroCosto).ToList() ?? new List<string>();
+
+    /// <summary>Predicado SQL de centros de costo: «IN (@cc0…)» con los centros REALES (índices 0..n-1) y, si la
+    /// selección incluye el marcador, «OR [C Costo] IS NULL». Antes las filas sin centro quedaban excluidas de
+    /// cualquier filtro por centro (MISIÓN 015: 12 956 filas en la base real).</summary>
+    public static string PredicadoCentrosCosto(IReadOnlyList<string>? seleccion, Func<int, string> parametro)
+    {
+        var reales = CentrosReales(seleccion);
+        var partes = new List<string>();
+        if (reales.Count > 0) partes.Add("[C Costo] IN (" + string.Join(", ", reales.Select((_, i) => parametro(i))) + ")");
+        if (seleccion?.Contains(SinCentroCosto) == true) partes.Add("[C Costo] IS NULL");
+        return partes.Count == 0 ? "1 = 0" : "(" + string.Join(" OR ", partes) + ")";
+    }
+
     public IReadOnlyList<string>? CentrosCosto { get; set; }
     public string? Moneda { get; set; }
     public bool Vacio => (CentrosCosto is null || CentrosCosto.Count == 0) && string.IsNullOrEmpty(Moneda);
@@ -189,7 +209,7 @@ public static class DefinicionesAnaliticas
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Cuenta (prefijo 3)", "Mes" },
             FiltrosPermitidos = new List<string> { "ejercicio", "moneda", "centrocosto" },
-            Regla = "Cuentas con LEFT(Cuenta,3) BETWEEN '700' AND '731'; se considera incidencia todo valor distinto de cero. El cero se determina sobre el agregado sin redondear (misión §15.KPI3).",
+            Regla = "Cuentas con LEFT(Cuenta,3) BETWEEN '700' AND '731'; se considera incidencia todo valor distinto de cero. El cero se determina sobre el agregado sin redondear (misión §15.KPI3). «Cierre de Ejercicio» no es movimiento de diciembre y se excluye de las celdas mensuales (auditoría 015).",
             Notas = "La cuenta 731 aparece aquí por período (control) y en su KPI individual como saldo acumulado desde el inicio — criterios deliberadamente separados (misión §14.E).",
             Visualizaciones = new List<string> { "matriz", "kpi-tarjeta", "tabla" },
         },
@@ -202,7 +222,7 @@ public static class DefinicionesAnaliticas
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Cuenta (prefijo 3)", "Ejercicio", "Mes" },
             FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda", "centrocosto" },
-            Regla = "LEFT(Cuenta,3) = '731'; acumulación desde el inicio de los datos (sin reinicio anual). Fecha de corte = ejercicio/período seleccionados (misión §14.C).",
+            Regla = "LEFT(Cuenta,3) = '731'; saldo a la fecha de corte según la regla 5.1 confirmada: cierres de ejercicios anteriores + movimientos ordinarios del ejercicio hasta el período seleccionado; «Cierre de Ejercicio» nunca cuenta como movimiento de diciembre (auditoría 015, alineado con el motor contable).",
             Notas = "8 subcuentas reales 731… El «movimiento del período» es el agregado del período seleccionado y el «acumulado» incluye todo el histórico hasta el corte.",
             Visualizaciones = new List<string> { "kpi-tarjeta", "tabla" },
         },

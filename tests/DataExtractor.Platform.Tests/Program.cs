@@ -2411,6 +2411,285 @@ Console.WriteLine("\n[U24] WCAG: sanidad del cálculo + esquema de color Fluent 
 
 // ═════════════════════ RESUMEN ═════════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// MISIÓN 015 — AUDITORÍA ADVERSARIAL: pruebas de regresión de los defectos corregidos
+// (sintéticas, sin SQL: se ejecutan en el CI de Windows). Cada bloque reproduce el defecto
+// tal como se comportaba ANTES de la corrección y exige el comportamiento corregido.
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, jerarquía, catálogo (sintéticas, sin SQL) ════");
+{
+    // Helpers de excepciones (una lambda no se puede invocar directamente en C#).
+    static bool Lanza<T>(Action a) where T : Exception { try { a(); return false; } catch (T) { return true; } }
+    static bool NoLanza(Action a) { try { a(); return true; } catch { return false; } }
+    static string? MensajeDe<T>(Action a) where T : Exception { try { a(); return null; } catch (T ex) { return ex.Message; } }
+    var clasif015 = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine();
+    var motor015 = new DataExtractor.Core.Contabilidad.MotorSaldos(clasif015);
+    var ev015 = new DataExtractor.Core.Contabilidad.EvaluadorComponentes(clasif015);
+    static DataExtractor.Core.Contabilidad.MovimientoContable M(string c, int y, int mes, decimal i, bool cierre = false) =>
+        new() { Cuenta = c, Ejercicio = y, Mes = cierre ? 12 : mes, EsCierre = cierre, Importe = i };
+
+    // ── H-01 (P1): jerarquía con un código que es padre Y hoja (base real: 646, «6991   1», «6992   1») ──
+    var movs = new List<DataExtractor.Core.Contabilidad.MovimientoContable>
+    {
+        M("700", 2026, 3, 10m), M("700", 2026, 4, 2.5m),           // registros propios del padre
+        M("7000050", 2026, 3, 100m), M("7000051", 2026, 3, -40m),   // descendientes
+        M(" 7310010 ", 2026, 1, 5m), M("7310010", 2026, 2, 7m),     // espacios finales + código duplicado → una hoja
+    };
+    var raices = new DataExtractor.Core.Contabilidad.ConstructorJerarquia().Construir(movs);
+    var n700 = DataExtractor.Core.Contabilidad.NavegacionJerarquia.Buscar(raices, "700")!;
+    CheckEq("015-H01 jerarquía: padre+hoja suma propios + descendientes (antes perdía los propios)",
+        DataExtractor.Core.Contabilidad.NavegacionJerarquia.Importe(n700), 12.5m + 60m);
+    Check("015-H01 jerarquía: cuenta los registros propios y los descendientes",
+        DataExtractor.Core.Contabilidad.NavegacionJerarquia.RegistrosTotales(n700) == 4, $"registros={DataExtractor.Core.Contabilidad.NavegacionJerarquia.RegistrosTotales(n700)}");
+    Check("015-H01 jerarquía: el nodo se marca como padre y hoja (no virtual)", n700.EsPadreYHoja && !n700.EsVirtual);
+    CheckEq("015-H01 jerarquía: total general ≡ Σ de todos los registros (sin pérdida ni doble conteo)",
+        DataExtractor.Core.Contabilidad.NavegacionJerarquia.TotalGeneral(raices), movs.Sum(m => m.Importe));
+    Check("015-H01 jerarquía: registros del árbol ≡ número de movimientos",
+        raices.Sum(r => DataExtractor.Core.Contabilidad.NavegacionJerarquia.RegistrosTotales(r)) == movs.Count);
+    var c2 = new DataExtractor.Core.Contabilidad.ConstructorJerarquia { NivelesIntermedios = new[] { 2 } };
+    var r2 = c2.Construir(new[] { M("7000010", 2026, 1, 1m), M("70000", 2026, 1, 2m) });
+    var n70000 = DataExtractor.Core.Contabilidad.NavegacionJerarquia.Buscar(r2, "70000")!;
+    CheckEq("015-H01 jerarquía: nivel intermedio que existe como registro (70000) conserva su importe",
+        DataExtractor.Core.Contabilidad.NavegacionJerarquia.Importe(n70000), 3m);
+    CheckEq("015-H01 jerarquía: la raíz 700 agrega correctamente con niveles intermedios",
+        DataExtractor.Core.Contabilidad.NavegacionJerarquia.Importe(DataExtractor.Core.Contabilidad.NavegacionJerarquia.Buscar(r2, "700")!), 3m);
+    Check("015-H01 jerarquía: códigos malformados no rompen la construcción (vacío, letras, corto)",
+        NoLanza(() => { var rr = new DataExtractor.Core.Contabilidad.ConstructorJerarquia().Construir(new[] { M("", 2026, 1, 1m), M("A1", 2026, 1, 1m), M("7", 2026, 1, 1m) }); _ = rr.Count; }));
+
+    // ── H-21: clasificación de códigos vacíos/malformados sin excepción ──
+    Check("015-H21 clasificar código vacío: Desconocida, sin excepción",
+        clasif015.Clasificar("").Clasificacion == DataExtractor.Core.Contabilidad.ClasificacionCuenta.Desconocida
+        && clasif015.Clasificar("   ").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Real
+        && clasif015.Clasificar("A-1").Clasificacion == DataExtractor.Core.Contabilidad.ClasificacionCuenta.Desconocida);
+    var vacio = DataExtractor.Core.Contabilidad.DatosContables.Vacio;
+    Check("015-H21 un prefijo vacío nunca significa «todas las cuentas» (lanza ArgumentOutOfRange/ArgumentException)",
+        Lanza<ArgumentException>(() => motor015.Saldo(vacio, "", 2026, 1)));
+
+    // ── Datos sintéticos para el evaluador: real 700 (con cierres), nominal 900, 810 sin datos, memorándum ──
+    var dm = new DataExtractor.Core.Contabilidad.DatosContables
+    {
+        InicioHistorico = 2019,
+        Movimientos = new List<DataExtractor.Core.Contabilidad.MovimientoContable>
+        {
+            M("7000050", 2021, 5, -50m), M("7000050", 2021, 12, 50m, cierre: true),   // cierre(2021) = −ordinarios(2021)
+            M("7000050", 2022, 3, 20m),
+            M("7000060", 2022, 3, 5m),
+            M("9000010", 2026, 1, -100.50m), M("9000010", 2026, 2, -0.50m), M("9000010", 2026, 12, 101m, cierre: true),
+            M("0370010", 2026, 11, 30m), M("0990010", 2026, 11, -28m),
+            M("0990010", 2025, 12, 8m, cierre: true), M("0990010", 2025, 3, -8m),     // año cerrado: neto 0
+        },
+    };
+
+    // ── H-03 (P1): selector EXACTO de un cuadre respeta el tipo de cuenta, el mes de corte y excluye el cierre ──
+    var compExacto = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "cuadre exacto 900", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
+        Expresion = new() { new() { Signo = 1, Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "9000010", TodasLasSubcuentas = false } } },
+    };
+    var rExacto = ev015.EvaluarCuadre(compExacto, dm, 2026, 1);
+    Check("015-H03 selector exacto a enero = −100,50 (antes sumaba todo el año incluido el cierre y daba 0 → «Cumple»)",
+        rExacto.Obtenido == -100.50m && rExacto.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple, $"obtenido={rExacto.Obtenido}");
+    var rExactoReal = ev015.EvaluarCuadre(new() { Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
+        Expresion = new() { new() { Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "7000050", TodasLasSubcuentas = false } } } }, dm, 2022, 3);
+    Check("015-H03 selector exacto de cuenta REAL a 2022/03: cierres 2021 (50) + ordinarios 2022 (20) = 70; excluye la 7000060",
+        rExactoReal.Obtenido == 70m && rExactoReal.Detalle[0].Saldo!.CierresAnteriores == 50m && rExactoReal.Detalle[0].Saldo!.OrdinariosDelEjercicio == 20m,
+        $"obtenido={rExactoReal.Obtenido}");
+
+    // ── H-04 (P1): la serie del KPI respeta el selector exacto ──
+    var kpiExacto = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "kpi 700 exacto", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi,
+        CuentaKpi = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "7000050", TodasLasSubcuentas = false },
+    };
+    var rKpi = ev015.EvaluarKpi(kpiExacto, dm, 2022, 3);
+    Check("015-H04 KPI con selector exacto: valor y serie coherentes (antes la serie sumaba también las subcuentas)",
+        rKpi.Valor == 70m && rKpi.Serie!.Where(s => s.Valor is not null).All(s => s.Valor == 70m),
+        $"valor={rKpi.Valor} serie=[{string.Join(",", rKpi.Serie!.Where(s => s.Valor is not null).Select(s => s.Valor))}]");
+
+    // ── H-05: la frecuencia «Al cierre del año» se aplica ──
+    var compAnual = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "anual", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio,
+        Expresion = new() { new() { Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "099" } } },
+    };
+    Check("015-H05 cuadre anual en un mes ≠ 12 → NoAplicable (antes se evaluaba igual)",
+        ev015.EvaluarCuadre(compAnual, dm, 2025, 6).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable
+        && ev015.EvaluarCuadreIndividual(new() { Nombre = "i", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, ModoCuentaIndividual = true, RangoDesde = "710", RangoHasta = "799", Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio }, dm, 2025, 6).All(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable));
+    Check("015-H05 cuadre anual en diciembre se evalúa",
+        ev015.EvaluarCuadre(compAnual, dm, 2025, 12).Estado != DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable);
+
+    // ── H-06: un operando sin registros → DatosInsuficientes (no Cumple/Incumple) ──
+    var compSinDatos = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "sin datos", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
+        Expresion = new() { new() { Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "900" } },
+                           new() { Signo = -1, Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "810" } } },
+    };
+    var rSin = ev015.EvaluarCuadre(compSinDatos, dm, 2026, 2);
+    Check("015-H06 operando sin registros → DatosInsuficientes (antes: Incumple con el operando tratado como 0)",
+        rSin.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes && rSin.Detalle[1].Registros == 0);
+
+    // ── H-07: KPI sin registros no fabrica un 0,00 ──
+    var rKpiVacio = ev015.EvaluarKpi(new() { Nombre = "v", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "555" } }, dm, 2026, 3);
+    Check("015-H07 KPI sin registros → Valor null (antes mostraba 0,00)", rKpiVacio.Valor is null && rKpiVacio.ValorAnterior is null && rKpiVacio.VariacionAbsoluta is null);
+
+    // ── H-17: neto de memorándum a un mes de corte no incluye el cierre del ejercicio ──
+    var memo11 = motor015.NetoMemorandum(dm, 2025, 11);
+    var memoTodo = motor015.NetoMemorandum(dm, 2025, null);
+    Check("015-H17 memorándum 2025 a noviembre = −8 (excluye el cierre de 2025, que antes entraba y anulaba a 0)",
+        memo11.Valor == -8m, $"nov={memo11.Valor}");
+    Check("015-H17 memorándum integral (todo el histórico) = 2: 2025 netea 0 y el ejercicio abierto 2026 aporta 30 − 28",
+        memoTodo.Valor == 2m && motor015.NetoMemorandum(dm, 2026, 11).Valor == 2m, $"total={memoTodo.Valor}");
+
+    // ── Regla 5.1 / 5.2 con datos: componentes y signos ──
+    var s700 = motor015.SaldoReal(dm, "700", 2022, 3);
+    Check("015 regla 5.1: 700 a 2022/03 = cierres 2021 (50) + ordinarios 2022 (25) = 75",
+        s700.Valor == 75m && s700.CierresAnteriores == 50m && s700.OrdinariosDelEjercicio == 25m);
+    var s900 = motor015.AcumuladoNominal(dm, "900", 2026, 12);
+    Check("015 regla 5.3: 900 acumulado 2026 completo = −101,00 sin el cierre (signos conservados)", s900.Valor == -101m);
+
+    // ── H-08/H-09/H-10/H-11/H-12/H-13/H-14/H-15: catálogo ──
+    var dir = Path.Combine(Path.GetTempPath(), "dataextractor-015-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var cat = new DataExtractor.Core.Contabilidad.CatalogoComponentes(dir);
+        var plantillas = cat.Listar();
+        var sistema = plantillas.First(c => c.EsSistema);
+        sistema.Activo = false; // un llamador no puede desactivar la plantilla protegida
+        Check("015-H08 Listar/Cargar devuelven copias de las plantillas del sistema (el original sigue activo)",
+            cat.Listar().First(c => c.Id == sistema.Id).Activo && cat.Cargar(sistema.Id)!.Activo);
+        Check("015-H08 Guardar rechaza una plantilla del sistema", Lanza<InvalidOperationException>(() => cat.Guardar(cat.Cargar(sistema.Id)!)));
+
+        var kpi = new DataExtractor.Core.Contabilidad.ComponenteAnalitico { Nombre = "KPI prueba", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "900" } };
+        cat.Guardar(kpi);
+        var v1 = kpi.Version; kpi.Nombre = "KPI prueba v2"; cat.Guardar(kpi);
+        Check("015-H11 cada guardado incrementa la versión (antes siempre v1)", v1 == 1 && kpi.Version == 2 && cat.Listar().Single(c => c.Id == kpi.Id).Version == 2);
+        var copia = kpi.Copiar(); copia.Nombre = "otro";
+        Check("015-H09 Copiar es independiente y conserva identidad", copia.Id == kpi.Id && kpi.Nombre == "KPI prueba v2" && copia.Version == 2);
+
+        Check("015-H15 prefijo con comodín de LIKE rechazado", (MensajeDe<InvalidOperationException>(() => cat.Guardar(new() { Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "9%" } }))?.Contains("prefijo") ?? false));
+        Check("015-H15 prefijo con comilla rechazado", Lanza<InvalidOperationException>(() => cat.Guardar(new() { Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "9'; DROP" } })));
+        Check("015-H15 prefijo con espacios internos permitido (códigos reales como «6992   1»)", NoLanza(() => cat.Guardar(new() { Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "6992   1" } })));
+        Check("015-H14 Id con separadores rechazado al guardar", Lanza<InvalidOperationException>(() => cat.Guardar(new() { Id = "..\\..\\evil", Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "9" } })));
+        Check("015-H14 Eliminar con Id malicioso devuelve false y no toca nada fuera del catálogo", !cat.Eliminar("../../evil") && !File.Exists(Path.Combine(Path.GetTempPath(), "evil.json")));
+        Check("015-H10 Eliminar es recuperable: el archivo queda como .eliminado-… y desaparece del catálogo",
+            cat.Eliminar(kpi.Id) && !File.Exists(Path.Combine(dir, kpi.Id + ".json")) && Directory.GetFiles(dir, kpi.Id + ".json.eliminado-*").Length == 1 && cat.Listar().All(c => c.Id != kpi.Id));
+        Check("015-H12 escritura atómica: no quedan temporales", Directory.GetFiles(dir, ".*tmp-*").Length == 0 && Directory.GetFiles(dir, "*.tmp*").Length == 0);
+
+        File.WriteAllText(Path.Combine(dir, "futuro.json"), "{\"Esquema\":99,\"Componente\":{\"Nombre\":\"del futuro\",\"Tipo\":\"Kpi\",\"CuentaKpi\":{\"Prefijo\":\"9\"}}}");
+        File.WriteAllText(Path.Combine(dir, "invalido.json"), "{\"Esquema\":1,\"Componente\":{\"Nombre\":\"sin cuenta\",\"Tipo\":\"Kpi\",\"CuentaKpi\":null}}");
+        File.WriteAllText(Path.Combine(dir, "roto.json"), "{ esto no es json");
+        cat.Listar();
+        Check("015-H13 los archivos ignorados se informan con motivo (antes desaparecían sin rastro)",
+            cat.ArchivosIgnorados.Any(a => a.Contains("futuro.json") && a.Contains("esquema 99"))
+            && cat.ArchivosIgnorados.Any(a => a.Contains("invalido.json") && a.Contains("cuenta"))
+            && cat.ArchivosIgnorados.Any(a => a.Contains("roto.json") && a.Contains("ilegible")));
+        Check("015-H13 el archivo de otro esquema se conserva; los inválidos se apartan como .invalido-*",
+            File.Exists(Path.Combine(dir, "futuro.json")) && !File.Exists(Path.Combine(dir, "invalido.json")) && Directory.GetFiles(dir, "invalido.json.invalido-*").Length == 1 && Directory.GetFiles(dir, "roto.json.invalido-*").Length == 1);
+
+        var rutaAtomico = Path.Combine(dir, "atomico.json");
+        DataExtractor.Core.Services.PersistenciaJsonAtomica.WriteAllTextAtomic(rutaAtomico, "A");
+        DataExtractor.Core.Services.PersistenciaJsonAtomica.WriteAllTextAtomic(rutaAtomico, "B");
+        Check("015-H12 PersistenciaJsonAtomica sustituye el contenido y deja el destino íntegro", File.ReadAllText(rutaAtomico) == "B");
+        var rutaMala = Path.Combine(dir, "carpeta"); Directory.CreateDirectory(rutaMala);
+        Check("015-H12 escritura atómica en un directorio ya existente: el destino queda escrito",
+            NoLanza(() => DataExtractor.Core.Services.PersistenciaJsonAtomica.WriteAllTextAtomic(Path.Combine(rutaMala, "x.json"), "ok")) && File.ReadAllText(Path.Combine(rutaMala, "x.json")) == "ok");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+
+    // ── Clasificador empresarial: régimen del nomenclador y persistencia ──
+    var empGeneral = new DataExtractor.Core.Contabilidad.ClasificadorEmpresarial();
+    var empNoEst = new DataExtractor.Core.Contabilidad.ClasificadorEmpresarial { Regimen = DataExtractor.Core.Contabilidad.RegimenNomenclador.EntidadesNoEstatales };
+    var empSeg = new DataExtractor.Core.Contabilidad.ClasificadorEmpresarial { Regimen = DataExtractor.Core.Contabilidad.RegimenNomenclador.EmpresasDeSeguro };
+    var eGen = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine(empGeneral);
+    var eNo = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine(empNoEst);
+    var eSeg = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine(empSeg);
+    Check("015-H20 régimen General: 800 = Devoluciones y Rebajas en Ventas; 616 no existe en Patrimonio Neto estatal",
+        eGen.DescripcionRango("800") == "Devoluciones y Rebajas en Ventas" && eGen.DescripcionRango("616") is null && eGen.DescripcionRango("613") == "Revalorizacion de Activos Fijos Tangibles");
+    Check("015-H20 régimen Entidades no estatales: 616 = Otras Operaciones de Capital (Capital Contable); 800 sigue el régimen general",
+        eNo.DescripcionRango("616") == "Otras Operaciones de Capital" && eNo.DescripcionRango("800") == "Devoluciones y Rebajas en Ventas" && eNo.DescripcionRango("690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
+    Check("015-H20 régimen Empresas de seguro: 800 = Devoluciones de Primas; 916 = Liberación de Otras Provisiones…; 613 del Capital Contable",
+        eSeg.DescripcionRango("800") == "Devoluciones de Primas" && eSeg.DescripcionRango("916")!.StartsWith("Liberacion de Otras Provisiones") && eSeg.DescripcionRango("690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
+    Check("015-H20 el régimen no altera la naturaleza ni el tipo de cálculo (900 acreedora nominal en los tres)",
+        eGen.NaturalezaPorRango("900") == eSeg.NaturalezaPorRango("900") && eGen.Clasificar("900").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal && eSeg.Clasificar("900").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal);
+    var dirEmp = Path.Combine(Path.GetTempPath(), "dataextractor-015-emp-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var rutaEmp = Path.Combine(dirEmp, "clasificador.json");
+        empNoEst.Descripciones["699"] = "Descripción propia"; empNoEst.Guardar(rutaEmp);
+        var cargado = DataExtractor.Core.Contabilidad.ClasificadorEmpresarial.Cargar(rutaEmp);
+        Check("015 clasificador empresarial: guarda y recarga régimen, descripciones y versión del nomenclador",
+            cargado.Regimen == DataExtractor.Core.Contabilidad.RegimenNomenclador.EntidadesNoEstatales && cargado.Descripciones["699"] == "Descripción propia" && cargado.NomencladoresUsados.Contains("494/2016"));
+        File.WriteAllText(rutaEmp, "{\"Esquema\":5,\"Regimen\":\"General\"}");
+        var ignorado = DataExtractor.Core.Contabilidad.ClasificadorEmpresarial.Cargar(rutaEmp);
+        Check("015 clasificador empresarial: esquema no soportado → vacío y error VISIBLE (antes silencioso)",
+            ignorado.Regimen == DataExtractor.Core.Contabilidad.RegimenNomenclador.General && DataExtractor.Core.Contabilidad.ClasificadorEmpresarial.UltimoErrorDeCarga!.Contains("esquema 5"));
+    }
+    finally { try { Directory.Delete(dirEmp, true); } catch { } }
+
+    // ── Nomenclador oficial: estructura (lo que la auditoría visual de las páginas 3–16 demostró) ──
+    var rangos = DataExtractor.Core.Contabilidad.NomencladorOficial.Cuentas;
+    var subs = DataExtractor.Core.Contabilidad.NomencladorOficial.Subcuentas;
+    Check("015-H20 nomenclador: 242 rangos y 266 subcuentas (antes 195/264 con 47 rangos y 2 subcuentas omitidos)", rangos.Count == 242 && subs.Count == 266, $"{rangos.Count}/{subs.Count}");
+    Check("015-H20 nomenclador: sin duplicados exactos",
+        rangos.Select(r => (r.Inicio, r.Fin, r.Clase)).Distinct().Count() == rangos.Count && subs.Select(s => (s.Cuenta, s.Inicio, s.Fin)).Distinct().Count() == subs.Count);
+    var todoTexto = string.Join("|", rangos.Select(r => r.Descripcion).Concat(subs.Select(s => s.Descripcion)));
+    Check("015-H20 nomenclador: sin tokens corruptos del OCR (Año/Traspaso/Disminución/…)",
+        !System.Text.RegularExpressions.Regex.IsMatch(todoTexto, "Ailo|Afilo|Afio|Anio|Disminucioén|praspaso|paucipacion|Comtn|Ingrescs|psPaso"));
+    Check("015-H20 nomenclador: ninguna descripción queda truncada (paréntesis abiertos o final en preposición)",
+        rangos.All(r => r.Descripcion.Count('(') == r.Descripcion.Count(')')) && subs.All(r => r.Descripcion.Count('(') == r.Descripcion.Count(')'))
+        && !rangos.Any(r => System.Text.RegularExpressions.Regex.IsMatch(r.Descripcion, @"\b(de|del|por|para|con|en|y)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+    string? Desc(string clase, string ini) => rangos.FirstOrDefault(r => r.Clase == clase && r.Inicio == ini)?.Descripcion;
+    const string c50_3 = "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", c50_4 = "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", c30cc = "30. CAPITAL CONTABLE";
+    Check("015-H20 rangos omitidos por el OCR ahora presentes con el texto de la página (154, 421, 470, 500)",
+        eGen.DescripcionRango("154") == "Adeudos con Cobros Diferidos (Uso Exclusivo de Empresas de Seguro)" && eGen.DescripcionRango("423") == "Cuentas por Pagar - Activos Fijos Tangibles"
+        && eGen.DescripcionRango("475") == "Préstamos Recibidos y Otras Operaciones Crediticias por Pagar" && eGen.DescripcionRango("500") == "Provisión para Pagos de los Subsidios de Seguridad Social a Corto Plazo");
+    Check("015-H20 regímenes de seguro completos (813-817, 821-825, 914, 923, 953 en 50.3/50.4) y Capital Contable (613-615, 616-619, 690)",
+        Desc(c50_3, "813") == "Otros Gastos de la Actividad del Seguro" && Desc(c50_3, "821")!.StartsWith("Gastos por Creación de Otras") && Desc(c50_4, "914")!.StartsWith("Ventas de Bienes") && Desc(c50_4, "923")!.Contains("OSDE") && Desc(c50_4, "953") == "Ingresos por Donaciones Recibidas"
+        && Desc(c30cc, "616") == "Otras Operaciones de Capital" && Desc(c30cc, "690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
+    Check("015-H20 descripciones restauradas (141, 142, 501, 575, 600 Capital Contable, 923, 928-929)",
+        eGen.DescripcionRango("141") == "Participación de Reaseguradores por Siniestros Pendientes" && eGen.DescripcionRango("142")!.EndsWith("Corto Plazo") && eGen.DescripcionRango("501")!.EndsWith("OSDE)")
+        && eGen.DescripcionRango("575")!.EndsWith("Activada") && eNo.DescripcionRango("600") == "Patrimonio y Fondo Común" && eGen.DescripcionRango("928")!.EndsWith("entidades)"));
+    Check("015-H20 subcuentas omitidas presentes (264/0999, 312/0030) y textos restaurados (Año, Disminución, Traspaso)",
+        subs.Any(s => s.Cuenta == "264" && s.Inicio == "0999" && s.Naturaleza == "Acreedora") && subs.Any(s => s.Cuenta == "312" && s.Inicio == "0030")
+        && subs.Single(s => s.Cuenta == "700" && s.Inicio == "0040").Descripcion == "Disminución" && subs.Single(s => s.Cuenta == "264" && s.Inicio == "0010").Descripcion == "Operaciones del Año");
+    // MISIÓN 015: antes eran arrays públicos (RangoCuenta[]); cualquier llamador podía reescribir el nomenclador oficial.
+    var listaRangos = (System.Collections.IList)DataExtractor.Core.Contabilidad.NomencladorOficial.Cuentas;
+    Check("015-H22 la capa oficial es de solo lectura real (IReadOnlyList + lista no mutable, sin campos de array)",
+        listaRangos.IsReadOnly && ((System.Collections.IList)DataExtractor.Core.Contabilidad.NomencladorOficial.Subcuentas).IsReadOnly
+        && typeof(DataExtractor.Core.Contabilidad.NomencladorOficial).GetField("Cuentas")!.FieldType == typeof(IReadOnlyList<DataExtractor.Core.Contabilidad.NomencladorOficial.RangoCuenta>)
+        && Lanza<NotSupportedException>(() => listaRangos[0] = listaRangos[0]));
+    Check("015-H20 todas las naturalezas del nomenclador son válidas", rangos.All(r => r.Naturaleza is "Deudora" or "Acreedora" or "Mixta") && subs.All(r => r.Naturaleza is "Deudora" or "Acreedora" or "Mixta"));
+    Check("015-H20 clasificación 0/1-7/8/9 sin cambios (regla confirmada): 0 memorándum, 1–7 real, 8/9 nominal, 999 cierre",
+        clasif015.Clasificar("0340010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Memorandum && clasif015.Clasificar("1010010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Real
+        && clasif015.Clasificar("7310010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Real && clasif015.Clasificar("8100010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal
+        && clasif015.Clasificar("999").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Cierre);
+
+    // ── Filtros: centros de costo NULL y escape de LIKE ──
+    var F = typeof(DataExtractor.Core.Analytics.FiltrosAnaliticos);
+    Check("015-H16 predicado de centros: solo reales → IN; solo «sin centro» → IS NULL; mixto → IN OR IS NULL",
+        DataExtractor.Core.Analytics.FiltrosAnaliticos.PredicadoCentrosCosto(new[] { "01100" }, i => "@cc" + i) == "([C Costo] IN (@cc0))"
+        && DataExtractor.Core.Analytics.FiltrosAnaliticos.PredicadoCentrosCosto(new[] { DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto }, i => "@cc" + i) == "([C Costo] IS NULL)"
+        && DataExtractor.Core.Analytics.FiltrosAnaliticos.PredicadoCentrosCosto(new[] { DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto, "01100" }, i => "@cc" + i) == "([C Costo] IN (@cc0) OR [C Costo] IS NULL)");
+    Check("015-H16 CentrosReales excluye el marcador", DataExtractor.Core.Analytics.FiltrosAnaliticos.CentrosReales(new[] { DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto, "A", DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto }).SequenceEqual(new[] { "A" }));
+    Check("015-H15 escape de comodines LIKE en el prefijo del detalle", DataExtractor.Core.Contabilidad.MotorContableSql.EscaparLike("6_9%[x\\") == "6\\_9\\%\\[x\\\\", "obtenido=" + DataExtractor.Core.Contabilidad.MotorContableSql.EscaparLike("6_9%[x\\"));
+
+    // ── Plantillas de dashboard: Id seguro y eliminación recuperable ──
+    var dirTpl = Path.Combine(Path.GetTempPath(), "dataextractor-015-tpl-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var store = new DataExtractor.Core.Dashboards.JsonDashboardTemplateStore(dirTpl);
+        var tpl = new DataExtractor.Core.Dashboards.PlantillaDashboard { Id = Guid.NewGuid().ToString("N"), Nombre = "prueba 015", EsSistema = false };
+        tpl.Widgets.Add(new DataExtractor.Core.Dashboards.InstanciaWidget { Titulo = "w", DefinicionId = "ventas-900" });
+        store.Guardar(tpl);
+        Check("015 plantillas: Eliminar conserva el archivo como .eliminado-…", store.Eliminar(tpl.Id) && !File.Exists(Path.Combine(dirTpl, tpl.Id + ".json")) && Directory.GetFiles(dirTpl, tpl.Id + ".json.eliminado-*").Length == 1);
+        var mala = new DataExtractor.Core.Dashboards.PlantillaDashboard { Id = "..\\..\\x", Nombre = "mala", EsSistema = false };
+        Check("015 plantillas: Id con separadores rechazado al guardar", Lanza<InvalidOperationException>(() => store.Guardar(mala)));
+        Check("015 plantillas: Eliminar con Id malicioso devuelve false", !store.Eliminar("../../x"));
+    }
+    finally { try { Directory.Delete(dirTpl, true); } catch { } }
+}
+
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");
 Console.WriteLine($"Fin: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 return failed == 0 ? 0 : 1;

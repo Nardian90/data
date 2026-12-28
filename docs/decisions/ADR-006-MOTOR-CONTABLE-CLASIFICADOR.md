@@ -65,3 +65,19 @@ significado contable (responsabilidad del propietario).
   posibles: validación pendiente del propietario); el coste de añadir una
   dimensión a la expresión es tocar el modelo tipado (deliberado: evita
   la deriva a un intérprete genérico).
+
+## Adenda — MISIÓN 015 (auditoría)
+
+- **Nomenclador corregido con evidencia visual:** el OCR de la 014 omitía 47
+  rangos y 2 subcuentas del Anexo 1 y truncaba 21 descripciones. La auditoría
+  verificó las páginas 3–16 del PDF una a una y aplicó solo las correcciones
+  con evidencia directa; los acentos del resto no se tocaron (no afectan al
+  cálculo). Las listas oficiales son de solo lectura real (`Array.AsReadOnly`).
+- **Régimen del nomenclador (`RegimenNomenclador`):** el Anexo 1 define dos
+  regímenes que comparten códigos (30. PATRIMONIO NETO estatal / 30. CAPITAL
+  CONTABLE no estatal; 50.1–50.2 «Excepto Empresas de Seguro» / 50.3–50.4
+  «Empresas de Seguro»). La capa oficial conserva los dos; la capa empresarial
+  elige cuál aplica (por defecto, General). El régimen **no altera** la
+  naturaleza ni el tipo de cálculo.
+- **No se incorporaron** las «Aclaraciones generales» del Anexo (ceros a la
+  izquierda prescindibles, etc.): requieren validación del propietario.

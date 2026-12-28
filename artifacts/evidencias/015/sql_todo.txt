@@ -1,0 +1,470 @@
+
+═══ FASE ESTRUCTURA — objetos, columnas, alias, WHERE y parámetros (A. validación estructural) ═══
+  [OK]      saldocuentacentro: dbo.AsaldoCtacentro existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      saldocuentacentro: SELECT resuelve — 3 alias sobre columnas reales
+  [OK]      saldocuentacentro: WHERE de SqlSelect usa solo columnas reales
+  [OK]      saldocuentacentro: WHERE de SqlCount usa solo columnas reales
+  [OK]      saldocuentacentro: ORDER BY (8 columnas) resuelve en reales o alias
+  [OK]      saldocuentacentro: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      saldocuentacentro: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      saldocuentacentro: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      saldocuentacentro: Columnas de la definición = salida del SELECT (8)
+  [OK]      actaconcproducc: dbo.AactaConcProducc existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      actaconcproducc: SELECT resuelve — 12 alias sobre columnas reales
+  [OK]      actaconcproducc: WHERE de SqlSelect usa solo columnas reales
+  [OK]      actaconcproducc: WHERE de SqlCount usa solo columnas reales
+  [OK]      actaconcproducc: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      actaconcproducc: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      actaconcproducc: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      actaconcproducc: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      actaconcproducc: Columnas de la definición = salida del SELECT (13)
+  [OK]      invgastoccosto: dbo.AInvGastoCCosto existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      invgastoccosto: SELECT resuelve — 8 alias sobre columnas reales
+  [OK]      invgastoccosto: WHERE de SqlSelect usa solo columnas reales
+  [OK]      invgastoccosto: WHERE de SqlCount usa solo columnas reales
+  [OK]      invgastoccosto: ORDER BY (12 columnas) resuelve en reales o alias
+  [OK]      invgastoccosto: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      invgastoccosto: los 7 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      invgastoccosto: los 5 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      invgastoccosto: Columnas de la definición = salida del SELECT (12)
+  [OK]      afzas80000: dbo.Afzas80000 existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      afzas80000: SELECT resuelve — 9 alias sobre columnas reales
+  [OK]      afzas80000: WHERE de SqlSelect usa solo columnas reales
+  [OK]      afzas80000: WHERE de SqlCount usa solo columnas reales
+  [OK]      afzas80000: ORDER BY (11 columnas) resuelve en reales o alias
+  [OK]      afzas80000: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      afzas80000: los 7 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      afzas80000: los 5 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      afzas80000: Columnas de la definición = salida del SELECT (11)
+  [OK]      ventas: dbo.Aventas existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      ventas: SELECT resuelve — 6 alias sobre columnas reales
+  [OK]      ventas: WHERE de SqlSelect usa solo columnas reales
+  [OK]      ventas: WHERE de SqlCount usa solo columnas reales
+  [OK]      ventas: ORDER BY (11 columnas) resuelve en reales o alias
+  [OK]      ventas: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      ventas: los 8 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      ventas: los 6 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      ventas: Columnas de la definición = salida del SELECT (11)
+  [OK]      disponibilidad: dbo.ADisponta existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      disponibilidad: SELECT resuelve — 7 alias sobre columnas reales
+  [OK]      disponibilidad: WHERE de SqlSelect usa solo columnas reales
+  [OK]      disponibilidad: WHERE de SqlCount usa solo columnas reales
+  [OK]      disponibilidad: ORDER BY (10 columnas) resuelve en reales o alias
+  [OK]      disponibilidad: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      disponibilidad: los 4 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      disponibilidad: los 2 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      disponibilidad: Columnas de la definición = salida del SELECT (10)
+  [OK]      compras: dbo.Acompras existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      compras: SELECT resuelve — 8 alias sobre columnas reales
+  [OK]      compras: WHERE de SqlSelect usa solo columnas reales
+  [OK]      compras: WHERE de SqlCount usa solo columnas reales
+  [OK]      compras: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      compras: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      compras: los 8 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      compras: los 6 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      compras: Columnas de la definición = salida del SELECT (13)
+  [OK]      nontodoadeudocuenta: dbo.AnonTodoADconCuenta existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      nontodoadeudocuenta: SELECT resuelve — 9 alias sobre columnas reales
+  [OK]      nontodoadeudocuenta: WHERE de SqlSelect usa solo columnas reales
+  [OK]      nontodoadeudocuenta: WHERE de SqlCount usa solo columnas reales
+  [OK]      nontodoadeudocuenta: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      nontodoadeudocuenta: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      nontodoadeudocuenta: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      nontodoadeudocuenta: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      nontodoadeudocuenta: Columnas de la definición = salida del SELECT (13)
+
+═══ FASE EJECUCIÓN — ejecución real de las 8 consultas (B. ejecución real) ═══
+  [OK]      saldocuentacentro: OK — 87142 filas (página: 200), 8 columnas, 1069 ms (total 1071 ms)
+  [OK]      actaconcproducc: OK — 19677 filas (página: 200), 13 columnas, 266 ms (total 266 ms)
+  [OK]      invgastoccosto: OK — 106354 filas (página: 200), 12 columnas, 3045 ms (total 3045 ms)
+  [OK]      afzas80000: OK — 11116 filas (página: 200), 11 columnas, 1866 ms (total 1866 ms)
+  [OK]      ventas: OK — 21593 filas (página: 200), 11 columnas, 2356 ms (total 2356 ms)
+  [OK]      disponibilidad: OK — 6845 filas (página: 200), 10 columnas, 274 ms (total 274 ms)
+  [OK]      compras: OK — 8284 filas (página: 200), 13 columnas, 246 ms (total 246 ms)
+  [OK]      nontodoadeudocuenta: OK — 240175 filas (página: 200), 13 columnas, 4066 ms (total 4067 ms)
+
+═══ FASE COMPARACIÓN — SQL directo vs DataExtractor (C. comparación con la app) ═══
+  [OK]      saldocuentacentro pág 1: 200 filas idénticas celda a celda (columnas: 8)
+  [OK]      saldocuentacentro: TotalFilas del ejecutor (87142) = COUNT directo (87142)
+  [OK]      saldocuentacentro pág 2: 200 filas idénticas celda a celda (columnas: 8)
+  [OK]      saldocuentacentro pág 3: 200 filas idénticas celda a celda (columnas: 8)
+  [OK]      actaconcproducc pág 1: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      actaconcproducc: TotalFilas del ejecutor (19677) = COUNT directo (19677)
+  [OK]      actaconcproducc pág 2: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      actaconcproducc pág 3: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      invgastoccosto pág 1: 200 filas idénticas celda a celda (columnas: 12)
+  [OK]      invgastoccosto: TotalFilas del ejecutor (106354) = COUNT directo (106354)
+  [OK]      invgastoccosto pág 2: 200 filas idénticas celda a celda (columnas: 12)
+  [OK]      invgastoccosto pág 3: 200 filas idénticas celda a celda (columnas: 12)
+  [OK]      afzas80000 pág 1: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      afzas80000: TotalFilas del ejecutor (11116) = COUNT directo (11116)
+  [OK]      afzas80000 pág 2: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      afzas80000 pág 3: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      ventas pág 1: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      ventas: TotalFilas del ejecutor (21593) = COUNT directo (21593)
+  [OK]      ventas pág 2: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      ventas pág 3: 200 filas idénticas celda a celda (columnas: 11)
+  [OK]      disponibilidad pág 1: 200 filas idénticas celda a celda (columnas: 10)
+  [OK]      disponibilidad: TotalFilas del ejecutor (6845) = COUNT directo (6845)
+  [OK]      disponibilidad pág 2: 200 filas idénticas celda a celda (columnas: 10)
+  [OK]      disponibilidad pág 3: 200 filas idénticas celda a celda (columnas: 10)
+  [OK]      compras pág 1: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      compras: TotalFilas del ejecutor (8284) = COUNT directo (8284)
+  [OK]      compras pág 2: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      compras pág 3: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      nontodoadeudocuenta pág 1: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      nontodoadeudocuenta: TotalFilas del ejecutor (240175) = COUNT directo (240175)
+  [OK]      nontodoadeudocuenta pág 2: 200 filas idénticas celda a celda (columnas: 13)
+  [OK]      nontodoadeudocuenta pág 3: 200 filas idénticas celda a celda (columnas: 13)
+
+═══ FASE FILTROS — filtros individuales, combinados y límites (§7) ═══
+  [OK]      saldocuentacentro sin filtros: 87142 filas (referencia)
+  [OK]      saldocuentacentro filtro Cuenta = valor existente: DataExtractor 4 = COUNT directo 4
+  [OK]      saldocuentacentro filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro CentroCosto = valor existente: DataExtractor 20 = COUNT directo 20
+  [OK]      saldocuentacentro filtro CentroCosto valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro CentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro Moneda = valor existente: DataExtractor 87142 = COUNT directo 87142
+  [OK]      saldocuentacentro filtro Moneda valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Moneda caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro Ano = valor existente: DataExtractor 10770 = COUNT directo 10770
+  [OK]      saldocuentacentro filtro Ano valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Ano caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtros combinados (3 parámetros): 2 filas ≤ sin filtro (87142)
+  [OK]      actaconcproducc sin filtros: 19677 filas (referencia)
+  [OK]      actaconcproducc filtro Acta = valor existente: DataExtractor 25 = COUNT directo 25
+  [OK]      actaconcproducc filtro Acta valor inexistente: 0 filas, sin error
+  [OK]      actaconcproducc filtro Acta caracteres especiales: sin error (0 filas)
+  [OK]      actaconcproducc filtro Fecha 1 día: DataExtractor 120 = referencia CAST(Fecha AS date) 120 (límite superior exclusivo correcto)
+  [OK]      actaconcproducc filtro Fecha 2 días: 120 = referencia 120 (el último día entra completo)
+  [OK]      actaconcproducc filtro CodAlmacen = valor existente: DataExtractor 18310 = COUNT directo 18310
+  [OK]      actaconcproducc filtro CodAlmacen valor inexistente: 0 filas, sin error
+  [OK]      actaconcproducc filtro CodAlmacen caracteres especiales: sin error (0 filas)
+  [OK]      actaconcproducc filtros combinados (4 parámetros): 1 filas ≤ sin filtro (19677)
+  [OK]      invgastoccosto sin filtros: 106354 filas (referencia)
+  [OK]      invgastoccosto filtro Fecha 1 día: DataExtractor 55 = referencia CAST(Fecha AS date) 55 (límite superior exclusivo correcto)
+  [OK]      invgastoccosto filtro Fecha 2 días: 105 = referencia 105 (el último día entra completo)
+  [OK]      invgastoccosto filtro CodCentroCosto = valor existente: DataExtractor 7110 = COUNT directo 7110
+  [OK]      invgastoccosto filtro CodCentroCosto valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro CodCentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtro Producto = valor existente: DataExtractor 6 = COUNT directo 6
+  [OK]      invgastoccosto filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtro Almacen = valor existente: DataExtractor 4269 = COUNT directo 4269
+  [OK]      invgastoccosto filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtros combinados (5 parámetros): 2 filas ≤ sin filtro (106354)
+  [OK]      afzas80000 sin filtros: 11116 filas (referencia)
+  [OK]      afzas80000 filtro Cuenta = valor existente: DataExtractor 1824 = COUNT directo 1824
+  [OK]      afzas80000 filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtro Fecha 1 día: DataExtractor 3 = referencia CAST(fechaprocesam AS date) 3 (límite superior exclusivo correcto)
+  [OK]      afzas80000 filtro Fecha 2 días: 6 = referencia 6 (el último día entra completo)
+  [OK]      afzas80000 filtro Moneda = valor existente: DataExtractor 11116 = COUNT directo 11116
+  [OK]      afzas80000 filtro Moneda valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Moneda caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtro Estado = valor existente: DataExtractor 2765 = COUNT directo 2765
+  [OK]      afzas80000 filtro Estado valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Estado caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtros combinados (5 parámetros): 1 filas ≤ sin filtro (11116)
+  [OK]      ventas sin filtros: 21593 filas (referencia)
+  [OK]      ventas filtro Fecha 1 día: DataExtractor 1 = referencia CAST(Fecha AS date) 1 (límite superior exclusivo correcto)
+  [OK]      ventas filtro Fecha 2 días: 1 = referencia 1 (el último día entra completo)
+  [OK]      ventas filtro NumeroVenta = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      ventas filtro NumeroVenta valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro NumeroVenta caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Cliente = valor existente: DataExtractor 81 = COUNT directo 81
+  [OK]      ventas filtro Cliente valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Cliente caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Producto = valor existente: DataExtractor 2 = COUNT directo 2
+  [OK]      ventas filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Almacen = valor existente: DataExtractor 18914 = COUNT directo 18914
+  [OK]      ventas filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtros combinados (6 parámetros): 1 filas ≤ sin filtro (21593)
+  [OK]      disponibilidad sin filtros: 6845 filas (referencia)
+  [OK]      disponibilidad filtro Recurso = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      disponibilidad filtro Recurso valor inexistente: 0 filas, sin error
+  [OK]      disponibilidad filtro Recurso caracteres especiales: sin error (0 filas)
+  [OK]      disponibilidad filtro Almacen = valor existente: DataExtractor 237 = COUNT directo 237
+  [OK]      disponibilidad filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      disponibilidad filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      disponibilidad filtros combinados (2 parámetros): 1 filas ≤ sin filtro (6845)
+  [OK]      compras sin filtros: 8284 filas (referencia)
+  [OK]      compras filtro Fecha 1 día: DataExtractor 11 = referencia CAST(Fecha AS date) 11 (límite superior exclusivo correcto)
+  [OK]      compras filtro Fecha 2 días: 12 = referencia 12 (el último día entra completo)
+  [OK]      compras filtro NumeroCompra = valor existente: DataExtractor 103 = COUNT directo 103
+  [OK]      compras filtro NumeroCompra valor inexistente: 0 filas, sin error
+  [OK]      compras filtro NumeroCompra caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro NumeroCompra tipo incorrecto: degradación controlada (0 filas, sin excepción)
+  [OK]      compras filtro Proveedor = valor existente: DataExtractor 4 = COUNT directo 4
+  [OK]      compras filtro Proveedor valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Proveedor caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro Producto = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      compras filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro Almacen = valor existente: DataExtractor 567 = COUNT directo 567
+  [OK]      compras filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      compras filtros combinados (6 parámetros): 1 filas ≤ sin filtro (8284)
+  [OK]      nontodoadeudocuenta sin filtros: 240175 filas (referencia)
+  [OK]      nontodoadeudocuenta filtro Cuenta = valor existente: DataExtractor 21032 = COUNT directo 21032
+  [OK]      nontodoadeudocuenta filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro CentroCosto = valor existente: DataExtractor 4080 = COUNT directo 4080
+  [OK]      nontodoadeudocuenta filtro CentroCosto valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro CentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Nomina = valor existente: DataExtractor 1091 = COUNT directo 1091
+  [OK]      nontodoadeudocuenta filtro Nomina valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Nomina caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Ano = valor existente: DataExtractor 15180 = COUNT directo 15180
+  [OK]      nontodoadeudocuenta filtro Ano valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Ano caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Ano tipo incorrecto: degradación controlada (0 filas, sin excepción)
+  [OK]      nontodoadeudocuenta filtros combinados (4 parámetros): 26 filas ≤ sin filtro (240175)
+
+═══ FASE PAGINACIÓN — recorrido completo sin duplicados ni omisiones (§7) ═══
+  [OK]      saldocuentacentro: recorrido completo 87142 filas (18 páginas de 5000)
+  [INFO]    saldocuentacentro: la vista contiene 1290 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      saldocuentacentro: multiset idéntico al directo (87142 filas)
+  [OK]      saldocuentacentro: última página parcial correcta (142 filas)
+  [OK]      saldocuentacentro: página fuera de rango → 0 filas, sin error
+  [OK]      saldocuentacentro: cambio de tamaño de página 50/1000 correcto
+  [OK]      saldocuentacentro: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      actaconcproducc: recorrido completo 19677 filas (4 páginas de 5000)
+  [OK]      actaconcproducc: sin filas duplicadas en el recorrido (19677 hashes únicos = total)
+  [OK]      actaconcproducc: multiset idéntico al directo (19677 filas)
+  [OK]      actaconcproducc: última página parcial correcta (77 filas)
+  [OK]      actaconcproducc: página fuera de rango → 0 filas, sin error
+  [OK]      actaconcproducc: cambio de tamaño de página 50/1000 correcto
+  [OK]      actaconcproducc: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      invgastoccosto: recorrido completo 106354 filas (22 páginas de 5000)
+  [OK]      invgastoccosto: sin filas duplicadas en el recorrido (106354 hashes únicos = total)
+  [OK]      invgastoccosto: multiset idéntico al directo (106354 filas)
+  [OK]      invgastoccosto: última página parcial correcta (154 filas)
+  [OK]      invgastoccosto: página fuera de rango → 0 filas, sin error
+  [OK]      invgastoccosto: cambio de tamaño de página 50/1000 correcto
+  [OK]      invgastoccosto: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      afzas80000: recorrido completo 11116 filas (3 páginas de 5000)
+  [OK]      afzas80000: sin filas duplicadas en el recorrido (11116 hashes únicos = total)
+  [OK]      afzas80000: multiset idéntico al directo (11116 filas)
+  [OK]      afzas80000: última página parcial correcta (116 filas)
+  [OK]      afzas80000: página fuera de rango → 0 filas, sin error
+  [OK]      afzas80000: cambio de tamaño de página 50/1000 correcto
+  [OK]      afzas80000: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      ventas: recorrido completo 21593 filas (5 páginas de 5000)
+  [INFO]    ventas: la vista contiene 1 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      ventas: multiset idéntico al directo (21593 filas)
+  [OK]      ventas: última página parcial correcta (193 filas)
+  [OK]      ventas: página fuera de rango → 0 filas, sin error
+  [OK]      ventas: cambio de tamaño de página 50/1000 correcto
+  [OK]      ventas: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      disponibilidad: recorrido completo 6845 filas (35 páginas de 200)
+  [OK]      disponibilidad: sin filas duplicadas en el recorrido (6845 hashes únicos = total)
+  [OK]      disponibilidad: multiset idéntico al directo (6845 filas)
+  [OK]      disponibilidad: última página parcial correcta (45 filas)
+  [OK]      disponibilidad: página fuera de rango → 0 filas, sin error
+  [OK]      disponibilidad: cambio de tamaño de página 50/1000 correcto
+  [OK]      disponibilidad: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      compras: recorrido completo 8284 filas (42 páginas de 200)
+  [INFO]    compras: la vista contiene 4 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      compras: multiset idéntico al directo (8284 filas)
+  [OK]      compras: última página parcial correcta (84 filas)
+  [OK]      compras: página fuera de rango → 0 filas, sin error
+  [OK]      compras: cambio de tamaño de página 50/1000 correcto
+  [OK]      compras: navegación 3→1→3 estable (200 filas idénticas)
+  [OK]      nontodoadeudocuenta: recorrido completo 240175 filas (49 páginas de 5000)
+  [INFO]    nontodoadeudocuenta: la vista contiene 14 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      nontodoadeudocuenta: multiset idéntico al directo (240175 filas)
+  [OK]      nontodoadeudocuenta: última página parcial correcta (175 filas)
+  [OK]      nontodoadeudocuenta: página fuera de rango → 0 filas, sin error
+  [OK]      nontodoadeudocuenta: cambio de tamaño de página 50/1000 correcto
+  [OK]      nontodoadeudocuenta: navegación 3→1→3 estable (200 filas idénticas)
+
+═══ FASE EXPORTACIÓN — export en flujo + CSV fiel al original (§8) ═══
+  [OK]      saldocuentacentro: encabezados = 8 columnas correctas
+  [OK]      saldocuentacentro: CSV reledo → 87142 registros íntegros celda a celda (1.1s export en flujo, BOM UTF-8, ';')
+  [OK]      actaconcproducc: encabezados = 13 columnas correctas
+  [OK]      actaconcproducc: CSV reledo → 19677 registros íntegros celda a celda (0.3s export en flujo, BOM UTF-8, ';')
+  [OK]      invgastoccosto: encabezados = 12 columnas correctas
+  [OK]      invgastoccosto: CSV reledo → 106354 registros íntegros celda a celda (2.1s export en flujo, BOM UTF-8, ';')
+  [OK]      afzas80000: encabezados = 11 columnas correctas
+  [OK]      afzas80000: CSV reledo → 11116 registros íntegros celda a celda (1.0s export en flujo, BOM UTF-8, ';')
+  [OK]      ventas: encabezados = 11 columnas correctas
+  [OK]      ventas: CSV reledo → 21593 registros íntegros celda a celda (1.0s export en flujo, BOM UTF-8, ';')
+  [OK]      disponibilidad: encabezados = 10 columnas correctas
+  [OK]      disponibilidad: CSV reledo → 6845 registros íntegros celda a celda (0.2s export en flujo, BOM UTF-8, ';')
+  [OK]      compras: encabezados = 13 columnas correctas
+  [OK]      compras: CSV reledo → 8284 registros íntegros celda a celda (0.2s export en flujo, BOM UTF-8, ';')
+  [OK]      nontodoadeudocuenta: encabezados = 13 columnas correctas
+  [OK]      nontodoadeudocuenta: CSV reledo → 240175 registros íntegros celda a celda (4.1s export en flujo, BOM UTF-8, ';')
+
+═══ FASE ERRORES — escenarios de fallo de conexión y ejecución (§9) ═══
+  [OK]      servidor incorrecto: error claro en 3512 ms: «A network-related or instance-specific error occurred while establishing a connection to S…»
+  [OK]      servidor incorrecto: sin credenciales en el mensaje
+  [OK]      base inexistente: «Cannot open database "PacoCabrera_NO_EXISTE" requested by the login. The login failed.
+Log…»
+  [OK]      usuario incorrecto: error de inicio de sesión claro (18456)
+  [OK]      usuario incorrecto: sin credenciales en el mensaje
+  [OK]      contraseña incorrecta: error de inicio de sesión claro (18456)
+  [OK]      contraseña incorrecta: sin credenciales en el mensaje
+  [OMITIDO]  usuario sin permisos: falta DATAEXTRACTOR_NOPERM_CS
+  [OK]      cancelación: OperationCanceledException propagada correctamente
+
+═══ FASE RENDIMIENTO — tiempos servidor vs aplicación (§10) ═══
+  [saldocuentacentro] filas_totales=87142 | SQL directo(5000): 659 ms | DataExtractor COUNT+pág200: 1034 ms (de los cuales SQL: 1034 ms) | pág200 ≈ 6 KB | GC delta 151 KB
+  [OK]      saldocuentacentro: rendimiento medido
+  [actaconcproducc] filas_totales=19677 | SQL directo(5000): 181 ms | DataExtractor COUNT+pág200: 288 ms (de los cuales SQL: 288 ms) | pág200 ≈ 27 KB | GC delta 284 KB
+  [OK]      actaconcproducc: rendimiento medido
+  [invgastoccosto] filas_totales=106354 | SQL directo(5000): 1584 ms | DataExtractor COUNT+pág200: 3225 ms (de los cuales SQL: 3225 ms) | pág200 ≈ 26 KB | GC delta 268 KB
+  [OK]      invgastoccosto: rendimiento medido
+  [afzas80000] filas_totales=11116 | SQL directo(5000): 757 ms | DataExtractor COUNT+pág200: 1597 ms (de los cuales SQL: 1597 ms) | pág200 ≈ 31 KB | GC delta 269 KB
+  [OK]      afzas80000: rendimiento medido
+  [ventas] filas_totales=21593 | SQL directo(5000): 889 ms | DataExtractor COUNT+pág200: 1804 ms (de los cuales SQL: 1804 ms) | pág200 ≈ 26 KB | GC delta 245 KB
+  [OK]      ventas: rendimiento medido
+  [disponibilidad] filas_totales=6845 | SQL directo(5000): 142 ms | DataExtractor COUNT+pág200: 289 ms (de los cuales SQL: 288 ms) | pág200 ≈ 21 KB | GC delta 220 KB
+  [OK]      disponibilidad: rendimiento medido
+  [compras] filas_totales=8284 | SQL directo(5000): 134 ms | DataExtractor COUNT+pág200: 221 ms (de los cuales SQL: 221 ms) | pág200 ≈ 31 KB | GC delta 301 KB
+  [OK]      compras: rendimiento medido
+  [nontodoadeudocuenta] filas_totales=240175 | SQL directo(5000): 2187 ms | DataExtractor COUNT+pág200: 2995 ms (de los cuales SQL: 2995 ms) | pág200 ≈ 20 KB | GC delta 277 KB
+  [OK]      nontodoadeudocuenta: rendimiento medido
+
+═══ FASE KPI — definiciones analíticas contrastadas con SQL directo (misión §32) ═══
+  [OK]      ventas-900 2026: 11 meses con datos, 0 sin registros, 1 sin información — agregados exactos vs SQL directo
+  [OK]      ventas-900 2025: 12 meses con datos, 0 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      ventas-900 2019: 7 meses con datos, 5 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2026: 10 meses con datos, 1 sin registros, 1 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2025: 12 meses con datos, 0 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2019: 7 meses con datos, 5 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      estados diferenciados en 12 meses (cero real=False, sin registros=False, sin información=True)
+  [OK]      matriz 700–731 2026: 7 cuentas × 12 meses, 22 incidencias (= SQL directo), 14 celdas sin datos
+  [OK]      matriz 700–731 2025: 7 cuentas × 12 meses, 26 incidencias (= SQL directo), 1 celdas sin datos
+  [OK]      saldo 731 acumulado hasta 2026/09 = 0.00 (= SQL directo), 8 subcuentas, movimiento del período 0.00
+  [OK]      nominales 800–900 2026: 10 agrupadoras exactas vs SQL directo
+  [OK]      salarios 50* 2026: 4 subelementos exactos vs SQL directo [50100,50300,50400,50500] (incluye 50500, el ejemplo de la regla)
+  [OK]      drill-down ventas 900 2026: COUNT 22 = SQL directo, página 1 con 22 filas, 10 columnas
+
+═══ FASE CATÁLOGOS — poblados desde SQL Server (misión §10) ═══
+  [OK]      catálogo de ejercicios: 8 valores reales (2026…2019)
+  [OK]      catálogo de cuentas por prefijo 900: 7 claves del catálogo oficial con_cuenta
+  [OK]      catálogo de subelementos 50*: 5 códigos reales, incluye 50500
+  [OK]      catálogo Moneda (AsaldoCtacentro): 1 valor real (CUP)
+  [OK]      catálogo rechaza pares vista/columna fuera de la whitelist (no SQL arbitrario)
+  [OK]      catálogo/agregado cancelable (OperationCanceledException)
+
+═══ FASE PLANTILLAS — sistema de plantillas y persistencia (misión §31) ═══
+  [OK]      plantilla del sistema cargada: Seguimiento Contable Versat con 8 widgets, ejercicio 2026
+  [OK]      plantilla del sistema protegida contra modificación (id y flag)
+  [OK]      duplicar → guardar → recargar: la copia persiste y la original queda intacta
+  [OK]      renombrar/reconfigurar widget → guardar → recargar conserva los cambios
+  [OK]      añadir/ocultar widgets persiste (9 widgets, 2 ocultos)
+  [OK]      archivo JSON dañado aislado: la galería sigue con 2 plantillas
+  [OK]      validación rechaza definiciones no registradas: El widget «Ventas — cuenta 900» referencia la definición no registrada «definicion-inventada».
+  [OK]      validación rechaza tamaños fuera de la cuadrícula de 12 columnas
+  [OK]      exportación/importación: 9 widgets, JSON sin SQL ni credenciales
+  [OK]      importación rechaza esquema desconocido: La plantilla necesita id y nombre.
+  [OK]      eliminar plantilla personalizada OK; la del sistema no se puede eliminar
+
+════════════════════════════════════════════
+
+═══ FASE FILTROS DASHBOARD — filtros dimensionales globales vs SQL directo (misión 013 §4) ═══
+  [OK]      serie salarios-50 con filtro centro '01200': 10 meses exactos vs SQL directo
+  [OK]      filtro aplicado con rigor: la cuenta 900 tiene [C Costo] NULL en la fuente y su serie queda vacía con el centro seleccionado (sin ceros fabricados)
+  [OK]      filtro vacío ≡ sin filtro (mismo resultado)
+  [OK]      matriz 700–731 con filtro moneda CUP: 22 incidencias = SQL directo
+  [OK]      saldo 731 con filtro centro hasta 2026/09 = 0.00 (= SQL directo)
+  [OK]      desglose 50* con filtro centro: 4 subelementos = SQL directo
+  [OK]      drill-down conserva filtros: COUNT 0 = SQL directo con el mismo predicado
+  [OK]      SELECT del detalle respeta los filtros (página ≤ COUNT con mismos predicados)
+  [OK]      multi-selección de centros ((sin centro de costo), 01000): serie exacta vs SQL directo
+  [OK]      filtros dimensionales cancelables (OperationCanceledException)
+
+═══ FASE BÚSQUEDA — búsqueda incremental SQL (debounce/cancelación son UI; contrato SQL verificado aquí) ═══
+  [OK]      cuentas prefijo '9': 20 de 110 (límite 20, sin duplicados)
+  [OK]      búsqueda vacía: primera página de 2080 cuentas del catálogo oficial
+  [OK]      búsqueda sin coincidencias: total 0 (estado 'sin resultados' justificado)
+  [OK]      búsqueda de centros por código '(sin centro de costo)': encontrado con 1 coincidencias
+  [OK]      búsqueda de centros: el marcador «sin centro de costo» se encuentra por su texto y cuenta en el total
+  [OK]      búsqueda de centros por descripción «OBJE»: 4 coincidencias (código O descripción)
+  [OK]      subelementos '50': 5 de 5 (incluye 50500: True)
+  [OK]      búsqueda incremental cancelable (OperationCanceledException observada antes de consultar)
+
+═══ FASE CONFIGURACIÓN — esquema v2: umbrales, herencia de filtros y migración v1→v2 ═══
+  [OK]      configuración v2 persiste: umbrales, herencia de filtros, centros específicos y contexto de exportación
+  [OK]      el envoltorio JSON persiste esquema 2 (PascalCase por defecto del serializador)
+  [OK]      migración v1→v2: UmbralAlerta→UmbralMax=500, herencia=true, contexto=true (compatible con plantillas de la 012)
+  [OK]      validación rechaza umbral mínimo mayor que máximo
+  [OK]      validación exige centros específicos cuando el widget no hereda los globales
+  [OK]      Clonar copia la configuración v2 completa (umbrales, centros, contexto)
+  [OK]      plantilla del sistema intacta tras todas las operaciones de configuración
+
+═══ FASE EXPORTACIÓN WIDGET — CSV RFC 4180 con contexto (misión 013 §6) ═══
+  [OK]      serie a CSV: BOM UTF-8, CRLF (RFC 4180), contexto completo y cabecera estable
+  [OK]      decimales invariantes en CSV (valor enero: «-17162888.36»)
+  [OK]      serie sin meses ausentes en este ejercicio (todos con datos)
+  [OK]      matriz a CSV: 70/70 celdas exactas vs SQL directo
+  [OK]      desglose a CSV: 10 agrupadoras exactas vs SQL directo
+  [OK]      saldo a CSV: contexto acumulado + desglose de subcuentas
+  [OK]      escape RFC 4180: separador, comillas dobladas y saltos de línea dentro de campos
+  [OK]      detalle a CSV: 22 filas re-leídas sin pérdida (cabecera + filas exactas)
+  [OK]      formato decimal invariante incluso con cultura es-ES del proceso (sin separador de miles, punto decimal)
+
+════════════════════════════════════════════
+
+═══ FASE MOTOR CONTABLE — clasificador, jerarquía y saldos vs SQL directo (misión 014 §10) ═══
+  [OK]      carga del modelo: 15,722 agregados (cuenta×año×mes×cierre) en UNA consulta · inicio histórico dinámico = 2019
+  [OK]      cobertura exacta del agregado: Σ importes del modelo = Σ de la vista (0.00; 87,142 registros originales representados)
+  [OK]      PRUEBA A (900 · 2022 · ordinarios sin cierre): sistema -175,931,098.07 ≡ Excel/SQL -175,931,098.07 — SIGNO NEGATIVO conservado
+  [OK]      PRUEBA B (reales a 2022/09, cierres+ordinarios): 7/7 exactas [034=-30.45 · 101=18,936.34 · 700=13,256,986.36 · 810=-10,928,152.91 · 900=140,237,482.39 · 999=0.00 · 600=-6,560,000.00]
+  [OK]      regla 5.1: cierres de TODOS los años anteriores a 2022 sumados (0.00) — inicio histórico dinámico, sin años fijos
+  [OK]      PRUEBA C (jerarquía): 700 virtual con 5 hijas = -103,147.26 · 725 virtual con 6 hijas = 267,319.51 · 731 virtual con 8 hijas = 2,006,131.25 — total general 0.00 = Σ registros (SIN doble contabilización)
+  [OK]      PRUEBA D (memorándum): neto 0xx histórico = 0.00 ≡ SQL directo (regla configurable del cuadre)
+  [OK]      PRUEBA D2 (cuadre memorándum mensual): 2022 CUMPLE (0.00 ≡ SQL) · 2026/11 INCUMPLE con -1,357.08 (≡ SQL -1,357.08) — INCIDENCIA REAL en el año abierto
+  [OK]      PRUEBA E (710–799 individual): 6 cuentas evaluadas POR SEPARADO, todas ≡ SQL (6 verificadas; 0 incumplen)
+  [OK]      PRUEBA F (inicio histórico variable): base que empieza en 2022 → inicio detectado 2022, saldo 13,256,986.36 solo con movimientos propios (sin años fijos)
+  [OK]      PRUEBA F2: el inicio configurado no inventa cierres ausentes (solo restringe el rango)
+  [OK]      clasificación por prefijo/nomenclador 494-2016: 8/8 códigos reales clasificados (memorándum/reales/nominales con tipo de cálculo correcto)
+  [OK]      nomenclador oficial: la 900 (Ventas, 50.2) es ACREEDORA según Resolución 494/2016 (naturaleza ≠ signo almacenado)
+  [OK]      KPI componente 900 · 2022: -175,931,098.07 ≡ SQL (serie de 12 meses, variación -15,720,073.22)
+
+═══ FASE AUDITORÍA 015 — validación contable independiente, jerarquía, widgets 012, filtros, inyección y catálogo ═══
+  [OK]      inicio histórico detectado de los DATOS: 2019 ≡ MIN(Año) de la vista (ejercicios 2019–2026; 87,142 registros; 15,722 agregados del modelo) — no hay año inicial universal
+  [OK]      PRUEBA A (reales, regla 5.1): 9/9 exactas en valor y componentes — 101@2022/03=20,852.30 (c 0.00 + o 20,852.30) · 101@2026/11=34,677.07 (c 0.00 + o 34,677.07) · 034@2022/12=-92,715.20 (c 0.00 + o -92,715.20) · 700@2022/03=2,251,125.76 (c 0.00 + o 2,251,125.76) …
+  [OK]      PRUEBA C (inicio histórico configurable): inicio 2019: cierres -84,503,246.04, saldo -45,214,845.79 · inicio 2022: cierres -52,124,400.00, saldo -12,835,999.75 · inicio 2027: cierres 0.00, saldo 39,288,400.25; sin configurar vuelve al inicio de los datos (2019)
+  [OK]      PRUEBA B (nominales, regla 5.3): 6/6 ≡ SQL de ordinarios, cierre EXCLUIDO, signo negativo conservado — 900@2022/12=-175,931,098.07 (con cierre sería 0.00) · 900@2026/11=-174,355,417.78 · 810@2022/12=87,658,859.41 (con cierre sería 0.00) · 950@2023/06=-2,274,001.78
+  [OBSERVACIÓN H-26] «6992   1»: el árbol lo muestra como hoja con sus registros propios; el motor (prefijo) incluye además «6992   11». Semánticas distintas para 2 códigos de la base — pendiente de validación contable.
+  [OK]      PRUEBA D (jerarquía, regla 5.5): total del árbol 0.00 ≡ Σ de la vista; 15,722 movimientos ≡ modelo (vista: 87,142 registros) · «646» padre y hoja: propios 0.00 + 6 hojas = -5,989,199.98 · «6991   1» hoja del árbol 0.00 = registros del código exacto · motor por prefijo 0.00 = SQL LIKE · «6992   1» hoja del árbol 0.46 = registros del código exacto · motor por prefijo -15,745.22 = SQL LIKE · 3 códigos que son prefijo de otros
+  [MEDICIÓN] jerarquía: 3 ms
+  [OK]      PRUEBA E (710–799 individual · 2026/11): 6/6 cuentas evaluadas por separado y ≡ SQL independiente; INCUMPLEN: 725=267,319.51, 731=2,006,131.25
+  [OK]      PRUEBA F (memorándum, regla 5.4): neto al corte 2026/11 = -1,357.08 ≡ SQL (año ABIERTO: incidencia real); 2022/12 = 0.00 (año cerrado netea 0) · desglose al corte: 034 29,219.02, 037 222,921,873.58, 089 552,240.61, 098 -552,240.61, 099 -222,952,449.68
+  [OK]      widget ventas-900 · 2022: diciembre -15,720,073.22 ≡ SQL de ordinarios (con el cierre habría sido 160,211,024.85); 12/12 meses ≡ SQL
+  [OK]      widget saldo-731 · 2026/11: acumulado desde inicio 2,006,131.25 ≡ motor (regla 5.1: cierres anteriores 0.00 + ordinarios 2,006,131.25); movimiento del mes 2,006,131.25 ≡ SQL sin cierre (8 subcuentas)
+  [OK]      widget control-700-731 · 2022: 84 celdas con datos ≡ SQL por cuenta y mes (cierre excluido; 32 incidencias)
+  [OK]      filtro por centro de costo: cuenta 183 · 2021 «sin centro» → 114 registros ≡ SQL IS NULL 15,643,606.08 (antes: ninguna fila) · matriz 700–731/2022: «01100» 15,124,546.65 ≡ SQL · mixto 15,124,546.65 = sin centro + real · sin filtro 12,973,339.09 ≡ SQL · 12,956 filas sin centro en la base; el buscador ofrece el marcador
+  [OK]      detalle por prefijo: «10» → 58 filas de 2022 ≡ SQL; «10%», «10_» y «10[» → 0 filas (los comodines no amplían la selección; toda la base tendría 474)
+  [OK]      texto con SQL en los buscadores: sin error, 0 coincidencias (un «OR 1=1» no devuelve todo) y la vista conserva sus 87,142 filas
+  [OK]      PRUEBA G (catálogo): crear v1 → guardar v2 → recargar → duplicar v1 → eliminar recuperable (.eliminado-…) · archivo de esquema futuro conservado e informado
+  [OK]      rendimiento: carga del modelo 578 ms · jerarquía 3 ms · 5 componentes 11 ms (referencia 014: ~1,5 s · ~19 ms · 2–16 ms)
+
+═══ FASE SINTÉTICO — motor contable con datos fabricados (escenarios ausentes en la base real) ═══
+  [OK]      conservación de signos: −100,50 permanece −100,50 (sin inversión)
+  [OK]      nominales: el cierre del ejercicio queda EXCLUIDO (−10 −5 = −15, sin el +15 de cierre)
+  [OK]      jerarquía sintética: 700 virtual = 100+50−30 = 120 (no existe como registro); total general 127 SIN doble contabilización
+  [OK]      niveles intermedios configurables: 700 → 70000 → hojas (agregado 30, cada registro una vez)
+  [OK]      inicio histórico variable: base que empieza en 2027 calcula sin años fijos (cierre 2027 inexistente ≡ 0)
+  [OK]      cierres históricos incorporados: cierre 2027 (500) + ordinarios 2028 (300) = 800
+  [OK]      cuadre memorándum sintético: 40 − 40 = 0 → CUMPLE exacto
+  [OK]      tolerancia: 0 ≤ 5 → CUMPLE (no convierte pequeñas diferencias en incumplimiento)
+  [OK]      tolerncias vs severidad: diferencia 5 cumple con tolerancia 5 pero incumple con tolerancia 0
+  [OK]      sin datos: DATOS INSUFICIENTES, nunca «cumple» por vacuidad
+  [OK]      cuadre individual sintético: 731 CUMPLE y 725 INCUMPLE por separado (nunca suma global)
+  [OK]      capa empresarial: la excepción cambia la 810 a Acreedora SIN alterar el clasificador oficial (precedencia verificada)
+  [OK]      catálogo: componente personalizado persiste y la plantilla del sistema queda intacta
+  [OK]      catálogo: plantillas del sistema protegidas contra modificación
+  [OK]      validación: un cuadre sin expresión es rechazado
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 014+015 [todo]: 410 OK · 0 FALLOS
+exit=0

@@ -1,0 +1,23 @@
+ENTORNO Y RENDIMIENTO — MISIÓN 015 (2026-12-28T23:34Z)
+SDK: 10.0.405
+sql | registros | tablas | vistas | bd
+Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0. | 87142 | 1429 | 187 | PacoCabrera
+ini | fin | cierres | sin_centro
+2019 | 2026 | 11613 | 12956
+--- permisos otorgados al usuario de solo lectura dataextractor_ro (consultado como dbo)
+estado | permiso | n
+GRANT | CONNECT | 1
+GRANT | SELECT | 1
+GRANT | VIEW DEFINITION | 1
+--- comprobación como dataextractor_ro: SELECT permitido; escritura denegada
+ejecuta_como | filas_leidas
+dataextractor_ro | 87142
+SQLERROR 4406 (estado 1): Update or insert of view or function 'dbo.AsaldoCtacentro' failed because it contains a derived or constant field.
+SQLERROR 262 (estado 1): CREATE TABLE permission denied in database 'PacoCabrera'.
+SQLERROR 4405 (estado 1): View or function 'dbo.AsaldoCtacentro' is not updatable because the modification affects multiple base tables.
+--- integridad de la vista tras todas las pruebas
+registros | suma
+87142 | 0.00
+--- rendimiento (de sql_auditoria015.txt)
+  [MEDICIÓN] jerarquía: 23 ms
+  [OK]      rendimiento: carga del modelo 1014 ms · jerarquía 3 ms · 5 componentes 18 ms (referencia 014: ~1,5 s · ~19 ms · 2–16 ms)

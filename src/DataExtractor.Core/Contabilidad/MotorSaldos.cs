@@ -29,11 +29,16 @@ public sealed class DatosContables
     /// <summary>Corrección configurable del inicio histórico (misión §5.1: el usuario puede fijarlo).</summary>
     public int? InicioHistoricoConfigurado { get; set; }
     public int InicioEfectivo => InicioHistoricoConfigurado ?? InicioHistorico;
+    /// <summary>Filas de la fuente que el cargador no pudo interpretar (año no numérico, cuenta NULL). En la base
+    /// real es 0; si no lo es, la UI debe avisar: el modelo NO las contiene (MISIÓN 015).</summary>
+    public int RegistrosIgnorados { get; init; }
 
     public static DatosContables Vacio { get; } = new() { Movimientos = Array.Empty<MovimientoContable>(), InicioHistorico = 0 };
 
     public IEnumerable<MovimientoContable> De(string? prefijoCuenta, bool exacto = false)
     {
+        if (prefijoCuenta is { Length: 0 } || (prefijoCuenta is not null && string.IsNullOrWhiteSpace(prefijoCuenta)))
+            throw new ArgumentException("El prefijo de cuenta no puede estar vacío (null = todos los movimientos).", nameof(prefijoCuenta));
         foreach (var m in Movimientos)
         {
             if (prefijoCuenta is { Length: > 0 })
@@ -137,7 +142,13 @@ public sealed class MotorSaldos
         {
             var t = _clasificador.Clasificar(m.Cuenta).Tipo;
             if (t != TipoCuenta.Memorandum) continue;
-            if (mes.HasValue && m.Ejercicio == ejercicio && !m.EsCierre && m.Mes > mes.Value) continue;
+            // A un mes de corte dado, lo posterior al corte no entra: los movimientos ordinarios de meses
+            // posteriores NI el cierre del ejercicio (que se registra con Mes = 12). MISIÓN 015: antes el
+            // cierre del ejercicio consultado se incluía para cualquier mes.
+            // Un corte (ejercicio, mes) también excluye los movimientos de ejercicios POSTERIORES al corte
+            // (antes solo recortaba dentro del ejercicio consultado: al pedir 2025/05 con 2026 cargado, el
+            // neto de memorándum incluía los movimientos de 2026).
+            if (mes.HasValue && (m.Ejercicio > ejercicio || (m.Ejercicio == ejercicio && m.Mes > mes.Value))) continue;
             total += m.Importe; registros++;
         }
         return new ResultadoSaldo { Valor = total, RegistrosConsiderados = registros };
@@ -182,7 +193,7 @@ public sealed class MotorSaldos
             {
                 if (tiene)
                 {
-                    var s = SaldoReal(datos, cuenta, ejercicio, mes);
+                    var s = SaldoReal(datos, cuenta, ejercicio, mes, exacto);
                     resultado.Add((mes, s.Valor, s.RegistrosConsiderados, true));
                 }
                 else resultado.Add((mes, null, 0, mes <= maxMesFuente));

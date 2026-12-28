@@ -1,11 +1,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// NOMENCLADOR OFICIAL — Resolución 494/2016 del MFP (GOC-2016-977-EX39), Anexo 1.
-// Fuente de los datos: OCR de la Gaceta Oficial proporcionada como referencia
-// documental (64 páginas). Transcripción mecánica verificable; los acentos del
-// original están simplificados por el OCR. Cualquier divergencia con el
-// documento original debe validarse con el propietario antes de usarse como
-// regla contable (misión 014 §3.3: no convertir supuestos en reglas oficiales).
-// Solo se incluyen las entradas legibles sin ambigüedad en el OCR.
+// NOMENCLADOR OFICIAL — Resolución 494/2016 del MFP (GOC-2016-977-EX39), Anexo 1
+// (Gaceta Oficial No. 494, 5 de diciembre de 2016, páginas 494–507 del PDF).
+// Procedencia: OCR (misión 014) CORREGIDO contra las páginas originales en la
+// auditoría MISIÓN 015 (verificación visual página a página, evidencia en
+// artifacts/INFORME_AUDITORIA_015.md §4): se incorporaron los rangos y subcuentas
+// que el OCR había omitido y se restauraron las descripciones truncadas o
+// corruptas. Las entradas corregidas conservan los acentos del original; el
+// resto mantiene los acentos simplificados por el OCR (solo afecta a la
+// presentación, nunca al cálculo).
+// El Anexo 1 define DOS regímenes que comparten códigos: 30. PATRIMONIO NETO
+// (Entidades Estatales) / 30. CAPITAL CONTABLE (Entidades no Estatales,
+// Sociedades Mercantiles, Entidades Cooperativas y Sector Privado) y
+// 50.1–50.2 (Excepto Empresas de Seguro) / 50.3–50.4 (Empresas de Seguro).
+// El régimen aplicable se elige en la capa empresarial (ClasificadorEmpresarial).
+// Las cuentas de memorándum (prefijo 0) no figuran en el Anexo 1: su tratamiento
+// proviene de la regla confirmada por el responsable contable (misión 014 §3.1).
 // ─────────────────────────────────────────────────────────────────────────────
 
 namespace DataExtractor.Core.Contabilidad;
@@ -14,10 +23,10 @@ public static partial class NomencladorOficial
 {
     public const string Version = "494/2016";
 
-    /// <summary>Rangos de nivel de CUENTA (3 dígitos) del Anexo 1, tal como el OCR los dejó legibles.</summary>
+    /// <summary>Rangos de nivel de CUENTA (3 dígitos) del Anexo 1 (227 rangos en los tres regímenes; ver cabecera).</summary>
     public sealed record RangoCuenta(string Inicio, string Fin, string Clase, string Descripcion, string Naturaleza);
 
-    public static readonly RangoCuenta[] Cuentas = new RangoCuenta[]
+    public static readonly IReadOnlyList<RangoCuenta> Cuentas = Array.AsReadOnly(new RangoCuenta[]
     {
         new("101", "108", "10.1 ACTIVOS CIRCULANTES", "Efectivo en Caja", "Deudora"),
         new("109", "119", "10.1 ACTIVOS CIRCULANTES", "Efectivo en Banco y en Otras Instituciones", "Deudora"),
@@ -26,13 +35,15 @@ public static partial class NomencladorOficial
         new("134", "134", "10.1 ACTIVOS CIRCULANTES", "Cuenta en Participacion", "Deudora"),
         new("135", "139", "10.1 ACTIVOS CIRCULANTES", "Cuentas por Cobrar a Corto Plazo", "Deudora"),
         new("140", "140", "10.1 ACTIVOS CIRCULANTES", "Pagos por Cuenta de Terceros", "Deudora"),
-        new("141", "141", "10.1 ACTIVOS CIRCULANTES", "paucipacion de Reaseguradores por  Siniestros", "Deudora"),
-        new("142", "142", "10.1 ACTIVOS CIRCULANTES", "Préstamos y Otras Operaciones Crediticias a Cobrar a Corto", "Deudora"),
+        new("141", "141", "10.1 ACTIVOS CIRCULANTES", "Participación de Reaseguradores por Siniestros Pendientes", "Deudora"),
+        new("142", "142", "10.1 ACTIVOS CIRCULANTES", "Préstamos y Otras Operaciones Crediticias a Cobrar a Corto Plazo", "Deudora"),
         new("143", "143", "10.1 ACTIVOS CIRCULANTES", "Suscriptores de Bonos", "Deudora"),
         new("144", "144", "10.1 ACTIVOS CIRCULANTES", "Bonos Emitidos en Cartera", "Deudora"),
         new("146", "149", "10.1 ACTIVOS CIRCULANTES", "Pagos Anticipados a Suministradores", "Deudora"),
         new("150", "152", "10.1 ACTIVOS CIRCULANTES", "Pagos Anticipados del Proceso Inversionista", "Deudora"),
         new("153", "153", "10.1 ACTIVOS CIRCULANTES", "Materiales Anticipados del Proceso Inversionista", "Deudora"),
+        new("154", "154", "10.1 ACTIVOS CIRCULANTES", "Adeudos con Cobros Diferidos (Uso Exclusivo de Empresas de Seguro)", "Deudora"),
+
         new("161", "163", "10.1 ACTIVOS CIRCULANTES", "Anticipos a Justificar", "Deudora"),
         new("164", "166", "10.1 ACTIVOS CIRCULANTES", "Adeudos del Presupuesto del Estado", "Deudora"),
         new("167", "170", "10.1 ACTIVOS CIRCULANTES", "Adeudos del Organo u Organismo", "Deudora"),
@@ -105,6 +116,8 @@ public static partial class NomencladorOficial
         new("416", "416", "20.1 PASIVOS CIRCULANTES", "Cobros por Cuenta de Terceros", "Acreedora"),
         new("417", "417", "20.1 PASIVOS CIRCULANTES", "Dividendos y Participaciones por Pagar", "Acreedora"),
         new("418", "420", "20.1 PASIVOS CIRCULANTES", "Cuentas en Participacion", "Acreedora"),
+        new("421", "424", "20.1 PASIVOS CIRCULANTES", "Cuentas por Pagar - Activos Fijos Tangibles", "Acreedora"),
+
         new("425", "429", "20.1 PASIVOS CIRCULANTES", "Cuentas por Pagar del Proceso Inversionista", "Acreedora"),
         new("430", "433", "20.1 PASIVOS CIRCULANTES", "Cobros Anticipados", "Acreedora"),
         new("434", "434", "20.1 PASIVOS CIRCULANTES", "Materiales Recibidos de Forma Anticipada", "Acreedora"),
@@ -113,10 +126,14 @@ public static partial class NomencladorOficial
         new("450", "453", "20.1 PASIVOS CIRCULANTES", "Obligaciones con el Organo u Organismo", "Acreedora"),
         new("455", "459", "20.1 PASIVOS CIRCULANTES", "Nominas por Pagar", "Acreedora"),
         new("460", "469", "20.1 PASIVOS CIRCULANTES", "Retenciones por Pagar", "Acreedora"),
+        new("470", "479", "20.1 PASIVOS CIRCULANTES", "Préstamos Recibidos y Otras Operaciones Crediticias por Pagar", "Acreedora"),
+
         new("480", "489", "20.1 PASIVOS CIRCULANTES", "Gastos Acumulados por Pagar", "Acreedora"),
         new("492", "492", "20.1 PASIVOS CIRCULANTES", "Provision para Vacaciones", "Acreedora"),
         new("493", "499", "20.1 PASIVOS CIRCULANTES", "Otras Provisiones Operacionales", "Acreedora"),
-        new("501", "501", "20.1 PASIVOS CIRCULANTES", "Fondo de Compensacion para Desbalances Financieros (uso", "Acreedora"),
+        new("500", "500", "20.1 PASIVOS CIRCULANTES", "Provisión para Pagos de los Subsidios de Seguridad Social a Corto Plazo", "Acreedora"),
+
+        new("501", "501", "20.1 PASIVOS CIRCULANTES", "Fondo de Compensación para Desbalances Financieros (uso exclusivo de la OSDE)", "Acreedora"),
         new("510", "514", "20.2 PASIVOS A LARGO PLAZO", "Efectos por Pagar a Largo Plazo", "Acreedora"),
         new("515", "518", "20.2 PASIVOS A LARGO PLAZO", "Cuentas por Pagar a Largo Plazo", "Acreedora"),
         new("520", "524", "20.2 PASIVOS A LARGO PLAZO", "Préstamos Recibidos por Pagar a Largo Plazo", "Acreedora"),
@@ -130,7 +147,7 @@ public static partial class NomencladorOficial
         new("565", "568", "20.4 OTROS PASIVOS", "Cuentas por Pagar Diversas", "Acreedora"),
         new("569", "569", "20.4 OTROS PASIVOS", "Cuentas por Pagar - Compra de Monedas", "Acreedora"),
         new("570", "574", "20.4 OTROS PASIVOS", "Ingresos de Periodos Futuros", "Acreedora"),
-        new("575", "575", "20.4 OTROS PASIVOS", "Obligacion con el Presupuesto del Estado por Garantia", "Acreedora"),
+        new("575", "575", "20.4 OTROS PASIVOS", "Obligación con el Presupuesto del Estado por Garantía Activada", "Acreedora"),
         new("600", "612", "30. PATRIMONIO NETO (Entidades Estatales)", "Inversion Estatal", "Acreedora"),
         new("613", "615", "30. PATRIMONIO NETO (Entidades Estatales)", "Revalorizacion de Activos Fijos Tangibles", "Mixta"),
         new("617", "618", "30. PATRIMONIO NETO (Entidades Estatales)", "Recursos Recibidos", "Acreedora"),
@@ -151,12 +168,48 @@ public static partial class NomencladorOficial
         new("697", "697", "30. PATRIMONIO NETO (Entidades Estatales)", "Revaluacion de Inventarios", "Mixta"),
         new("698", "698", "30. PATRIMONIO NETO (Entidades Estatales)", "Ganancia o Pérdida no Realizada", "Mixta"),
         new("699", "699", "30. PATRIMONIO NETO (Entidades Estatales)", "Transitoria del Sistema Automatizado", "Mixta"),
-        new("600", "600", "30. CAPITAL CONTABLE", "Patrimonio y Fondo Comtn", "Acreedora"),
+        new("600", "600", "30. CAPITAL CONTABLE", "Patrimonio y Fondo Común", "Acreedora"),
         new("601", "603", "30. CAPITAL CONTABLE", "Capital Social Autorizado", "Acreedora"),
         new("604", "606", "30. CAPITAL CONTABLE", "Acciones por Emitir", "Deudora"),
         new("607", "609", "30. CAPITAL CONTABLE", "Acciones Suscritas", "Acreedora"),
         new("610", "610", "30. CAPITAL CONTABLE", "Subscriptores de Acciones", "Deudora"),
         new("611", "612", "30. CAPITAL CONTABLE", "Acciones en Tesoreria", "Deudora"),
+        new("613", "615", "30. CAPITAL CONTABLE", "Revalorización de Activos Fijos Tangibles", "Mixta"),
+
+        new("616", "619", "30. CAPITAL CONTABLE", "Otras Operaciones de Capital", "Mixta"),
+
+        new("620", "620", "30. CAPITAL CONTABLE", "Donaciones Recibidas-Nacionales", "Acreedora"),
+
+        new("621", "621", "30. CAPITAL CONTABLE", "Donaciones Recibidas-Exterior", "Acreedora"),
+
+        new("626", "626", "30. CAPITAL CONTABLE", "Donaciones Entregadas-Nacionales", "Deudora"),
+
+        new("627", "627", "30. CAPITAL CONTABLE", "Donaciones Entregadas - Exterior", "Deudora"),
+
+        new("630", "634", "30. CAPITAL CONTABLE", "Utilidades Retenidas", "Acreedora"),
+
+        new("635", "639", "30. CAPITAL CONTABLE", "Subvención por Pérdida", "Acreedora"),
+
+        new("640", "644", "30. CAPITAL CONTABLE", "Pérdida", "Deudora"),
+
+        new("645", "645", "30. CAPITAL CONTABLE", "Reservas para Contingencias", "Acreedora"),
+
+        new("646", "654", "30. CAPITAL CONTABLE", "Otras Reservas Patrimoniales", "Acreedora"),
+
+        new("688", "688", "30. CAPITAL CONTABLE", "Fondo de Contravalor para Proyectos de Inversión", "Acreedora"),
+
+        new("690", "690", "30. CAPITAL CONTABLE", "Pago a Cuentas de las Utilidades Sociedades Mercantiles", "Deudora"),
+
+        new("691", "691", "30. CAPITAL CONTABLE", "Pago a Cuenta de los Dividendos", "Deudora"),
+
+        new("696", "696", "30. CAPITAL CONTABLE", "Operaciones entre Dependencias (Solo para el Sector Cooperativo)", "Mixta"),
+
+        new("697", "697", "30. CAPITAL CONTABLE", "Revaluación de Inventarios", "Mixta"),
+
+        new("698", "698", "30. CAPITAL CONTABLE", "Ganancia o Pérdida no Realizada", "Mixta"),
+
+        new("699", "699", "30. CAPITAL CONTABLE", "Transitoria del Sistema Automatizado", "Mixta"),
+
         new("693", "693", "30. CAPITAL CONTABLE", "Pago a Cuenta de Utilidades Sector Cooperativo", "Deudora"),
         new("700", "724", "40. GASTOS DE PRODUCCION", "Produccion en Proceso", "Deudora"),
         new("725", "725", "40. GASTOS DE PRODUCCION", "Produccion Propia para Insumos", "Deudora"),
@@ -191,11 +244,11 @@ public static partial class NomencladorOficial
         new("915", "915", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ventas por Exportacion de Servicios", "Acreedora"),
         new("916", "919", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Subvenciones", "Acreedora"),
         new("920", "922", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos Financieros", "Acreedora"),
-        new("923", "923", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Financiamiento Recibido de las Empresas (Uso exclusivo", "Acreedora"),
+        new("923", "923", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Financiamiento Recibido de las Empresas (Uso exclusivo de la OSDE)", "Acreedora"),
         new("924", "924", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Variacion de Tasas de Cambio", "Acreedora"),
         new("925", "925", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Dividendos Ganados", "Acreedora"),
         new("926", "927", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Estadia (navieras y operadores)", "Acreedora"),
-        new("928", "929", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingrescs Por Recobro de Estadia (importadores y otras", "Acreedora"),
+        new("928", "929", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Recobro de Estadía (importadores y otras entidades)", "Acreedora"),
         new("930", "939", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Sobrantes", "Acreedora"),
         new("950", "952", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Otros Ingresos", "Acreedora"),
         new("953", "953", "50.2 CUENTAS NOMINALES ACREEDORAS (Excepto Empresas de Seguro)", "Ingresos por Donaciones Recibidas", "Acreedora"),
@@ -205,21 +258,71 @@ public static partial class NomencladorOficial
         new("803", "804", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Comisiones de Agentes y Corredores", "Deudora"),
         new("810", "811", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Indemnizaciones", "Deudora"),
         new("812", "812", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos de Reaseguros Aceptados", "Deudora"),
+        new("813", "817", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Otros Gastos de la Actividad del Seguro", "Deudora"),
+
+        new("818", "818", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Costo por Exportación de Servicios", "Deudora"),
+
+        new("819", "820", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Creación de la Provisión Técnica de Riesgos en Curso", "Deudora"),
+
+        new("821", "825", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Creación de Otras Provisiones Técnicas del Seguro", "Deudora"),
+
         new("826", "829", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos de Operacion", "Deudora"),
         new("830", "833", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos Generales y de Administracion", "Deudora"),
+        new("834", "834", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos de Administración de la OSDE", "Deudora"),
+
+        new("835", "838", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos Financieros", "Deudora"),
+
+        new("839", "839", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Pérdidas en Tasas de Cambio", "Deudora"),
+
+        new("840", "840", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Financiamiento Entregado a la OSDE", "Deudora"),
+
+        new("843", "843", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Estadía – Otras Entidades", "Deudora"),
+
+        new("845", "848", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Pérdidas", "Deudora"),
+
+        new("849", "849", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Pérdidas - Desastres", "Deudora"),
+
+        new("850", "854", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos por Faltantes de Bienes", "Deudora"),
+
+        new("855", "864", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Otros Impuestos, Tasas y Contribuciones", "Deudora"),
+
+        new("865", "866", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Otros Gastos", "Deudora"),
+
+        new("867", "867", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos de Eventos", "Deudora"),
+
+        new("873", "873", "50.3 CUENTAS NOMINALES DEUDORAS (Empresas de Seguro)", "Gastos de Recuperación de Desastres", "Deudora"),
+
         new("900", "905", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos de la Actividad de Seguro y Reaseguros", "Acreedora"),
         new("906", "909", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Otros Ingresos de la Actividad de Seguro y Reaseguros", "Acreedora"),
         new("910", "911", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Recobro a Terceros", "Acreedora"),
         new("912", "913", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Liberacion de la Provision de Riesgos en Curso", "Acreedora"),
+        new("914", "914", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ventas de Bienes con destino a la Exportación", "Acreedora"),
+
+        new("915", "915", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ventas por Exportación de Servicios", "Acreedora"),
+
         new("916", "921", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Liberacion de Otras Provisiones Técnicas del Seguro", "Acreedora"),
         new("922", "922", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos Financieros", "Acreedora"),
-        new("999", "999", "60. CUENTA DE CIERRE", "Resultado", "Mixta"),
-    };
+        new("923", "923", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Financiamiento Recibido de las Empresas (Uso exclusivo de la OSDE)", "Acreedora"),
 
-    /// <summary>Subcuentas de uso obligatorio declaradas en el Anexo 1 (código de 4 dígitos bajo su cuenta).</summary>
+        new("924", "924", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos por Variación de Tasas de Cambio", "Acreedora"),
+
+        new("925", "925", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos por Dividendos Ganados", "Acreedora"),
+
+        new("928", "929", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos por Recobro de Estadía (importadores y otras entidades)", "Acreedora"),
+
+        new("930", "939", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos por Sobrantes", "Acreedora"),
+
+        new("950", "952", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Otros Ingresos", "Acreedora"),
+
+        new("953", "953", "50.4 CUENTAS NOMINALES ACREEDORAS (Empresas de Seguro)", "Ingresos por Donaciones Recibidas", "Acreedora"),
+
+        new("999", "999", "60. CUENTA DE CIERRE", "Resultado", "Mixta"),
+    });
+
+    /// <summary>Subcuentas de uso obligatorio declaradas en el Anexo 1 (266 subcuentas de 4 dígitos bajo su cuenta).</summary>
     public sealed record SubcuentaOficial(string Cuenta, string Inicio, string Fin, string Descripcion, string Naturaleza);
 
-    public static readonly SubcuentaOficial[] Subcuentas = new SubcuentaOficial[]
+    public static readonly IReadOnlyList<SubcuentaOficial> Subcuentas = Array.AsReadOnly(new SubcuentaOficial[]
     {
         new("130", "0010", "0010", "Dentro del Organo u Organismo", "Deudora"),
         new("130", "0020", "0020", "Fuera del Organo u Organismo", "Deudora"),
@@ -291,8 +394,10 @@ public static partial class NomencladorOficial
         new("221", "0030", "0030", "En el Extranjero", "Deudora"),
         new("221", "0040", "0040", "Dentro del Grupo Empresarial", "Deudora"),
         new("264", "0001", "0001", "Saldo al Inicio del Ano", "Deudora"),
-        new("264", "0010", "0010", "Operaciones del Ailo", "Deudora"),
-        new("264", "0998", "0998", "psPaso a Gastos por Faltantes y Pérdidas", "Acreedora"),
+        new("264", "0010", "0010", "Operaciones del Año", "Deudora"),
+        new("264", "0998", "0998", "Traspaso a Gastos por Faltantes y Pérdidas Diferidos", "Acreedora"),
+        new("264", "0999", "0999", "Traspaso a Activos Fijos Intangibles", "Acreedora"),
+
         new("265", "0001", "0001", "Saldo al Inicio del Ano", "Deudora"),
         new("265", "0010", "0010", "Construccion y Montaje", "Deudora"),
         new("265", "0020", "0020", "Equipos", "Deudora"),
@@ -303,7 +408,7 @@ public static partial class NomencladorOficial
         new("265", "0100", "0100", "Otros no Especificados", "Deudora"),
         new("265", "0200", "0200", "Fondo de Fomento Desarrollo Ganadero", "Deudora"),
         new("265", "0999", "0999", "Traspaso a Activos Fijos Tangibles", "Acreedora"),
-        new("279", "0001", "0001", "Saldo al Inicio del Afilo", "Deudora"),
+        new("279", "0001", "0001", "Saldo al Inicio del Año", "Deudora"),
         new("279", "0010", "0010", "Construccion y Montaje", "Deudora"),
         new("279", "0020", "0020", "Equipos", "Deudora"),
         new("279", "0030", "0030", "Otros", "Deudora"),
@@ -317,16 +422,18 @@ public static partial class NomencladorOficial
         new("292", "0100", "0100", "Compras del Periodo", "Deudora"),
         new("292", "0300", "0300", "Adquisicion del Periodo por Donaciones", "Deudora"),
         new("292", "0999", "0999", "Traspaso a Activos Fijos Intangibles", "Acreedora"),
-        new("300", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("300", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("300", "0020", "0020", "Gastos por Elementos del Periodo", "Deudora"),
         new("300", "0030", "0030", "Amortizacion de Gastos", "Acreedora"),
-        new("306", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("306", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("306", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("306", "0030", "0030", "Amortizacion de Gastos", "Acreedora"),
-        new("310", "0010", "0010", "Saldo al Inicio del Anio", "Deudora"),
+        new("310", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("310", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("310", "0030", "0030", "Amortizacion de Gastos", "Acreedora"),
-        new("312", "0010", "0010", "Saldo al Inicio del Anio", "Deudora"),
+        new("312", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
+        new("312", "0030", "0030", "Amortización de Gastos a las Cuentas de Gastos por Faltantes y Pérdidas", "Acreedora"),
+
         new("312", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("330", "0010", "0010", "Pérdidas por Deterioro", "Deudora"),
         new("330", "0020", "0020", "Pérdidas Cosecha", "Deudora"),
@@ -468,22 +575,22 @@ public static partial class NomencladorOficial
         new("700", "0010", "0010", "Saldo al Inicio del Afto", "Deudora"),
         new("700", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("700", "0030", "0030", "Aumento", "Deudora"),
-        new("700", "0040", "0040", "Disminucioén", "Acreedora"),
+        new("700", "0040", "0040", "Disminución", "Acreedora"),
         new("700", "0050", "0050", "Traspaso a Produccién Terminada", "Acreedora"),
-        new("725", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("725", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("725", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("725", "0030", "0030", "Aumento", "Deudora"),
-        new("725", "0040", "0040", "Disminucioén", "Acreedora"),
+        new("725", "0040", "0040", "Disminución", "Acreedora"),
         new("725", "0050", "0050", "Traspaso a Produccién en Proceso", "Acreedora"),
-        new("725", "0060", "0060", "praspaso a Inventario de Produccion Propia para", "Acreedora"),
-        new("726", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("725", "0060", "0060", "Traspaso a Inventario de Producción Propia para insumo", "Acreedora"),
+        new("726", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("726", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("726", "0050", "0050", "Traspaso a Inversiones en Proceso", "Acreedora"),
-        new("727", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("727", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("727", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("727", "0050", "0050", "Traspaso a Inversiones en Proceso", "Acreedora"),
-        new("728", "0010", "0010", "Saldo al Inicio del Afio", "Deudora"),
+        new("728", "0010", "0010", "Saldo al Inicio del Año", "Deudora"),
         new("728", "0020", "0020", "Gastos del Periodo", "Deudora"),
         new("728", "0050", "0050", "Traspaso a Inversiones en Proceso", "Acreedora"),
-    };
+    });
 }

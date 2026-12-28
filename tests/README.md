@@ -109,3 +109,32 @@ Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «a
   exclusión del cierre, jerarquía y niveles configurables, inicio 2027,
   tolerancias y estados, cuadre individual, capas empresarial/oficial,
   persistencia del catálogo.
+
+## 9. Fase de la MISIÓN 015 (`auditoria015`) y bloque sintético `015-*`
+
+- `auditoria015` (SqlValidation, requiere `DATAEXTRACTOR_TEST_CS`, solo
+  lectura) — validación INDEPENDIENTE del motor: cada resultado del sistema se
+  compara con SQL directo escrito aparte sobre `dbo.AsaldoCtacentro`:
+  - **A** cuentas reales a 9 fechas (valor, cierres anteriores y ordinarios);
+  - **B** nominales con signo conservado y cierre excluido (900 · 2022 =
+    −175 931 098,07; con el cierre daría 0,00);
+  - **C** inicio histórico configurable 2019 / 2022 / 2027 (cuenta 470 a
+    2023/09: tres cierres distintos) y restauración al inicio de los datos;
+  - **D** jerarquía: total del árbol ≡ Σ de la vista, movimientos ≡ modelo,
+    `646` padre y hoja, semántica hoja/prefijo de `6991   1` y `6992   1`;
+  - **E** cuadre individual 710–799 a 2026/11 ≡ SQL (incumplen 725 y 731);
+  - **F** memorándum al corte 2026/11 (−1 357,08) y año cerrado 2022 (0,00);
+  - widgets de la 012 ≡ motor y ≡ SQL (ventas-900, saldo-731, control-700-731);
+  - filtro «sin centro de costo» ≡ SQL `IS NULL`; comodines de LIKE
+    neutralizados; texto con SQL en los buscadores sin efecto;
+  - **G** catálogo sobre archivos reales (crear, versionar, duplicar,
+    eliminar recuperable, esquema futuro conservado);
+  - medición de rendimiento (carga, jerarquía, componentes).
+  La línea final de esta fase se etiqueta `RESULTADO MISIÓN 015 [auditoria015]`.
+- Bloque `015-*` (Platform.Tests, sin SQL): jerarquía padre+hoja, prefijo
+  vacío, selector exacto, series, frecuencia anual, operando sin datos, KPI
+  sin datos, memorándum a un corte, catálogo (copias de sistema, versionado,
+  prefijos e Id seguros, eliminación recuperable, archivos ignorados,
+  escritura atómica), clasificador empresarial con régimen, estructura del
+  nomenclador (242/266, sin duplicados, sin tokens del OCR), filtro por
+  centros y escape de LIKE.

@@ -877,8 +877,10 @@ if (Todo("kpi"))
     // 1) Serie mensual de VENTAS 900 y SALARIOS 50* por ejercicio contra SQL directo
     foreach (var (idDef, sqlRef) in new (string, string)[]
     {
-        ("ventas-900", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND LEFT([Cuenta],3)='900' GROUP BY [Mes.]"),
-        ("salarios-50", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND [Cod Subelemento] LIKE '50%' GROUP BY [Mes.]"),
+        // MISIÓN 015 (H-02): la referencia excluye el cierre de ejercicio, que se registra con [Mes.] = 12 y antes
+        // se sumaba como movimiento de diciembre (en un año cerrado anulaba el acumulado a 0,00).
+        ("ventas-900", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND LEFT([Cuenta],3)='900' AND [Mes] <> 'Cierre de Ejercicio' GROUP BY [Mes.]"),
+        ("salarios-50", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND [Cod Subelemento] LIKE '50%' AND [Mes] <> 'Cierre de Ejercicio' GROUP BY [Mes.]"),
     })
     {
         foreach (var ejercicio in new[] { 2026, 2025, 2019 })
@@ -1246,7 +1248,13 @@ if (Todo("busqueda"))
     else Fail("búsqueda de centros por código no encuentra el propio código");
 
     // coincidencia por DESCRIPCIÓN, no solo código
-    var unaDesc = centros.Valores.FirstOrDefault(v => v.Descripcion.Length >= 4);
+    // MISIÓN 015: el catálogo empieza por el marcador «(sin centro de costo)»; se toma un centro REAL para la descripción
+    var centrosReales = centros.Valores.Where(v => v.Codigo != DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto).ToList();
+    var porMarcador = await prov.BuscarCentrosCostoAsync("sin centro", 500, CancellationToken.None);
+    if (porMarcador.Valores.FirstOrDefault().Codigo == DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto && porMarcador.TotalCoincidencias == 1)
+        Ok("búsqueda de centros: el marcador «sin centro de costo» se encuentra por su texto y cuenta en el total");
+    else Fail($"búsqueda del marcador «sin centro de costo»: primero={porMarcador.Valores.FirstOrDefault().Codigo} total={porMarcador.TotalCoincidencias}");
+    var unaDesc = centrosReales.FirstOrDefault(v => v.Descripcion.Length >= 4);
     if (unaDesc.Descripcion != "")
     {
         var frag = unaDesc.Descripcion.Substring(0, 4);
@@ -1570,7 +1578,8 @@ SELECT
     // ── PRUEBA D — neto de memorándum ──
     {
         var neto = motor.NetoMemorandum(datos, 2022, 12);
-        var refD = await UnaFilaAsync("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) T FROM dbo.AsaldoCtacentro WHERE [Cuenta] LIKE '0%'");
+        // MISIÓN 015 (H-17): el corte (2022, 12) no incluye ejercicios posteriores; la referencia SQL anterior sumaba TODOS los ejercicios.
+        var refD = await UnaFilaAsync("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) T FROM dbo.AsaldoCtacentro WHERE [Cuenta] LIKE '0%' AND TRY_CONVERT(int,[Año]) <= 2022");
         if (neto.Valor == Convert.ToDecimal(refD["T"]))
             Ok($"PRUEBA D (memorándum): neto 0xx histórico = {neto.Valor:N2} ≡ SQL directo (regla configurable del cuadre)");
         else Fail($"PRUEBA D: {neto.Valor} vs {refD["T"]}");
@@ -1666,6 +1675,318 @@ SELECT
         if (r.Valor == Convert.ToDecimal(refK["T"]) && r.Serie is { Count: 12 })
             Ok($"KPI componente 900 · 2022: {r.Valor:N2} ≡ SQL (serie de 12 meses, variación {r.VariacionAbsoluta:N2})");
         else Fail($"KPI 900: {r.Valor} vs {refK["T"]}");
+    }
+}
+
+// ═══════════════════ FASE: AUDITORÍA 015 (misión 015 §6 — SQL directo vs sistema) ═══════════════════
+// Referencias escritas APARTE del motor (no se reutilizan sus consultas): cada prueba compara el resultado
+// del sistema con la definición contable confirmada calculada directamente sobre la vista con SQL.
+if (Todo("auditoria015"))
+{
+    Section("FASE AUDITORÍA 015 — validación contable independiente, jerarquía, widgets 012, filtros, inyección y catálogo");
+    var sw15 = System.Diagnostics.Stopwatch.StartNew();
+    var motorSql15 = new DataExtractor.Core.Contabilidad.MotorContableSql(Cs(), 90);
+    var datos15 = await motorSql15.CargarAsync(null, CancellationToken.None);
+    var tCarga15 = sw15.Elapsed;
+    var clasif15 = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine();
+    var motor15 = new DataExtractor.Core.Contabilidad.MotorSaldos(clasif15);
+    var ev15 = new DataExtractor.Core.Contabilidad.EvaluadorComponentes(clasif15);
+    var prov15 = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs());
+    var ct15 = CancellationToken.None;
+
+    async Task<decimal> Suma15Async(string sql, Dictionary<string, object?>? pars = null)
+    {
+        var filas = await DirectoAsync(Cs(), sql, pars);
+        var v = filas.Count > 0 ? filas[0].Values.First() : null;
+        return v is null or DBNull ? 0m : Convert.ToDecimal(v);
+    }
+    async Task<Dictionary<string, object?>> Fila15Async(string sql, Dictionary<string, object?>? pars = null)
+    {
+        var filas = await DirectoAsync(Cs(), sql, pars);
+        return filas.Count > 0 ? filas[0] : new Dictionary<string, object?>();
+    }
+    Dictionary<string, object?> Pars15(params (string k, object v)[] kv) => kv.ToDictionary(x => x.k, x => (object?)x.v);
+
+    // Referencia independiente de una cuenta REAL a una fecha (regla 5.1): cierres de ejercicios anteriores
+    // dentro del inicio histórico [ini, ej) + ordinarios del ejercicio hasta el mes. Sin años fijos.
+    const string SqlReales15 = @"
+SELECT
+ (SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro
+   WHERE LTRIM(RTRIM([Cuenta])) LIKE @c + '%' AND [Mes] = 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) >= @ini AND TRY_CONVERT(int,[Año]) < @ej) cierres,
+ (SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro
+   WHERE LTRIM(RTRIM([Cuenta])) LIKE @c + '%' AND [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = @ej AND [Mes.] <= @m) ordinarios";
+    const string SqlNominales15 = @"
+SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) T FROM dbo.AsaldoCtacentro
+ WHERE LTRIM(RTRIM([Cuenta])) LIKE @c + '%' AND [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = @ej AND [Mes.] <= @m";
+
+    // ── PRUEBA A — cuentas reales a varias fechas: valor y desglose (cierres anteriores + ordinarios) ──
+    {
+        var minMax = await Fila15Async("SELECT MIN(TRY_CONVERT(int,[Año])) ini, MAX(TRY_CONVERT(int,[Año])) fin, COUNT(*) n, SUM(CAST([Importe] AS decimal(19,2))) total FROM dbo.AsaldoCtacentro");
+        int iniReal = Convert.ToInt32(minMax["ini"]), finReal = Convert.ToInt32(minMax["fin"]);
+        if (datos15.InicioHistorico == iniReal && datos15.InicioHistoricoConfigurado is null)
+            Ok($"inicio histórico detectado de los DATOS: {datos15.InicioHistorico} ≡ MIN(Año) de la vista (ejercicios {iniReal}–{finReal}; {Convert.ToInt64(minMax["n"]):N0} registros; {datos15.Movimientos.Count:N0} agregados del modelo) — no hay año inicial universal");
+        else Fail($"inicio histórico: modelo {datos15.InicioHistorico} (configurado {datos15.InicioHistoricoConfigurado}) vs vista {iniReal}");
+
+        var casos = new[] { ("101", 2022, 3), ("101", 2026, 11), ("034", 2022, 12), ("700", 2022, 3), ("700", 2022, 12), ("731", 2022, 9), ("600", 2023, 6), ("208", 2024, 1), ("725", 2026, 11) };
+        int exactas = 0; var det = new List<string>();
+        foreach (var (cta, ej, m) in casos)
+        {
+            var s = motor15.SaldoReal(datos15, cta, ej, m);
+            var r = await Fila15Async(SqlReales15, Pars15(("@c", cta), ("@ini", iniReal), ("@ej", ej), ("@m", m)));
+            var cierres = Convert.ToDecimal(r["cierres"]); var ord = Convert.ToDecimal(r["ordinarios"]);
+            if (s.Valor == cierres + ord && s.CierresAnteriores == cierres && s.OrdinariosDelEjercicio == ord)
+            { exactas++; det.Add($"{cta}@{ej}/{m:00}={s.Valor:N2} (c {cierres:N2} + o {ord:N2})"); }
+            else det.Add($"{cta}@{ej}/{m:00}≠ sistema {s.Valor} (c {s.CierresAnteriores} + o {s.OrdinariosDelEjercicio}) vs SQL {cierres} + {ord}");
+        }
+        if (exactas == casos.Length) Ok($"PRUEBA A (reales, regla 5.1): {exactas}/{casos.Length} exactas en valor y componentes — {string.Join(" · ", det.Take(4))} …");
+        else Fail($"PRUEBA A: {exactas}/{casos.Length} — {string.Join(" · ", det)}");
+    }
+
+    // ── PRUEBA C — inicio histórico configurable 2019 / 2022 / 2027 (sin inventar cierres) ──
+    {
+        // la cuenta 470 tiene cierres en TODOS los ejercicios 2019–2025: el inicio configurable sí cambia el resultado
+        var detalles = new List<string>(); bool okC = true; var cierresPorInicio = new List<decimal>();
+        foreach (var ini in new[] { 2019, 2022, 2027 })
+        {
+            datos15.InicioHistoricoConfigurado = ini;
+            var s = motor15.SaldoReal(datos15, "470", 2023, 9);
+            var r = await Fila15Async(SqlReales15, Pars15(("@c", "470"), ("@ini", ini), ("@ej", 2023), ("@m", 9)));
+            cierresPorInicio.Add(Convert.ToDecimal(r["cierres"]));
+            var cierres = Convert.ToDecimal(r["cierres"]); var ord = Convert.ToDecimal(r["ordinarios"]);
+            if (s.Valor == cierres + ord && s.CierresAnteriores == cierres) detalles.Add($"inicio {ini}: cierres {cierres:N2}, saldo {s.Valor:N2}");
+            else { okC = false; detalles.Add($"inicio {ini}: sistema {s.Valor} (c {s.CierresAnteriores}) vs SQL {cierres + ord} (c {cierres})"); }
+        }
+        datos15.InicioHistoricoConfigurado = null;
+        var sRestaurado = motor15.SaldoReal(datos15, "470", 2023, 9);
+        var rRestaurado = await Fila15Async(SqlReales15, Pars15(("@c", "470"), ("@ini", 2019), ("@ej", 2023), ("@m", 9)));
+        if (okC && cierresPorInicio.Distinct().Count() == 3 && sRestaurado.Valor == Convert.ToDecimal(rRestaurado["cierres"]) + Convert.ToDecimal(rRestaurado["ordinarios"]))
+            Ok($"PRUEBA C (inicio histórico configurable): {string.Join(" · ", detalles)}; sin configurar vuelve al inicio de los datos (2019)");
+        else Fail($"PRUEBA C: {string.Join(" · ", detalles)} · restaurado {sRestaurado.Valor}");
+    }
+
+    // ── PRUEBA B — cuentas nominales: signos conservados y cierre EXCLUIDO (regla 5.3) ──
+    {
+        var casos = new[] { ("900", 2022, 12), ("900", 2026, 11), ("810", 2022, 12), ("950", 2023, 6), ("822", 2022, 12), ("900", 2022, 1) };
+        int exactas = 0; var det = new List<string>();
+        foreach (var (cta, ej, m) in casos)
+        {
+            var s = motor15.AcumuladoNominal(datos15, cta, ej, m);
+            var refB = await Suma15Async(SqlNominales15, Pars15(("@c", cta), ("@ej", ej), ("@m", m)));
+            // contraste: si el cierre se colara, el valor sería distinto (el cierre es −Σ ordinarios del ejercicio)
+            var conCierre = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) T FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE @c + '%' AND TRY_CONVERT(int,[Año]) = @ej AND [Mes.] <= @m", Pars15(("@c", cta), ("@ej", ej), ("@m", m)));
+            if (s.Valor == refB) { exactas++; det.Add($"{cta}@{ej}/{m:00}={s.Valor:N2}{(conCierre != refB ? " (con cierre sería " + conCierre.ToString("N2") + ")" : "")}"); }
+            else det.Add($"{cta}@{ej}/{m:00}: sistema {s.Valor} vs SQL {refB}");
+        }
+        var s900 = motor15.AcumuladoNominal(datos15, "900", 2022, 12);
+        if (exactas == casos.Length && s900.Valor == -175931098.07m && s900.Valor < 0m)
+            Ok($"PRUEBA B (nominales, regla 5.3): {exactas}/{casos.Length} ≡ SQL de ordinarios, cierre EXCLUIDO, signo negativo conservado — {string.Join(" · ", det.Take(4))}");
+        else Fail($"PRUEBA B: {exactas}/{casos.Length}; 900·2022 = {s900.Valor:N2} — {string.Join(" · ", det)}");
+    }
+
+    // ── PRUEBA D — jerarquía: total ≡ Σ de TODOS los registros; padre+hoja conserva los propios ──
+    {
+        sw15.Restart();
+        var raices15 = new DataExtractor.Core.Contabilidad.ConstructorJerarquia().Construir(datos15.Movimientos);
+        var tJerarquia15 = sw15.Elapsed;
+        var totalArbol = DataExtractor.Core.Contabilidad.NavegacionJerarquia.TotalGeneral(raices15);
+        var movsArbol = raices15.Sum(r => DataExtractor.Core.Contabilidad.NavegacionJerarquia.RegistrosTotales(r));
+        var refD = await Fila15Async("SELECT SUM(CAST([Importe] AS decimal(19,2))) T, COUNT(*) N FROM dbo.AsaldoCtacentro");
+        bool totalOk = Math.Abs(totalArbol - Convert.ToDecimal(refD["T"])) < 0.005m && movsArbol == datos15.Movimientos.Count;
+        var detD = new List<string>(); int padreHoja = 0;
+        // «646» es cuenta general (raíz) con registros propios y hojas hijas: padre y hoja a la vez.
+        var nodo646 = DataExtractor.Core.Contabilidad.NavegacionJerarquia.Buscar(raices15, "646");
+        var ref646 = await Fila15Async("SELECT SUM(CAST([Importe] AS decimal(19,2))) T, COUNT(*) N FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '646%'", null);
+        var ref646Propios = await Fila15Async("SELECT SUM(CAST([Importe] AS decimal(19,2))) T FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) = '646'", null);
+        if (nodo646 != null && nodo646.EsPadreYHoja && DataExtractor.Core.Contabilidad.NavegacionJerarquia.Importe(nodo646) == Convert.ToDecimal(ref646["T"]) && nodo646.ImportePropio == Convert.ToDecimal(ref646Propios["T"]))
+        { padreHoja++; detD.Add($"«646» padre y hoja: propios {nodo646.ImportePropio:N2} + {nodo646.Hijos.Count} hojas = {DataExtractor.Core.Contabilidad.NavegacionJerarquia.Importe(nodo646):N2}"); }
+        else detD.Add("«646» no agrega propios + hijas");
+        // Los dos códigos con espacios internos («6991   1», «6992   1») son HOJAS del árbol (nivel de longitud fija)
+        // pero PREFIJOS de otros códigos para el motor (De() = empieza por). Se verifica cada semántica por separado y se
+        // deja constancia de la diferencia (H-26, a validar con el responsable contable).
+        foreach (var codigo in new[] { "6991   1", "6992   1" })
+        {
+            var nodo = DataExtractor.Core.Contabilidad.NavegacionJerarquia.Buscar(raices15, codigo);
+            var refPropios = await Fila15Async("SELECT SUM(CAST([Importe] AS decimal(19,2))) T FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) = @c", Pars15(("@c", codigo)));
+            var refPrefijo = await Fila15Async("SELECT SUM(CAST([Importe] AS decimal(19,2))) T FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE @c + '%'", Pars15(("@c", codigo)));
+            var motorPrefijo = motor15.SaldoReal(datos15, codigo, 2026, 12).Valor;
+            if (nodo != null && nodo.ImportePropio == Convert.ToDecimal(refPropios["T"]) && motorPrefijo == Convert.ToDecimal(refPrefijo["T"]))
+            { padreHoja++; detD.Add($"«{codigo}» hoja del árbol {nodo.ImportePropio:N2} = registros del código exacto · motor por prefijo {motorPrefijo:N2} = SQL LIKE"); }
+            else detD.Add($"«{codigo}» hoja {(nodo == null ? "null" : nodo.ImportePropio.ToString("N2"))} vs SQL exacto {refPropios["T"]}; motor {motorPrefijo} vs SQL prefijo {refPrefijo["T"]}");
+        }
+        Console.WriteLine("  [OBSERVACIÓN H-26] «6992   1»: el árbol lo muestra como hoja con sus registros propios; el motor (prefijo) incluye además «6992   11». Semánticas distintas para 2 códigos de la base — pendiente de validación contable.");
+        // cuentas que son padre Y hoja según la base: códigos de 3+ dígitos que tienen, a la vez, registros propios y descendientes
+        var codigos = await DirectoAsync(Cs(), "SELECT DISTINCT LTRIM(RTRIM([Cuenta])) c FROM dbo.AsaldoCtacentro", null);
+        var conjunto = codigos.Select(f => (string)f["c"]!).ToHashSet();
+        var padresYHojas = conjunto.Count(c => conjunto.Any(o => o.Length > c.Length && o.StartsWith(c, StringComparison.Ordinal)));
+        if (totalOk && padreHoja == 3)
+            Ok($"PRUEBA D (jerarquía, regla 5.5): total del árbol {totalArbol:N2} ≡ Σ de la vista; {movsArbol:N0} movimientos ≡ modelo (vista: {Convert.ToInt64(refD["N"]):N0} registros) · {string.Join(" · ", detD)} · {padresYHojas} códigos que son prefijo de otros");
+        else Fail($"PRUEBA D: total {totalArbol} vs {refD["T"]}, movimientos {movsArbol} vs {datos15.Movimientos.Count}, padre+hoja {padreHoja}/3 — {string.Join(" · ", detD)}");
+        Console.WriteLine($"  [MEDICIÓN] jerarquía: {tJerarquia15.TotalMilliseconds:0} ms");
+
+        // ── PRUEBA E — cuadre individual 710–799 a 2026/11: cada cuenta por separado ≡ SQL ──
+        var cuadre710 = DataExtractor.Core.Contabilidad.CatalogoComponentes.PlantillasSistema().First(c => c.Id == "cuadre-710-799");
+        var resultadosE = ev15.EvaluarCuadreIndividual(cuadre710, datos15, 2026, 11);
+        int verificadas = 0; var incumplen = new List<string>();
+        foreach (var (cuenta, r) in resultadosE)
+        {
+            var refE = await Fila15Async(SqlReales15, Pars15(("@c", cuenta), ("@ini", 2019), ("@ej", 2026), ("@m", 11)));
+            var esperado = Convert.ToDecimal(refE["cierres"]) + Convert.ToDecimal(refE["ordinarios"]);
+            if (r.Obtenido == esperado && r.Esperado == 0m) verificadas++;
+            if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple) incumplen.Add($"{cuenta}={r.Obtenido:N2}");
+        }
+        if (verificadas == resultadosE.Count && resultadosE.Count >= 3 && incumplen.Any(x => x.StartsWith("725=")) && incumplen.Any(x => x.StartsWith("731=")))
+            Ok($"PRUEBA E (710–799 individual · 2026/11): {verificadas}/{resultadosE.Count} cuentas evaluadas por separado y ≡ SQL independiente; INCUMPLEN: {string.Join(", ", incumplen)}");
+        else Fail($"PRUEBA E: {verificadas}/{resultadosE.Count} verificadas; incumplen [{string.Join(", ", incumplen)}]");
+    }
+
+    // ── PRUEBA F — memorándum: neto al corte, año cerrado = 0 y desglose de la incidencia ──
+    {
+        var memo26 = motor15.NetoMemorandum(datos15, 2026, 11);
+        var refMemo26 = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '0%' AND (TRY_CONVERT(int,[Año]) < 2026 OR (TRY_CONVERT(int,[Año]) = 2026 AND [Mes.] <= 11))");
+        var memo22 = motor15.NetoMemorandum(datos15, 2022, 12);
+        var refMemo22 = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '0%' AND TRY_CONVERT(int,[Año]) <= 2022");
+        var desglose = await DirectoAsync(Cs(), "SELECT LEFT(LTRIM(RTRIM([Cuenta])),3) p, SUM(CAST([Importe] AS decimal(19,2))) t FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '0%' AND (TRY_CONVERT(int,[Año]) < 2026 OR (TRY_CONVERT(int,[Año]) = 2026 AND [Mes.] <= 11)) GROUP BY LEFT(LTRIM(RTRIM([Cuenta])),3) ORDER BY p", null);
+        var textoDesglose = string.Join(", ", desglose.Select(f => $"{f["p"]} {Convert.ToDecimal(f["t"]):N2}"));
+        var sumaDesglose = desglose.Sum(f => Convert.ToDecimal(f["t"]));
+        if (memo26.Valor == refMemo26 && memo26.Valor == -1357.08m && memo22.Valor == refMemo22 && memo22.Valor == 0m && sumaDesglose == memo26.Valor)
+            Ok($"PRUEBA F (memorándum, regla 5.4): neto al corte 2026/11 = {memo26.Valor:N2} ≡ SQL (año ABIERTO: incidencia real); 2022/12 = {memo22.Valor:N2} (año cerrado netea 0) · desglose al corte: {textoDesglose}");
+        else Fail($"PRUEBA F: 2026/11 sistema {memo26.Valor} vs SQL {refMemo26}; 2022/12 sistema {memo22.Valor} vs SQL {refMemo22}; desglose suma {sumaDesglose}");
+    }
+
+    // ── Widgets de la misión 012 ≡ motor y ≡ SQL (el cierre no puede colarse en diciembre) ──
+    {
+        var serie = await prov15.SerieMensualAsync("ventas-900", 2022, ct15);
+        var p12 = serie.Puntos.FirstOrDefault(p => p.Mes == 12);
+        var refDic = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '900%' AND [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = 2022 AND [Mes.] = 12");
+        var refDicConCierre = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '900%' AND TRY_CONVERT(int,[Año]) = 2022 AND [Mes.] = 12");
+        // la serie entera ≡ SQL por mes
+        var porMes = await DirectoAsync(Cs(), "SELECT [Mes.] m, SUM(CAST([Importe] AS decimal(19,2))) t FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '900%' AND [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = 2022 GROUP BY [Mes.]", null);
+        int mesesExactos = porMes.Count(f => serie.Puntos.Any(p => p.Mes == Convert.ToInt32(f["m"]) && p.Valor == Convert.ToDecimal(f["t"])));
+        if (p12?.Valor == refDic && refDic != refDicConCierre && mesesExactos == porMes.Count)
+            Ok($"widget ventas-900 · 2022: diciembre {p12.Valor:N2} ≡ SQL de ordinarios (con el cierre habría sido {refDicConCierre:N2}); {mesesExactos}/{porMes.Count} meses ≡ SQL");
+        else Fail($"widget ventas-900: dic {p12?.Valor} vs SQL {refDic} (con cierre {refDicConCierre}); meses exactos {mesesExactos}/{porMes.Count}");
+
+        var saldo731 = await prov15.SaldoAcumulado731Async(2026, 11, ct15);
+        var motor731 = motor15.SaldoReal(datos15, "731", 2026, 11);
+        var refMov731 = await Suma15Async(SqlNominales15, Pars15(("@c", "731"), ("@ej", 2026), ("@m", 11)));
+        var refMovSolo731 = await Suma15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '731%' AND [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = 2026 AND [Mes.] = 11");
+        if (saldo731.AcumuladoDesdeInicio == motor731.Valor && saldo731.MovimientoPeriodo == refMovSolo731 && motor731.Valor == 2006131.25m)
+            Ok($"widget saldo-731 · 2026/11: acumulado desde inicio {saldo731.AcumuladoDesdeInicio:N2} ≡ motor (regla 5.1: cierres anteriores {motor731.CierresAnteriores:N2} + ordinarios {motor731.OrdinariosDelEjercicio:N2}); movimiento del mes {saldo731.MovimientoPeriodo:N2} ≡ SQL sin cierre ({saldo731.Subcuentas.Count} subcuentas)");
+        else Fail($"widget saldo-731: {saldo731.AcumuladoDesdeInicio} vs motor {motor731.Valor}; movimiento {saldo731.MovimientoPeriodo} vs SQL {refMovSolo731}");
+
+        var matriz = await prov15.MatrizControlAsync(2022, ct15);
+        var celdasSql = await DirectoAsync(Cs(), "SELECT LEFT(LTRIM(RTRIM([Cuenta])),3) c, [Mes.] m, SUM(CAST([Importe] AS decimal(19,2))) t, COUNT(*) n FROM dbo.AsaldoCtacentro WHERE [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = 2022 AND LEFT(LTRIM(RTRIM([Cuenta])),3) BETWEEN '700' AND '731' GROUP BY LEFT(LTRIM(RTRIM([Cuenta])),3), [Mes.]", null);
+        int celdasExactas = 0; string? primerDefecto = null;
+        foreach (var f in celdasSql)
+        {
+            var clave = (string)f["c"] + "|" + Convert.ToInt32(f["m"]);
+            if (matriz.Celdas.TryGetValue(clave, out var cel) && cel.Valor == Convert.ToDecimal(f["t"]) && cel.Registros == Convert.ToInt32(f["n"])) celdasExactas++;
+            else if (primerDefecto is null) primerDefecto = $"{clave}: sistema {(matriz.Celdas.TryGetValue(clave, out var c2) ? c2.Valor?.ToString("N2") ?? "null" : "ausente")} vs SQL {Convert.ToDecimal(f["t"]):N2}";
+        }
+        var celdasValor = matriz.Celdas.Values.Count(c => c.Registros > 0);
+        if (celdasExactas == celdasSql.Count && celdasValor == celdasSql.Count)
+            Ok($"widget control-700-731 · 2022: {celdasExactas} celdas con datos ≡ SQL por cuenta y mes (cierre excluido; {matriz.Incidencias} incidencias)");
+        else Fail($"widget control-700-731: {celdasExactas}/{celdasSql.Count} celdas ≡ SQL (celdas con datos {celdasValor}) {primerDefecto}");
+    }
+
+    // ── Filtro por centro de costo: las filas SIN centro son seleccionables (12 956 en la base real) ──
+    {
+        var nulos = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro WHERE [C Costo] IS NULL");
+        const string SqlMatrizCc15 = @"SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) FROM dbo.AsaldoCtacentro
+ WHERE [Mes] <> 'Cierre de Ejercicio' AND TRY_CONVERT(int,[Año]) = 2022 AND LEFT(LTRIM(RTRIM([Cuenta])),3) BETWEEN '700' AND '731' AND ";
+        const string SinCC = DataExtractor.Core.Analytics.FiltrosAnaliticos.SinCentroCosto;
+        var mNulos = await prov15.MatrizControlAsync(2022, ct15, new() { CentrosCosto = new List<string> { SinCC } });
+        var mReal = await prov15.MatrizControlAsync(2022, ct15, new() { CentrosCosto = new List<string> { "01100" } });
+        var mMixto = await prov15.MatrizControlAsync(2022, ct15, new() { CentrosCosto = new List<string> { SinCC, "01100" } });
+        var sinFiltro = await prov15.MatrizControlAsync(2022, ct15);
+        decimal SumaCeldas(DataExtractor.Core.Analytics.ResultadoMatriz m) => m.Celdas.Values.Sum(c => c.Valor ?? 0m);
+        var rNulos = await Suma15Async(SqlMatrizCc15 + "[C Costo] IS NULL");
+        var rReal = await Suma15Async(SqlMatrizCc15 + "[C Costo] = '01100'");
+        var rMixto = await Suma15Async(SqlMatrizCc15 + "([C Costo] = '01100' OR [C Costo] IS NULL)");
+        var rTodo = await Suma15Async(SqlMatrizCc15 + "(1 = 1)");
+        var busqueda = await prov15.BuscarCentrosCostoAsync("", 500, ct15);
+        var busquedaTexto = await prov15.BuscarCentrosCostoAsync("sin centro", 20, ct15);
+        // la cuenta 183 no tiene centro de costo asignado en ningún registro: antes del filtro «sin centro» (H-16) no era seleccionable
+        var d183 = await prov15.DesglosePorCuentaAsync("183", 2021, null, ct15, new() { CentrosCosto = new List<string> { SinCC } });
+        var r183 = await Fila15Async("SELECT ISNULL(SUM(CAST([Importe] AS decimal(19,2))),0) T, COUNT(*) N FROM dbo.AsaldoCtacentro WHERE LEFT(LTRIM(RTRIM([Cuenta])),3) = '183' AND TRY_CONVERT(int,[Año]) = 2021 AND [Mes] <> 'Cierre de Ejercicio' AND [C Costo] IS NULL");
+        var r183Real = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro WHERE LEFT(LTRIM(RTRIM([Cuenta])),3) = '183' AND TRY_CONVERT(int,[Año]) = 2021 AND [Mes] <> 'Cierre de Ejercicio' AND [C Costo] IS NOT NULL");
+        bool okCc = SumaCeldas(mNulos) == rNulos && SumaCeldas(mReal) == rReal && SumaCeldas(mMixto) == rMixto
+            && SumaCeldas(mMixto) == rNulos + rReal && SumaCeldas(sinFiltro) == rTodo && rReal != 0m
+            && d183.Count > 0 && d183.Sum(f => f.Acumulado ?? 0m) == Convert.ToDecimal(r183["T"]) && d183.Sum(f => f.Registros) == Convert.ToInt32(r183["N"]) && r183Real == 0m
+            && mNulos.Error is null && mReal.Error is null && mMixto.Error is null
+            && busqueda.Valores.Any(v => v.Codigo == SinCC) && busquedaTexto.Valores.Any(v => v.Codigo == SinCC);
+        if (okCc)
+            Ok($"filtro por centro de costo: cuenta 183 · 2021 «sin centro» → {d183.Sum(f => f.Registros):N0} registros ≡ SQL IS NULL {Convert.ToDecimal(r183["T"]):N2} (antes: ninguna fila) · matriz 700–731/2022: «01100» {SumaCeldas(mReal):N2} ≡ SQL · mixto {SumaCeldas(mMixto):N2} = sin centro + real · sin filtro {SumaCeldas(sinFiltro):N2} ≡ SQL · {nulos:N0} filas sin centro en la base; el buscador ofrece el marcador");
+        else Fail($"filtro por centro: 183 sin centro {d183.Sum(f => f.Acumulado ?? 0m)}/{d183.Sum(f => f.Registros)} vs SQL {r183["T"]}/{r183["N"]}; matriz sin centro {SumaCeldas(mNulos)} vs {rNulos}; «01100» {SumaCeldas(mReal)} vs {rReal}; mixto {SumaCeldas(mMixto)} vs {rMixto}; sin filtro {SumaCeldas(sinFiltro)} vs {rTodo}; errores {mNulos.Error} {mReal.Error} {mMixto.Error}");
+    }
+
+    // ── PRUEBA H — comodines de LIKE neutralizados en el detalle; texto con SQL no ejecuta nada ──
+    {
+        var refNormal = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '10%'");
+        var dNormal = await motorSql15.DetalleAsync("10", 2022, null, false, 1, 5, ct15);
+        var dPct = await motorSql15.DetalleAsync("10%", 2022, null, false, 1, 5, ct15);
+        var dGuion = await motorSql15.DetalleAsync("10_", 2022, null, false, 1, 5, ct15);
+        var dCorchete = await motorSql15.DetalleAsync("10[", 2022, null, false, 1, 5, ct15);
+        var refNormal22 = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro WHERE LTRIM(RTRIM([Cuenta])) LIKE '10%' AND TRY_CONVERT(int,[Año]) = 2022 AND [Mes] <> 'Cierre de Ejercicio'");
+        if (dNormal.TotalFilas == refNormal22 && refNormal22 > 0 && dPct.TotalFilas == 0 && dGuion.TotalFilas == 0 && dCorchete.TotalFilas == 0)
+            Ok($"detalle por prefijo: «10» → {dNormal.TotalFilas:N0} filas de 2022 ≡ SQL; «10%», «10_» y «10[» → 0 filas (los comodines no amplían la selección; toda la base tendría {refNormal:N0})");
+        else Fail($"detalle por prefijo: «10» {dNormal.TotalFilas} vs SQL {refNormal22}; «10%» {dPct.TotalFilas}; «10_» {dGuion.TotalFilas}; «10[» {dCorchete.TotalFilas}");
+
+        var antes = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro");
+        string? errorInyeccion = null; int resultadosInyeccion = -1;
+        try
+        {
+            var r = await prov15.BuscarCuentasAsync("x'; DROP TABLE dbo.AsaldoCtacentro;--", 20, ct15);
+            resultadosInyeccion = r.Valores.Count;
+            var r2 = await prov15.BuscarCentrosCostoAsync("x' OR 1=1 --", 20, ct15);
+            resultadosInyeccion += r2.Valores.Count == 0 ? 0 : 1000000;
+        }
+        catch (Exception ex) { errorInyeccion = ex.GetType().Name + ": " + ex.Message; }
+        var despues = await Suma15Async("SELECT COUNT(*) FROM dbo.AsaldoCtacentro");
+        if (errorInyeccion is null && antes == despues && resultadosInyeccion <= 20)
+            Ok($"texto con SQL en los buscadores: sin error, {resultadosInyeccion} coincidencias (un «OR 1=1» no devuelve todo) y la vista conserva sus {despues:N0} filas");
+        else Fail($"inyección: error {errorInyeccion}, filas {antes} → {despues}, resultados {resultadosInyeccion}");
+    }
+
+    // ── PRUEBA G — catálogo de componentes sobre archivos reales: crear, versionar, duplicar, migrar, recuperar ──
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dataextractor-015-sql-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cat = new DataExtractor.Core.Contabilidad.CatalogoComponentes(dir);
+            var c = new DataExtractor.Core.Contabilidad.ComponenteAnalitico { Nombre = "KPI auditoría", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Kpi, CuentaKpi = new() { Prefijo = "900" } };
+            cat.Guardar(c); var v1 = c.Version;
+            c.Tolerancia = 0.01m; cat.Guardar(c); var v2 = c.Version;
+            var cargado = cat.Cargar(c.Id);
+            var duplicado = cargado!.Clonar("KPI auditoría (copia)"); cat.Guardar(duplicado); // el mismo camino que el botón «Duplicar»
+            File.WriteAllText(Path.Combine(dir, "futuro.json"), "{\"Esquema\":99,\"Componente\":{\"Nombre\":\"del futuro\"}}");
+            cat.Listar();
+            var eliminado = cat.Eliminar(duplicado.Id);
+            if (v1 == 1 && v2 == 2 && cargado.Version == 2 && cargado.Tolerancia == 0.01m && duplicado.Version == 1 && duplicado.Id != c.Id && eliminado
+                && Directory.GetFiles(dir, duplicado.Id + ".json.eliminado-*").Length == 1
+                && cat.ArchivosIgnorados.Any(a => a.Contains("futuro.json")) && File.Exists(Path.Combine(dir, "futuro.json")))
+                Ok($"PRUEBA G (catálogo): crear v{v1} → guardar v{v2} → recargar → duplicar v{duplicado.Version} → eliminar recuperable (.eliminado-…) · archivo de esquema futuro conservado e informado");
+            else Fail($"PRUEBA G: v{v1}→v{v2}, recargado v{cargado?.Version}, duplicado v{duplicado?.Version}, eliminado {eliminado}");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    // ── Rendimiento (misión 015 §9): mismas mediciones que la 014 para comparar ──
+    {
+        sw15.Restart();
+        var raices = new DataExtractor.Core.Contabilidad.ConstructorJerarquia().Construir(datos15.Movimientos);
+        var tj = sw15.Elapsed;
+        var sistema = DataExtractor.Core.Contabilidad.CatalogoComponentes.PlantillasSistema().Where(p => p.Activo).ToList();
+        sw15.Restart();
+        int evaluados = 0;
+        foreach (var p in sistema)
+        {
+            if (p.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi) { ev15.EvaluarKpi(p, datos15, 2026, 11); evaluados++; }
+            else if (p.ModoCuentaIndividual) { ev15.EvaluarCuadreIndividual(p, datos15, 2026, 11); evaluados++; }
+            else { ev15.EvaluarCuadre(p, datos15, 2026, 11); evaluados++; }
+        }
+        var tc = sw15.Elapsed;
+        Ok($"rendimiento: carga del modelo {tCarga15.TotalMilliseconds:0} ms · jerarquía {tj.TotalMilliseconds:0} ms · {evaluados} componentes {tc.TotalMilliseconds:0} ms (referencia 014: ~1,5 s · ~19 ms · 2–16 ms)");
     }
 }
 
@@ -1830,7 +2151,7 @@ if (Todo("sintetico"))
 
 // ═══════════════════ RESUMEN ═══════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
-Console.WriteLine($"RESULTADO MISIÓN 014 [{fase}]: {passed} OK · {failed} FALLOS");
+Console.WriteLine($"RESULTADO MISIÓN {(fase == "auditoria015" ? "015" : fase == "todo" ? "014+015" : "014")} [{fase}]: {passed} OK · {failed} FALLOS");
 return failed == 0 ? 0 : 1;
 
 public static class StrExt

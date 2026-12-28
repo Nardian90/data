@@ -7,6 +7,15 @@ Este repositorio (`Nardian90/data`, privado) conserva el código fuente, la docu
 > **Novedad (misión IMPLEMENTATION-001):** además del módulo Vales, DataExtractor tiene ahora un **núcleo modular** (`Platform.Domain` / `Platform.Application` / `Platform.Infrastructure`) y un segundo módulo funcional, **Plan vs Real** (`Modules.PlanReal`): compara el plan del libro `02-GE.xlsm` (hoja `BDPlan`) contra el Real contable (`dbo.AsaldoCtacentro`) por área/partida/subgrupo, con desviaciones, clasificación pendiente visible, exportación y trazabilidad por fila. Diseño y receta para módulos futuros (KPI, Auditoría, Cuadres…): `docs/implementacion/`.
 >
 > **Remediación (misión REM-003, PR #4):** granularidad temporal del Real corregida (el mes es dimensión de la clave del hecho: cada importe pertenece a su período contable real, verificado contra GD-1 desde la consulta principal), política de moneda completa (ninguna moneda oculta; CUP/CUC/MLC separadas con comparabilidad visible; desviación ausente para no comparables), fin de la truncación silenciosa (recorrido de todas las páginas con verificación de cobertura), exportación no bloqueante atómica y CI de Windows operativa (ver `docs/implementacion/ADR_003_REMEDIACION.md`).
+> **Novedad (MISIÓN 015 — auditoría y hardening):** auditoría adversarial con
+> correcciones verificadas: nomenclador oficial corregido contra las páginas
+> originales de la Resolución 494/2016 (242 rangos, 266 subcuentas, dos
+> regímenes), jerarquía que conserva los registros propios de una cuenta
+> general con subcuentas, widgets mensuales sin el cierre de ejercicio,
+> catálogo de componentes versionado, atómico y recuperable, filtro «sin
+> centro de costo» y una fase de validación independiente contra SQL
+> (`auditoria015`). Informe: `artifacts/INFORME_AUDITORIA_015.md`.
+>
 > **Novedad (MISIÓN 014 — motor contable):** DataExtractor incorpora un motor contable independiente: clasificador en capas con el nomenclador oficial de la Resolución 494/2016 y personalización empresarial, jerarquía de cuentas con padres virtuales (sin doble contabilización), reglas de saldos confirmadas (reales, nominales, memorándum) con inicio histórico dinámico, y un catálogo unificado de KPI y Cuadres con expresiones controladas e integración en el Dashboard. Ver [docs/MOTOR_CONTABLE.md](docs/MOTOR_CONTABLE.md) y [artifacts/INFORME_MISION_014_MOTOR_CONTABLE.md](artifacts/INFORME_MISION_014_MOTOR_CONTABLE.md).
 
 > **Novedad (MISIÓN 013 — madurez BI):** el dashboard estrena filtros globales reales (centro de costo multi-selección con búsqueda incremental, aplicación por pasos, chips activos), configuración de widgets persistente con umbrales visuales (esquema v2 con migración), exportación CSV contextual desde cada widget (RFC 4180) y aceptación visual con capturas reales en el CI de Windows. Ver [artifacts/INFORME_MISION_013_DASHBOARD_MADUREZ.md](artifacts/INFORME_MISION_013_DASHBOARD_MADUREZ.md).

@@ -43,8 +43,10 @@ public sealed class MotorContableSql
         var pars = new Dictionary<string, object?>();
         if (filtros?.CentrosCosto is { Count: > 0 } cc)
         {
-            for (int i = 0; i < cc.Count; i++) pars["@cc" + i] = cc[i];
-            where.Add("[C Costo] IN (" + string.Join(", ", cc.Select((_, i) => "@cc" + i)) + ")");
+            // MISIÓN 015: la selección puede incluir «(sin centro de costo)» → [C Costo] IS NULL.
+            var reales = FiltrosAnaliticos.CentrosReales(cc);
+            for (int i = 0; i < reales.Count; i++) pars["@cc" + i] = reales[i];
+            where.Add(FiltrosAnaliticos.PredicadoCentrosCosto(cc, i => "@cc" + i));
         }
         if (filtros?.Moneda is { Length: > 0 } m)
         {
@@ -70,6 +72,7 @@ GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int, [Año]),
 
         var movimientos = new List<MovimientoContable>();
         int inicio = int.MaxValue;
+        int ignorados = 0;
         await using var cn = new SqlConnection(_connectionString);
         await cn.OpenAsync(ct);
         await using var cmd = new SqlCommand(sql, cn) { CommandTimeout = _timeout };
@@ -78,7 +81,7 @@ GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int, [Año]),
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         while (await rd.ReadAsync(ct))
         {
-            if (rd.IsDBNull(1)) continue; // años no numéricos (no existen: higiene verificada)
+            if (rd.IsDBNull(1) || rd.IsDBNull(0)) { ignorados++; continue; } // año no numérico o cuenta NULL: se cuentan y se informan (nunca en silencio)
             var ej = rd.GetInt32(1);
             movimientos.Add(new MovimientoContable
             {
@@ -93,15 +96,22 @@ GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int, [Año]),
             if (ej < inicio) inicio = ej;
         }
         if (movimientos.Count == 0) inicio = 0;
-        return new DatosContables { Movimientos = movimientos, InicioHistorico = inicio };
+        return new DatosContables { Movimientos = movimientos, InicioHistorico = inicio, RegistrosIgnorados = ignorados };
     }
+
+    /// <summary>Anula los comodines de LIKE en un valor de prefijo (ESCape con barra invertida).</summary>
+    internal static string EscaparLike(string? valor) =>
+        (valor ?? "").Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[");
 
     /// <summary>Detalle paginado de registros de un prefijo de cuenta para el drill-down
     /// (misión §16: trazabilidad hasta los registros de origen). Reutiliza ConsultaEjecutor.</summary>
     public Task<ConsultaResultado> DetalleAsync(string prefijoCuenta, int? ejercicio, int? mes, bool incluirCierres, int pagina, int porPagina, CancellationToken ct)
     {
-        var pred = new List<string> { "[Cuenta] LIKE @cta + '%'" };
-        var pars = new Dictionary<string, object?> { ["@cta"] = prefijoCuenta };
+        // MISIÓN 015: el modelo agrega sobre LTRIM(RTRIM(Cuenta)); el detalle usa la MISMA normalización
+        // (antes no recortaba los espacios iniciales) y anula los comodines de LIKE en el prefijo
+        // («%», «_», «[», «\») para que un prefijo nunca amplíe la selección.
+        var pred = new List<string> { "LTRIM(RTRIM([Cuenta])) LIKE @cta + '%' ESCAPE '\\'" };
+        var pars = new Dictionary<string, object?> { ["@cta"] = EscaparLike(prefijoCuenta) };
         if (ejercicio.HasValue) { pred.Add("TRY_CONVERT(int, [Año]) = @ej"); pars["@ej"] = ejercicio.Value; }
         if (mes.HasValue) { pred.Add("[Mes.] = @mes"); pars["@mes"] = mes.Value; }
         if (!incluirCierres) pred.Add("[Mes] <> 'Cierre de Ejercicio'");

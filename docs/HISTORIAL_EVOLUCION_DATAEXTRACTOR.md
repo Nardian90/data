@@ -92,3 +92,31 @@
   restaurar/previsualizar/añadir al dashboard), widgets de componente en el
   dashboard y drill-down hasta registros con exportación CSV. Smoke CI con
   sección [17] del catálogo.
+
+## MISIÓN 015 — Auditoría adversarial, validación contable y hardening
+
+- **Estado del repositorio (hallazgo de proceso):** `main` contiene la 013
+  (PR #8) pero **no** la 014: el PR #9 se integró en la rama
+  `feat/dashboard-functional-maturity-013`, no en `main`. La auditoría parte
+  de esa rama (SHA `6f612bd`) y su PR se apila sobre ella.
+- **Hallazgos corregidos (P1):** jerarquía que perdía los registros propios de
+  un nodo padre+hoja (cuenta 646 en la base real); widgets mensuales de la
+  012 que mezclaban el cierre de ejercicio con diciembre (ventas-900 ·
+  diciembre 2022: −15 720 073,22 correcto frente a +160 211 024,85 con el
+  cierre); selector exacto y series que ignoraban el mes de corte; neto de
+  memorándum a un corte que incluía el cierre del ejercicio y ejercicios
+  posteriores.
+- **Hallazgos corregidos (P2/P3):** catálogo sin versionado real, escrituras
+  no atómicas, archivos no cargados silenciosos, eliminación sin
+  confirmación ni recuperación, «Desactivar» sobre plantillas del sistema,
+  KPI sin datos mostrado como 0,00, operando sin datos tratado como cero,
+  frecuencia anual evaluada en cualquier mes, filas sin centro de costo no
+  seleccionables, comodines de LIKE y rutas por Id sin validar, nomenclador
+  con 47 rangos y 2 subcuentas omitidos y 21 descripciones truncadas.
+- **Pruebas:** bloque `015-*` en Platform.Tests (59 comprobaciones sintéticas)
+  y fase `auditoria015` en SqlValidation (15 comprobaciones contra la base
+  real con SQL directo: reales 9/9, nominales 6/6, inicio histórico
+  2019/2022/2027, jerarquía ≡ Σ de la vista, 710–799 individual, memorándum
+  −1 357,08, widgets 012 ≡ SQL, filtro sin centro, LIKE, inyección, catálogo).
+- **Smoke CI:** sección [18] (plantillas protegidas, duplicar, eliminación
+  confirmada y recuperable, tema claro y 1366×768).
