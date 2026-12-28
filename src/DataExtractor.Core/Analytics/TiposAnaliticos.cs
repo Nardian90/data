@@ -104,6 +104,25 @@ public sealed class ParametrosAnaliticos
 }
 
 /// <summary>
+/// MISIÓN 013 P1 — filtros analíticos de ejecución.
+/// Ejercicio/Período viajan aparte (su semántica varía por definición: filtro o corte);
+/// los filtros dimensionales SQL que el proveedor aplica son los centros de costo
+/// (multi-selección) y la moneda. Los valores provienen de catálogos de la propia
+/// base — nunca texto libre del usuario concatenado.
+/// </summary>
+public sealed class FiltrosAnaliticos
+{
+    public IReadOnlyList<string>? CentrosCosto { get; set; }
+    public string? Moneda { get; set; }
+    public bool Vacio => (CentrosCosto is null || CentrosCosto.Count == 0) && string.IsNullOrEmpty(Moneda);
+
+    /// <summary>Resumen estable para encabezados de exportación y trazas (sin datos sensibles).</summary>
+    public string Resumen() =>
+        (CentrosCosto is { Count: > 0 } cc ? "centros de costo: " + string.Join(", ", cc) + "; " : "")
+        + (Moneda is { Length: > 0 } m ? "moneda: " + m : "");
+}
+
+/// <summary>
 /// MISIÓN 012 §5.D — definición analítica: fuente de verdad del indicador.
 /// Metadatos declarativos; la semántica NO se puede redefinir desde el editor
 /// visual de dashboards (misión §6.D). El SQL vive en el proveedor
@@ -143,7 +162,7 @@ public static class DefinicionesAnaliticas
             Origen = "dbo.AsaldoCtacentro",
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Ejercicio", "Mes", "Cuenta (prefijo 3)" },
-            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda" },
+            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda", "centrocosto" },
             Regla = "Cuenta agrupadora = LEFT(Cuenta, 3) = '900'. Cuenta nominal: el saldo se reinicia en cada ejercicio (misión §14.D).",
             Notas = "El importe llega con el signo de la fuente (naturaleza acreedora). No se altera el signo; validación contable pendiente del responsable.",
             Visualizaciones = new List<string> { "kpi-tarjeta", "grafico-columnas", "grafico-lineas", "tabla" },
@@ -156,7 +175,7 @@ public static class DefinicionesAnaliticas
             Origen = "dbo.AsaldoCtacentro",
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Ejercicio", "Mes", "Cod Subelemento" },
-            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda" },
+            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda", "centrocosto" },
             Regla = "Subelementos con [Cod Subelemento] LIKE '50%' (todos los códigos existentes, sin lista estática; misión §14.B).",
             Notas = "Códigos reales presentes: 50100, 50300, 50400, 50500, 50600. El ejemplo 50500 de la regla solo existe en esta vista (no en AnonTodoADconCuenta). Códigos tratados como texto.",
             Visualizaciones = new List<string> { "kpi-tarjeta", "grafico-columnas", "grafico-lineas", "tabla" },
@@ -169,7 +188,7 @@ public static class DefinicionesAnaliticas
             Origen = "dbo.AsaldoCtacentro",
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Cuenta (prefijo 3)", "Mes" },
-            FiltrosPermitidos = new List<string> { "ejercicio", "moneda" },
+            FiltrosPermitidos = new List<string> { "ejercicio", "moneda", "centrocosto" },
             Regla = "Cuentas con LEFT(Cuenta,3) BETWEEN '700' AND '731'; se considera incidencia todo valor distinto de cero. El cero se determina sobre el agregado sin redondear (misión §15.KPI3).",
             Notas = "La cuenta 731 aparece aquí por período (control) y en su KPI individual como saldo acumulado desde el inicio — criterios deliberadamente separados (misión §14.E).",
             Visualizaciones = new List<string> { "matriz", "kpi-tarjeta", "tabla" },
@@ -182,7 +201,7 @@ public static class DefinicionesAnaliticas
             Origen = "dbo.AsaldoCtacentro",
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Cuenta (prefijo 3)", "Ejercicio", "Mes" },
-            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda" },
+            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda", "centrocosto" },
             Regla = "LEFT(Cuenta,3) = '731'; acumulación desde el inicio de los datos (sin reinicio anual). Fecha de corte = ejercicio/período seleccionados (misión §14.C).",
             Notas = "8 subcuentas reales 731… El «movimiento del período» es el agregado del período seleccionado y el «acumulado» incluye todo el histórico hasta el corte.",
             Visualizaciones = new List<string> { "kpi-tarjeta", "tabla" },
@@ -195,7 +214,7 @@ public static class DefinicionesAnaliticas
             Origen = "dbo.AsaldoCtacentro",
             Medida = "SUM(CAST([Importe] AS decimal(19,2)))",
             Dimensiones = new List<string> { "Cuenta (prefijo 3)", "Ejercicio", "Mes" },
-            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda" },
+            FiltrosPermitidos = new List<string> { "ejercicio", "periodo", "moneda", "centrocosto" },
             Regla = "LEFT(Cuenta,3) BETWEEN '800' AND '900'; solo el ejercicio seleccionado, sin arrastre de ejercicios anteriores (misión §14.D).",
             Notas = "La cuenta 900 reutiliza la definición ventas-900 cuando corresponde (misión §15): misma fuente y misma medida, sin definiciones contradictorias.",
             Visualizaciones = new List<string> { "tabla", "grafico-columnas" },
