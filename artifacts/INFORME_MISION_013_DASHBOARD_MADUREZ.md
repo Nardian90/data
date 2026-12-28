@@ -241,7 +241,7 @@ reescritura: creada desde `origin/main` `3b567d8`.)
 
 - **SHA base:** `3b567d8` (origin/main, merge del PR #7).
 - **Rama:** `feat/dashboard-functional-maturity-013`.
-- **SHA final:** `aec3aa0` (4 commits sobre `3b567d8`).
+- **SHA final:** `27b8106` (5 commits sobre `3b567d8`; las evidencias de CI citadas corresponden a `aec3aa0`, idéntico código con el informe ya actualizado).
 - **PR #8:** «feat: dashboard BI functional maturity and UX improvements» —
   **https://github.com/Nardian90/data/pull/8** — dirigido a `main`, ABIERTO y
   SIN FUSIONAR. CI del PR verde: build SUCCESS y smoke SUCCESS (sección [16]
