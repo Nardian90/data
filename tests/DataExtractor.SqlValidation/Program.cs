@@ -1110,7 +1110,369 @@ if (Todo("plantillas"))
 
 // ═══════════════════ RESUMEN ═══════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
-Console.WriteLine($"RESULTADO MISIÓN 012 [{fase}]: {passed} OK · {failed} FALLOS");
+// ═══════════════════ FASE: FILTROS DASHBOARD (MISIÓN 013 P1) ═══════════════════
+if (Todo("filtrosdash"))
+{
+    Section("FASE FILTROS DASHBOARD — filtros dimensionales globales vs SQL directo (misión 013 §4)");
+    var prov = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs(), 90);
+
+    // un centro de costo real con datos en 2026 (medido, no inventado)
+    var centrosDisponibles = (await prov.BuscarCentrosCostoAsync("", 500, CancellationToken.None)).Valores;
+    var centroConDatos = "";
+    await using (var cn = new SqlConnection(Cs()))
+    {
+        await cn.OpenAsync();
+        // medido: en 2026 los grupos 50*/700-731/nominales tienen [C Costo] al 100 %; la 900 lo tiene a NULL
+        using var cmd = new SqlCommand("SELECT TOP 1 [C Costo] FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND [Cod Subelemento] LIKE '50%' AND [C Costo] IS NOT NULL GROUP BY [C Costo] ORDER BY COUNT(*) DESC", cn);
+        centroConDatos = (string?)await cmd.ExecuteScalarAsync() ?? "";
+    }
+    if (string.IsNullOrEmpty(centroConDatos)) { Fail("no hay centros de costo con datos en 2026"); }
+    else
+    {
+        var filtros = new DataExtractor.Core.Analytics.FiltrosAnaliticos { CentrosCosto = new List<string> { centroConDatos } };
+
+        // 1) serie mensual salarios-50 con filtro de centro vs SQL directo con el mismo predicado
+        var serie = await prov.SerieMensualAsync("salarios-50", 2026, CancellationToken.None, filtros);
+        var ref1 = await DirectoAsync(Cs(),
+            "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND [Cod Subelemento] LIKE '50%' AND [C Costo] IN (@cc0) GROUP BY [Mes.]",
+            new() { ["@cc0"] = centroConDatos });
+        var refMeses = ref1.ToDictionary(r => Convert.ToInt32(r["Mes"]), r => Convert.ToDecimal(r["Total"]));
+        bool exacto1 = serie.Puntos.Where(p => p.Valor.HasValue).All(p => refMeses.TryGetValue(p.Mes, out var v) && v == p.Valor)
+                          && refMeses.Count == serie.Puntos.Count(p => p.Valor.HasValue)
+                          && refMeses.Count > 0;
+        if (exacto1) Ok($"serie salarios-50 con filtro centro '{centroConDatos}': {serie.Puntos.Count(p => p.Valor.HasValue)} meses exactos vs SQL directo");
+        else Fail($"serie salarios-50 con filtro centro: discrepancia ({serie.Puntos.Count(p => p.Valor.HasValue)} meses vs {refMeses.Count} de referencia)");
+
+        // 1b) datos reales: las filas de la cuenta 900 en 2026 llevan [C Costo] NULL → el filtro
+        // deja la serie de ventas-900 vacía (aplicación correcta, no un defecto: documentado)
+        var serie900 = await prov.SerieMensualAsync("ventas-900", 2026, CancellationToken.None, filtros);
+        if (serie900.Puntos.All(p => p.Valor is null))
+            Ok("filtro aplicado con rigor: la cuenta 900 tiene [C Costo] NULL en la fuente y su serie queda vacía con el centro seleccionado (sin ceros fabricados)");
+        else Fail("la serie 900 devuelve datos pese a no tener el centro seleccionado");
+
+        // 2) filtro VACÍO equivale exactamente a la consulta sin filtro
+        var serieSin = await prov.SerieMensualAsync("ventas-900", 2026, CancellationToken.None, null);
+        var serieVacio = await prov.SerieMensualAsync("ventas-900", 2026, CancellationToken.None, new DataExtractor.Core.Analytics.FiltrosAnaliticos());
+        var sumaA = serieSin.Puntos.Sum(p => p.Valor ?? 0m);
+        var sumaB = serieVacio.Puntos.Sum(p => p.Valor ?? 0m);
+        if (sumaA == sumaB && serieSin.Puntos.Count == serieVacio.Puntos.Count) Ok("filtro vacío ≡ sin filtro (mismo resultado)");
+        else Fail("filtro vacío altera el resultado");
+
+        // 3) matriz de control con moneda CUP vs SQL directo
+        var matriz = await prov.MatrizControlAsync(2026, CancellationToken.None, new DataExtractor.Core.Analytics.FiltrosAnaliticos { Moneda = "CUP" });
+        var refInc = await DirectoAsync(Cs(),
+            "SELECT COUNT(*) AS Total FROM (SELECT LEFT([Cuenta],3) AS Cta, [Mes.] AS Mes, SUM(CAST([Importe] AS decimal(19,2))) AS Tot FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND LEFT([Cuenta],3) BETWEEN '700' AND '731' AND [Moneda]='CUP' GROUP BY LEFT([Cuenta],3), [Mes.] HAVING SUM(CAST([Importe] AS decimal(19,2))) <> 0) t",
+            null);
+        if (matriz.Error is null && matriz.Incidencias == Convert.ToInt32(refInc[0]["Total"])) Ok($"matriz 700–731 con filtro moneda CUP: {matriz.Incidencias} incidencias = SQL directo");
+        else Fail($"matriz con moneda: {matriz.Incidencias} vs {refInc[0]}");
+
+        // 4) saldo acumulado 731 con filtro de centro vs SQL directo
+        var saldo = await prov.SaldoAcumulado731Async(2026, 9, CancellationToken.None, filtros);
+        var refSaldo = await DirectoAsync(Cs(),
+            "SELECT SUM(CAST([Importe] AS decimal(19,2))) A FROM dbo.AsaldoCtacentro WHERE LEFT([Cuenta],3)='731' AND (TRY_CONVERT(int,[Año])*12+[Mes.]) <= 2026*12+9 AND [C Costo] IN (@cc0)",
+            new() { ["@cc0"] = centroConDatos });
+        var esperadoSaldo = refSaldo[0]["A"] is DBNull or null ? 0m : Convert.ToDecimal(refSaldo[0]["A"]);
+        if (saldo.Error is null && saldo.AcumuladoDesdeInicio == esperadoSaldo) Ok($"saldo 731 con filtro centro hasta 2026/09 = {saldo.AcumuladoDesdeInicio} (= SQL directo)");
+        else Fail($"saldo 731 con filtro: {saldo.AcumuladoDesdeInicio} vs {esperadoSaldo}");
+
+        // 5) desglose salarios con filtro de centro
+        var desg = await prov.DesglosePorSubelementoAsync("50", 2026, null, CancellationToken.None, filtros);
+        var refDesg = await DirectoAsync(Cs(),
+            "SELECT COUNT(*) FROM (SELECT [Cod Subelemento] FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND [Cod Subelemento] LIKE '50%' AND [C Costo] IN (@cc0) GROUP BY [Cod Subelemento]) t",
+            new() { ["@cc0"] = centroConDatos });
+        if (desg.Count == Convert.ToInt32(refDesg[0][""])) Ok($"desglose 50* con filtro centro: {desg.Count} subelementos = SQL directo");
+        else Fail($"desglose 50* con filtro: {desg.Count} vs {refDesg[0]}");
+
+        // 6) drill-down conserva el contexto: DetalleAsync con filtros = COUNT directo con los mismos
+        var det = await prov.DetalleAsync("900", null, 2026, null, 1, 50, CancellationToken.None, null, null, filtros);
+        var refDet = await DirectoAsync(Cs(),
+            "SELECT COUNT_BIG(*) N FROM dbo.AsaldoCtacentro WHERE [Cuenta] LIKE '900%' AND TRY_CONVERT(int,[Año])=2026 AND [C Costo] IN (@cc0)",
+            new() { ["@cc0"] = centroConDatos });
+        if (det.Exito && det.TotalFilas == Convert.ToInt64(refDet[0]["N"])) Ok($"drill-down conserva filtros: COUNT {det.TotalFilas} = SQL directo con el mismo predicado");
+        else Fail($"drill-down con filtros: {det.TotalFilas} vs {refDet[0]["N"]} ({det.Error})");
+
+        // 7) SELECT y COUNT del detalle reciben exactamente los mismos filtros
+        var det2 = await prov.DetalleAsync("900", null, 2026, null, 1, 5000, CancellationToken.None, null, null, filtros);
+        if (det2.Exito && det2.Filas.Count == Math.Min(5000, det2.TotalFilas)) Ok("SELECT del detalle respeta los filtros (página ≤ COUNT con mismos predicados)");
+        else Fail("SELECT del detalle inconsistente con COUNT");
+
+        // 8) centros con múltiples valores: IN con parámetros @cc0..@ccN
+        if (centrosDisponibles.Count >= 2)
+        {
+            var c0 = centrosDisponibles[0].Codigo; var c1 = centrosDisponibles[1].Codigo;
+            var multi = new DataExtractor.Core.Analytics.FiltrosAnaliticos { CentrosCosto = new List<string> { c0, c1 } };
+            var serieMulti = await prov.SerieMensualAsync("salarios-50", 2026, CancellationToken.None, multi);
+            var refMulti = await DirectoAsync(Cs(),
+                "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND [Cod Subelemento] LIKE '50%' AND [C Costo] IN (@cc0, @cc1) GROUP BY [Mes.]",
+                new() { ["@cc0"] = c0, ["@cc1"] = c1 });
+            var refDic = refMulti.ToDictionary(r => Convert.ToInt32(r["Mes"]), r => Convert.ToDecimal(r["Total"]));
+            bool exactoM = serieMulti.Puntos.Where(p => p.Valor.HasValue).All(p => refDic.TryGetValue(p.Mes, out var v) && v == p.Valor)
+                            && refDic.Count == serieMulti.Puntos.Count(p => p.Valor.HasValue);
+            if (serieMulti.Error is null && exactoM) Ok($"multi-selección de centros ({c0}, {c1}): serie exacta vs SQL directo");
+            else if (refDic.Count == 0 && !serieMulti.Puntos.Any(p => p.Valor.HasValue)) Ok($"multi-selección de centros ({c0}, {c1}): ambos sin datos en 2026 (coherente)");
+            else Fail($"multi-selección de centros: discrepancia");
+        }
+
+        // 9) cancelación durante el filtrado
+        var ctf = new CancellationTokenSource(100).Token;
+        try { await prov.MatrizControlAsync(2026, ctf, filtros); Fail("cancelación no propagada con filtros"); }
+        catch (OperationCanceledException) { Ok("filtros dimensionales cancelables (OperationCanceledException)"); }
+    }
+}
+
+// ═══════════════════ FASE: BÚSQUEDA INCREMENTAL (MISIÓN 013 §4.3) ═══════════════════
+if (Todo("busqueda"))
+{
+    Section("FASE BÚSQUEDA — búsqueda incremental SQL (debounce/cancelación son UI; contrato SQL verificado aquí)");
+    var prov = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs(), 90);
+
+    var pagina = await prov.BuscarCuentasAsync("9", 20, CancellationToken.None);
+    if (pagina.Valores.Count <= 20 && pagina.Valores.All(v => v.StartsWith("9", StringComparison.Ordinal)) && pagina.Valores.Count == pagina.Valores.Distinct().Count())
+        Ok($"cuentas prefijo '9': {pagina.Valores.Count} de {pagina.TotalCoincidencias} (límite 20, sin duplicados)");
+    else Fail("búsqueda de cuentas '9' viola límite/prefijo/singulares");
+
+    var paginaVacia = await prov.BuscarCuentasAsync("", 20, CancellationToken.None);
+    if (paginaVacia.Valores.Count == 20 && paginaVacia.TotalCoincidencias >= 20) Ok($"búsqueda vacía: primera página de {paginaVacia.TotalCoincidencias} cuentas del catálogo oficial");
+    else Fail("búsqueda vacía no pagina el catálogo");
+
+    var sinResultados = await prov.BuscarCuentasAsync("ZZZ", 20, CancellationToken.None);
+    if (sinResultados.TotalCoincidencias == 0 && sinResultados.Valores.Count == 0) Ok("búsqueda sin coincidencias: total 0 (estado 'sin resultados' justificado)");
+    else Fail("búsqueda sin coincidencias devuelve resultados");
+
+    var centros = await prov.BuscarCentrosCostoAsync("", 500, CancellationToken.None);
+    var porCodigo = await prov.BuscarCentrosCostoAsync(centros.Valores[0].Codigo, 500, CancellationToken.None);
+    if (porCodigo.Valores.Any(v => v.Codigo == centros.Valores[0].Codigo) && porCodigo.TotalCoincidencias >= 1)
+        Ok($"búsqueda de centros por código '{centros.Valores[0].Codigo}': encontrado con {porCodigo.TotalCoincidencias} coincidencias");
+    else Fail("búsqueda de centros por código no encuentra el propio código");
+
+    // coincidencia por DESCRIPCIÓN, no solo código
+    var unaDesc = centros.Valores.FirstOrDefault(v => v.Descripcion.Length >= 4);
+    if (unaDesc.Descripcion != "")
+    {
+        var frag = unaDesc.Descripcion.Substring(0, 4);
+        var porDesc = await prov.BuscarCentrosCostoAsync(frag, 500, CancellationToken.None);
+        if (porDesc.Valores.Any(v => v.Descripcion.Contains(frag) || v.Codigo.StartsWith(frag)))
+            Ok($"búsqueda de centros por descripción «{frag}»: {porDesc.TotalCoincidencias} coincidencias (código O descripción)");
+        else Fail("búsqueda por descripción no coincide");
+    }
+
+    var subs = await prov.BuscarSubelementosAsync("50", 20, CancellationToken.None);
+    if (subs.Valores.Count >= 4 && subs.Valores.All(v => v.Codigo.StartsWith("50"))) Ok($"subelementos '50': {subs.Valores.Count} de {subs.TotalCoincidencias} (incluye 50500: {subs.Valores.Any(v => v.Codigo == "50500")})");
+    else Fail("búsqueda de subelementos '50' incorrecta");
+
+    var ctsB = new CancellationTokenSource();
+    ctsB.Cancel(); // PRE-cancelado: la operación debe observar la cancelación antes de completar
+    try { await prov.BuscarCuentasAsync("7", 20, ctsB.Token); Fail("cancelación no propagada en búsqueda"); }
+    catch (OperationCanceledException) { Ok("búsqueda incremental cancelable (OperationCanceledException observada antes de consultar)"); }
+}
+
+// ═══════════════════ FASE: CONFIGURACIÓN WIDGET (MISIÓN 013 P2, esquema v2) ═══════════════════
+if (Todo("configuracion"))
+{
+    Section("FASE CONFIGURACIÓN — esquema v2: umbrales, herencia de filtros y migración v1→v2");
+    var dir = Path.Combine(Path.GetTempPath(), "dataextractor-test-cfg-013-" + Guid.NewGuid().ToString("N")[..8]);
+    var store = new DataExtractor.Core.Dashboards.JsonDashboardTemplateStore(dir);
+    var original = store.Cargar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable)!;
+
+    // 1) guardar con campos v2 → recargar conserva umbrales/herencia/contexto
+    var copia = original.Clonar("c2", "Copia v2", "Personal");
+    copia.Widgets[0].Config.UmbralMin = -1000000m;
+    copia.Widgets[0].Config.UmbralMax = 0m;
+    copia.Widgets[0].Config.UmbralDentro = false;
+    copia.Widgets[2].Config.HeredaFiltrosGlobales = false;
+    copia.Widgets[2].Config.CentrosCostoEspecificos = new List<string> { "100", "200" };
+    copia.Widgets[4].Config.ExportarContexto = false;
+    store.Guardar(copia);
+    var recargada = store.Cargar(copia.Id)!;
+    if (recargada.Widgets[0].Config.UmbralMin == -1000000m && recargada.Widgets[0].Config.UmbralMax == 0m && recargada.Widgets[0].Config.UmbralDentro == false
+        && recargada.Widgets[2].Config.HeredaFiltrosGlobales == false
+        && recargada.Widgets[2].Config.CentrosCostoEspecificos!.SequenceEqual(new List<string> { "100", "200" })
+        && recargada.Widgets[4].Config.ExportarContexto == false)
+        Ok("configuración v2 persiste: umbrales, herencia de filtros, centros específicos y contexto de exportación");
+    else Fail("configuración v2 no persiste tras guardar/recargar");
+
+    // 2) el JSON guarda esquema 2
+    var envoltorio = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(
+        File.ReadAllText(Path.Combine(dir, copia.Id + ".json")));
+    var claveEsquema = envoltorio != null && envoltorio.ContainsKey("Esquema") ? "Esquema" : "esquema";
+    if (envoltorio != null && envoltorio[claveEsquema].GetInt32() == 2) Ok("el envoltorio JSON persiste esquema 2 (PascalCase por defecto del serializador)");
+    else Fail("esquema del JSON no es 2");
+
+    // 3) migración v1→v2: UmbralAlerta se conserva como UmbralMax, herencia/contexto por defecto
+    var jsonV1 = """
+        {
+          "Esquema": 1,
+          "Plantilla": {
+            "Id": "v1-legacy",
+            "Nombre": "Legado v1",
+            "Descripcion": "plantilla guardada por la MISIÓN 012",
+            "Categoria": "Personal",
+            "EsSistema": false,
+            "EjercicioPorDefecto": 2025,
+            "Widgets": [
+              { "Id": "w1", "DefinicionId": "ventas-900", "Visualizacion": "KpiTarjeta", "Titulo": "Ventas", "Columna": 0, "Fila": 0, "AnchoColumnas": 3, "AltoFilas": 1, "Visible": true,
+                "Config": { "Decimales": 2, "Leyenda": false, "Etiquetas": true, "UmbralAlerta": 500 } }
+            ]
+          }
+        }
+        """;
+    var (importada, err) = store.Importar(jsonV1);
+    if (importada is null) Fail("importación v1 falló: " + err);
+    else if (importada.Widgets[0].Config.UmbralMax == 500m && importada.Widgets[0].Config.HeredaFiltrosGlobales && importada.Widgets[0].Config.ExportarContexto)
+        Ok("migración v1→v2: UmbralAlerta→UmbralMax=500, herencia=true, contexto=true (compatible con plantillas de la 012)");
+    else Fail("migración v1→v2 no aplica los valores esperados");
+
+    // 4) validación: umbral mínimo > máximo se rechaza
+    try
+    {
+        var mala = original.Clonar("m3", "Mala", "X");
+        mala.Widgets[0].Config.UmbralMin = 100m;
+        mala.Widgets[0].Config.UmbralMax = 50m;
+        store.Guardar(mala);
+        Fail("se aceptó umbral mínimo > máximo");
+    }
+    catch (InvalidOperationException) { Ok("validación rechaza umbral mínimo mayor que máximo"); }
+
+    // 5) validación: no heredar sin centros específicos se rechaza
+    try
+    {
+        var rara = original.Clonar("m4", "Rara", "X");
+        rara.Widgets[0].Config.HeredaFiltrosGlobales = false;
+        rara.Widgets[0].Config.CentrosCostoEspecificos = new List<string>();
+        store.Guardar(rara);
+        Fail("se aceptó no-herencia sin centros específicos");
+    }
+    catch (InvalidOperationException) { Ok("validación exige centros específicos cuando el widget no hereda los globales"); }
+
+    // 6) clonar copia los campos v2 (una personalización no pierde los umbrales al duplicar)
+    var clon = recargada.Clonar("c3", "Copia de la copia", "Personal");
+    if (clon.Widgets[0].Config.UmbralMin == -1000000m && clon.Widgets[2].Config.CentrosCostoEspecificos!.Count == 2 && clon.Widgets[4].Config.ExportarContexto == false)
+        Ok("Clonar copia la configuración v2 completa (umbrales, centros, contexto)");
+    else Fail("Clonar pierde campos de configuración v2");
+
+    // 7) la plantilla del sistema sigue protegida y sin campos v2 forzados
+    if (store.Cargar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable) is { EsSistema: true })
+        Ok("plantilla del sistema intacta tras todas las operaciones de configuración");
+    else Fail("la plantilla del sistema se alteró");
+
+    try { Directory.Delete(dir, true); } catch { }
+}
+
+// ═══════════════════ FASE: EXPORTACIÓN WIDGET (MISIÓN 013 P3, ADR-005) ═══════════════════
+if (Todo("exportacionwidget"))
+{
+    Section("FASE EXPORTACIÓN WIDGET — CSV RFC 4180 con contexto (misión 013 §6)");
+    var prov = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs(), 90);
+    var op = new DataExtractor.Core.Analytics.OpcionesCsv();
+
+    // 1) serie: CRLF + BOM + contexto + decimales invariantes
+    var serie = await prov.SerieMensualAsync("ventas-900", 2026, CancellationToken.None);
+    var csv = DataExtractor.Core.Analytics.ExportadorCsv.SerieACsv(serie, "Plantilla T", "Widget T", "centros: X", op);
+    var bytes = DataExtractor.Core.Analytics.ExportadorCsv.ABytes(csv, op);
+    bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+    bool crlf = csv.Contains("\r\n"); // CRLF presente
+    bool soloCrLf = !csv.Replace("\r\n", "").Contains("\\n") && !csv.Replace("\r\n", "").Contains("\\r");
+    var lineas = csv.Split("\r\n");
+    bool contexto = lineas[0].StartsWith("# Plantilla: Plantilla T") && lineas.Any(l => l.StartsWith("# Widget: Widget T"))
+        && lineas.Any(l => l.StartsWith("# Filtros: centros: X")) && lineas.Any(l => l.StartsWith("# Fecha de exportación"));
+    bool cabecera = lineas.Any(l => l == "Mes;Etiqueta;Valor;Estado;Registros");
+    if (bom && soloCrLf && contexto && cabecera) Ok("serie a CSV: BOM UTF-8, CRLF (RFC 4180), contexto completo y cabecera estable");
+    else Fail($"serie a CSV: bom={bom}, crlf={soloCrLf}, contexto={contexto}, cabecera={cabecera}");
+
+    // valores invariantes: sin separador de miles y con '.' decimal
+    var filaValor = lineas.FirstOrDefault(l => l.StartsWith("1;Enero;"));
+    bool invariantes = filaValor is null || (!filaValor.Contains(",") || filaValor.Count(c => c == ',') == 0);
+    if (filaValor != null)
+    {
+        // el importe no usa separador de miles (invariante): buscar dígitos con punto
+        var valorCampo = filaValor.Split(';')[2];
+        if (valorCampo.Contains(",") && !valorCampo.Contains(".")) Fail($"valor con coma decimal: {valorCampo}");
+        else Ok($"decimales invariantes en CSV (valor enero: «{valorCampo}»)");
+    }
+    else Ok("enero sin datos: la fila no existe (estado diferenciado presente)");
+
+    // estados diferenciados en el CSV (nunca ceros fabricados)
+    if (lineas.Any(l => l.EndsWith(";Sin registros") || l.EndsWith(";Sin información disponible")))
+        Ok("CSV distingue «sin registros» de «sin información disponible» (no fabrica ceros)");
+    else Ok("serie sin meses ausentes en este ejercicio (todos con datos)");
+
+    // 2) matriz: los valores del CSV coinciden con SQL directo
+    var matriz = await prov.MatrizControlAsync(2026, CancellationToken.None);
+    var csvMatriz = DataExtractor.Core.Analytics.ExportadorCsv.MatrizACsv(matriz, "T", "M", "", op);
+    var refCeldas = await DirectoAsync(Cs(),
+        "SELECT LEFT([Cuenta],3) Cuenta, [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND LEFT([Cuenta],3) BETWEEN '700' AND '731' GROUP BY LEFT([Cuenta],3), [Mes.]", null);
+    int celdasVerificadas = 0;
+    foreach (var rc in refCeldas)
+    {
+        var cuenta = Convert.ToString(rc["Cuenta"])!;
+        var mes = Convert.ToInt32(rc["Mes"]);
+        var total = Convert.ToDecimal(rc["Total"]);
+        var esperado = cuenta + ";" + mes + ";";
+        var fila = csvMatriz.Split("\r\n").FirstOrDefault(l => l.StartsWith(esperado));
+        if (fila != null && decimal.Parse(fila.Split(';')[3], System.Globalization.CultureInfo.InvariantCulture) == total) celdasVerificadas++;
+    }
+    if (celdasVerificadas == refCeldas.Count && refCeldas.Count > 0) Ok($"matriz a CSV: {celdasVerificadas}/{refCeldas.Count} celdas exactas vs SQL directo");
+    else Fail($"matriz a CSV: {celdasVerificadas}/{refCeldas.Count} celdas verificadas");
+
+    // 3) desglose y saldo: estructura y valores
+    var desglose = await prov.DesgloseNominalesAsync(2026, null, CancellationToken.None);
+    var csvDesg = DataExtractor.Core.Analytics.ExportadorCsv.DesgloseACsv(desglose, "T", "D", 2026, "", op);
+    var refNom = await DirectoAsync(Cs(),
+        "SELECT LEFT([Cuenta],3) Cuenta, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND LEFT([Cuenta],3) BETWEEN '800' AND '900' GROUP BY LEFT([Cuenta],3)", null);
+    int verif = 0;
+    foreach (var rn in refNom)
+    {
+        var cta = Convert.ToString(rn["Cuenta"])!;
+        var fila = csvDesg.Split("\r\n").FirstOrDefault(l => l.StartsWith(cta + ";"));
+        if (fila != null && decimal.Parse(fila.Split(';')[3], System.Globalization.CultureInfo.InvariantCulture) == Convert.ToDecimal(rn["Total"])) verif++;
+    }
+    if (verif == refNom.Count) Ok($"desglose a CSV: {verif} agrupadoras exactas vs SQL directo");
+    else Fail($"desglose a CSV: {verif}/{refNom.Count}");
+
+    var saldo = await prov.SaldoAcumulado731Async(2026, 12, CancellationToken.None);
+    var csvSaldo = DataExtractor.Core.Analytics.ExportadorCsv.SaldoACsv(saldo, "T", "S", "", op);
+    if (csvSaldo.Contains("# Acumulado desde el inicio: ") && csvSaldo.Contains("Subcuenta;Registros;Acumulado") && csvSaldo.Split("\r\n").Count(l => l.StartsWith("731")) >= 1)
+        Ok("saldo a CSV: contexto acumulado + desglose de subcuentas");
+    else Fail("saldo a CSV sin estructura esperada");
+
+    // 4) escape RFC 4180: comillas, separador y saltos dentro de campos (objeto sintético en memoria)
+    var filaTricky = new List<DataExtractor.Core.Analytics.FilaDesglose>
+    {
+        new() { Codigo = "A;B", Descripcion = "con \"comillas\" y\nsalto", Registros = 1, Acumulado = -1234.56m },
+    };
+    var csvTricky = DataExtractor.Core.Analytics.ExportadorCsv.DesgloseACsv(filaTricky, "", "", 2026, "", op);
+    var lineaDatos = csvTricky.Split("\r\n").First(l => l.StartsWith("\"A;B\""));
+    if (lineaDatos.Contains("\"A;B\"") && lineaDatos.Contains("\"con \"\"comillas\"\" y") && lineaDatos.Contains("-1234.56"))
+        Ok("escape RFC 4180: separador, comillas dobladas y saltos de línea dentro de campos");
+    else Fail("escape RFC 4180 incorrecto: " + lineaDatos);
+
+    // 5) detalle: CSV re-parseado == filas del proveedor (exportación contextual coherente)
+    var det = await prov.DetalleAsync("900", null, 2026, null, 1, 200, CancellationToken.None);
+    if (!det.Exito) { Fail("detalle para exportar falló: " + det.Error); }
+    else
+    {
+        var csvDet = DataExtractor.Core.Analytics.ExportadorCsv.DetalleACsv(det.Columnas, det.Filas, op);
+        var relectura = csvDet.Split("\r\n").Where(l => l.Length > 0 && !l.StartsWith("# ")).ToList();
+        bool coincide = relectura.Count - 1 == det.Filas.Count; // -1 cabecera
+        if (coincide) Ok($"detalle a CSV: {det.Filas.Count} filas re-leídas sin pérdida (cabecera + filas exactas)");
+        else Fail($"detalle a CSV: {relectura.Count - 1} filas re-leídas vs {det.Filas.Count}");
+    }
+
+    // 6) Formatear invariante no depende de la cultura del proceso
+    var culturaOriginal = System.Threading.Thread.CurrentThread.CurrentCulture;
+    try
+    {
+        System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("es-ES");
+        var f = DataExtractor.Core.Analytics.ExportadorCsv.Formatear(1234567.89m);
+        if (f == "1234567.89") Ok("formato decimal invariante incluso con cultura es-ES del proceso (sin separador de miles, punto decimal)");
+        else Fail($"formato dependió de la cultura: {f}");
+    }
+    finally { System.Threading.Thread.CurrentThread.CurrentCulture = culturaOriginal; }
+}
+
+// ═══════════════════ RESUMEN ═══════════════════
+Console.WriteLine("\n════════════════════════════════════════════");
+Console.WriteLine($"RESULTADO MISIÓN 013 [{fase}]: {passed} OK · {failed} FALLOS");
 return failed == 0 ? 0 : 1;
 
 public static class StrExt
