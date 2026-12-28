@@ -1,0 +1,279 @@
+/home/z/my-project/data/src/DataExtractor.Modules.PlanReal/ExportadorPlanReal.cs(51,21): warning CS8625: Cannot convert null literal to non-nullable reference type. [/home/z/my-project/data/src/DataExtractor.Modules.PlanReal/DataExtractor.Modules.PlanReal.csproj]
+/home/z/my-project/data/tests/DataExtractor.Platform.Tests/Program.cs(2075,11): warning CS8602: Dereference of a possibly null reference. [/home/z/my-project/data/tests/DataExtractor.Platform.Tests/DataExtractor.Platform.Tests.csproj]
+══════════ PRUEBAS PLATAFORMA — REMEDIATION-003 ══════════
+Inicio: 2026-12-29 05:18:54
+
+[U1] Granularidad mensual (motor): cada importe en su período
+  [OK]   Mismo grupo en meses distintos → Enero Real=50 (período propio) real=50.0000 esperado=50.0000
+  [OK]   Mismo grupo en meses distintos → Febrero Real=150 (no acumulado en mayo del MAX) real=150.0000 esperado=150.0000
+  [OK]   No existe ninguna fila con Real=200 (fusión de meses PROHIBIDA) 
+  [OK]   Desviación Enero = 100−50 real=50.0000 esperado=50.0000
+  [OK]   Desviación Febrero = 200−150 real=50.0000 esperado=50.0000
+  [OK]   Filtrar por mes 1 excluye el real de febrero del cruce 
+
+[U2] Política de moneda (fixtures sintéticos — el laboratorio real es 100 % CUP y NO valida multimoneda por sí solo)
+  [OK]   M1 CUP: fila comparable, desviación calculada (100−30=70) 
+  [OK]   M2 CUC: fila visible con su importe íntegro 
+  [OK]   M2 CUC: NO comparable 
+  [OK]   M2 CUC: desviación AUSENTE (null), no «cero − Real» 
+  [OK]   M2 CUC: el plan CUP no se contamina (su Real queda en 0) 
+  [OK]   M2 CUC: nota explícita de no comparabilidad 
+  [OK]   M3 MLC: visible, NO comparable, desviación ausente 
+  [OK]   M4 mezcla: el cruce CUP solo ve 30 (no 190) real=30.0000 esperado=30.0000
+  [OK]   M4 mezcla: 3 filas separadas por moneda (1 plan CUP + CUC + MLC) 
+  [OK]   M4 mezcla: TotalReal del resumen SOLO CUP (30) real=30.0000 esperado=30.0000
+  [OK]   M4 mezcla: resumen cuenta 2 no comparables con desglose por moneda 
+  [OK]   M5: el motor rechaza sumar/comparar monedas distintas (excepción) 
+  [OK]   M6 solo extranjeras: TotalReal CUP = 0 (no suma CUC/MLC) real=0.0000 esperado=0.0000
+  [OK]   M6 solo extranjeras: indicador no comparable = 2 
+  [OK]   M7 export: columna Moneda con cada moneda real (CUP presente como texto) 
+  [OK]   M7 export: estado de comparación visible («No comparable (CUC/MLC)») 
+  [OK]   M7 export: desviación ausente exportada como «—» (nunca 0) 
+
+[U3] Precisión (datos sintéticos con >2 decimales)
+  [OK]   P1: Real = 60,025 acumulado sin redondeo intermedio → 60,03 final real=60.0300 esperado=60.0300
+  [OK]   P2: redondeo ÚNICO al céntimo en el nivel final (60,03) real=60.0300 esperado=60.0300
+  [OK]   P3: Desviación = 60 − 60,025 redondeada una vez (−0,03) real=-0.0300 esperado=-0.0300
+  [OK]   P4: la alternativa sucesiva daría 60,05 (distinta — demuestra el defecto evitado) real=60.0500 esperado=60.0500
+  [OK]   P5: 60,03 ≠ 60,05: la prueba DISTINGUE las dos estrategias (no tautológica) 
+
+[U4] Plan: celda vacía ≠ cero explícito
+  [OK]   PL1: cero EXPLÍCITO → fila de cruce con plan 
+  [OK]   PL2: VACÍO → sin plan informado; real visible como 'sin plan' 
+  [OK]   PL3: valor → cruce normal (77−56=21) 
+  [OK]   PL4: indicadores 2 con plan / 1 sin plan 
+
+[U5] Clasificación: incidencias combinables
+  [OK]   CL1: área+subgrupo pendientes A LA VEZ 
+  [OK]   CL2: sin CC (unclassified)+subgrupo también combinan 
+  [OK]   CL3: texto con ambas incidencias 
+
+[U6] Sin truncación silenciosa (fuente fake con 250.000 filas y página máxima 100.000)
+  [OK]   PG1: TotalItems de la fuente = 250.000 
+  [OK]   PG2: una página trae solo 100.000 (población > MaxPorPagina) 
+  [OK]   PG3: el resumen recibió TODA la población (250.000 filas consultadas por el caso de uso) solicitadas=250,000
+  [OK]   PG4: la fila del cruce suma TODAS las filas recibidas (Real = 250.000 × 1,00) real=250,000.0000 esperado=250,000.0000
+  [OK]   PG4: FilasReal de esa fila = 250.000 (ninguna fila perdida ni duplicada) filasReal=250,000
+  [OK]   PG5: fuente que no entrega todas las páginas ⇒ ERROR EXPLÍCITO (no resumen parcial) La fuente devolvió 100,000 de 250,000 filas y la página 2 llegó vacía. No se puede present
+
+[U7] Exportación (flujo, culturas es-ES/en-US, cancelación)
+  [OK]   EX[es-ES]: 3.000 filas (>1 página) exportadas completas 
+  [OK]   EX[es-ES]: el XLSX contiene 1+3000 filas reales 
+  [OK]   EX[es-ES]: primera fila numérica invariante 123,45 
+  [OK]   EX[es-ES]: última fila (3122,45) — sin pérdida 
+  [OK]   EX[es-ES]: código con cero inicial como TEXTO (primera fila = 00000) 
+  [OK]   EX[es-ES]: negativo invariante (−123,45) 
+  [OK]   EX[es-ES]: CSV fórmulas neutralizadas con apostrofo 
+  [OK]   EX[es-ES]: CSV número decimal invariante 
+  [OK]   EX[en-US]: 3.000 filas (>1 página) exportadas completas 
+  [OK]   EX[en-US]: el XLSX contiene 1+3000 filas reales 
+  [OK]   EX[en-US]: primera fila numérica invariante 123,45 
+  [OK]   EX[en-US]: última fila (3122,45) — sin pérdida 
+  [OK]   EX[en-US]: código con cero inicial como TEXTO (primera fila = 00000) 
+  [OK]   EX[en-US]: negativo invariante (−123,45) 
+  [OK]   EX[en-US]: CSV fórmulas neutralizadas con apostrofo 
+  [OK]   EX[en-US]: CSV número decimal invariante 
+  [OK]   EX-cancel: cancelación a mitad ⇒ OperationCanceledException 
+  [OK]   EX-cancel: NO queda archivo final tras cancelar 
+  [OK]   EX-cancel: NO queda archivo .partial 
+
+[U8] Registro y validador (regresión)
+  [OK]   RG1: módulo planreal registrado 
+  [OK]   RG2: validación exacta 
+  [OK]   RG3: sin referencia ⇒ InsufficientSource 
+  [OK]   RG4: período 13 = cierre; 12 = normal; 14 inválido 
+
+[W] LIBRO REAL: [SKIP] Sin DATAEXTRACTOR_TEST_WORKBOOK — NO ejecutada (no se declara superada).
+  [SKIP] W completo
+
+[U9] Seguridad PasswordProtector (fail-closed, FINAL REVIEW 007)
+  [OK]   U9-1: Protect en no-Windows lanza (fail closed, sin Base64 de texto claro) 
+  [SKIP] U9-2/3: roundtrip DPAPI requiere Windows (CI windows-latest lo cubre)
+  [OK]   U9-4: contraseña legada sin DPAPI se RECHAZA (exige reintroducción, no expone claro) 
+  [OK]   U9-5: Unprotect en no-Windows lanza (no simula seguridad) 
+  [OK]   U9-6: los mensajes de error no filtran la contraseña 
+  [OK]   U9-7: los perfiles cargados no exponen contraseña en claro (EncryptedPassword solo tras DPAPI) 
+  [OK]   U9-8a: connections.json '[]' => lista VACÍA (no perfil predeterminado) 
+  [OK]   U9-8b: archivo inexistente => plantilla predeterminada (1 perfil) 
+
+[U10] Política de persistencia de credenciales (REMEDIACIÓN 008)
+  [OK]   U10-1: perfil nuevo con autenticación Windows se guarda y NO persiste contraseña SQL 
+  [OK]   U10-2: sin DPAPI (Linux), SQL con contraseña NUNCA se persiste (cifrador real lanza: fail closed) 
+  [OK]   U10-2b (SINTÉTICO): blob persistido sin contraseña en claro y marcado IsProtected 
+  [OK]   U10-3: perfil SQL nuevo sin contraseña se guarda sin blob (coherente con el diseño) 
+  [OK]   U10-4: heredado inseguro sin contraseña nueva => guardado RECHAZADO y connections.json INTACTO (perfil conservado, no borrado) 
+  [OK]   U10-5 (SINTÉTICO en Linux): la contraseña nueva sustituye al heredado y el blob viejo desaparece del archivo 
+  [OK]   U10-6: fallo de cifrado DPAPI => nada se persiste y connections.json INTACTO 
+  [OK]   U10-7: blob DPAPI inválido al probar => error controlado (sin conectar) 
+  [OK]   U10-8: contraseña heredada al probar => rechazo con reintroducción (nunca expone claro) 
+  [SKIP] U10-9: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)
+  [OK]   U10-10: mensajes de rechazo sin secretos 
+
+[U11] Excepciones DPAPI y transaccionalidad (REMEDIACIÓN 009)
+  [OK]   U11-1: legado isProtected=false → PasswordLegacyInsecureException (categoría distinguible) 
+  [OK]   U11-2: no-Windows → PlatformNotSupportedException (categoría distinguible) 
+  [SKIP] U11-3: categoría blob inválido requiere Windows (CI windows-latest la cubre; en Linux la plataforma se comprueba primero, fail-closed)
+  [OK]   U11-4 (Linux): no-Windows con blob ilegible → Plataforma controlada, nunca texto claro 
+  [SKIP] U11-5: roundtrip DPAPI real requiere Windows (CI windows-latest lo cubre)
+  [OK]   U11-6: rechazo de legado — la política opera sobre el CLON; el objeto vivo queda intacto por referencia 
+  [OK]   U11-7: cifrado fallido — la lista viva conserva el objeto original intacto 
+  [OK]   U11-8: éxito — la lista nueva lleva al CLON validado, conserva a los demás y la viva no cambia aún 
+  [OK]   U11-9a: rechazo de legado — JSON byte a byte intacto y lista viva intacta 
+  [OK]   U11-9b: cifrado fallido — JSON intacto (TrySave ni se invoca) 
+  [OK]   U11-9c: escritura fallida — TrySave=false, JSON intacto, viva intacta, demás perfiles conservados 
+  [OK]   U11-9d: Clone() produce una copia distinta (la selección/UI opera sobre el original tras fallo) 
+
+[U12] Persistencia atómica de perfiles (REMEDIACIÓN 010)
+  [SKIP] U12-W: variante File.Replace de NTFS (solo runner Windows; en Linux la sustitución usa rename(2) atómico del MISMO sistema)
+  [OK]   U12-1: escritura satisfactoria con archivo existente (0 temporales) 
+  [OK]   U12-2: escritura satisfactoria cuando el archivo NO existe 
+  [OK]   U12-3: fallo PARCIAL del temporal (algunos bytes + excepción, sin readonly) → IOException sube 
+  [OK]   U12-3b: original BYTE A BYTE intacto tras fallo parcial 
+  [OK]   U12-3c: temporales limpiados tras fallo parcial 
+  [OK]   U12-4: fallo en la SUSTITUCIÓN → IOException sube 
+  [OK]   U12-4b: original BYTE A BYTE intacto tras fallo de sustitución 
+  [OK]   U12-4c: temporales limpiados tras fallo de sustitución 
+  [OK]   U12-5: sustitución de perfil existente SIN DUPLICADOS (TrySave atómico) 
+  [OK]   U12-6: borrado satisfactorio — viva sin tocar, referencias conservadas, archivo sin el perfil 
+  [OK]   U12-7: borrado FALLIDO → false + archivo byte a byte + viva con referencias + 0 temporales 
+  [OK]   U12-8: formato JSON conservado (indentado, sin nulls) 
+
+[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 011)
+  [OK]   U13-1: dos instancias => dos rutas DISTINTAS (GUID único) bajo Path.GetTempPath() 
+  [OK]   U13-1b: el constructor PÚBLICO (producción) conserva %LOCALAPPDATA%\DataExtractor exacto 
+  [OK]   U13-1c: el constructor INTERNAL de pruebas apunta SOLO al directorio aislado 
+  [OK]   U13-2: fallos parcial y de sustitución dejan el FIXTURE byte a byte intacto (en el dir AISLADO) 
+  [OK]   U13-3: el helper de limpieza RECHAZA rutas no descendientes y solo borra dentro del laboratorio 
+  [OK]   U13-4: archivo ajeno dentro del laboratorio simulado NO se pierde por las operaciones del Store 
+  [OK]   U13-4b: CENTINELA (hermano, no descendiente) conserva exactamente sus bytes 
+  [OK]   U13-5a: ctor internal ACEPTA laboratorio GUID bajo Path.GetTempPath() (ruta normalizada EXACTA; sin crear el directorio) 
+  [OK]   U13-5b: ctor internal RECHAZA la raíz temporal (laboratorio ≠ temp entero) 
+  [OK]   U13-5c: ctor internal RECHAZA directorios externos a Path.GetTempPath() 
+  [OK]   U13-5d: ctor internal RECHAZA escapes con «..» (externo directo y anidado) 
+  [OK]   U13-5e: el rechazo es SIN E/S — las rutas rechazadas no existen ni antes ni después de los intentos 
+  [OK]   U13-5f: CENTINELA externo byte a byte intacto tras el ciclo completo del laboratorio (Save+Load verificados) 
+  [OK]   U13-5g: independencia entre instancias — cada Store ve SOLO su laboratorio (sin fugas cruzadas) 
+  [OK]   U13-5h: limpieza confinada — el helper rechaza cruzar laboratorios y B conserva su archivo 
+
+[U14] Sistema de temas: Fluent nativo de WPF (Application.ThemeMode)
+  [OK]   U14-1a: ThemeManager aplica Application.ThemeMode (Fluent nativo, sin paletas manuales) 
+  [OK]   U14-1b: eliminados los diccionarios manuales de tema (Theme.Base/Dark/Light.xaml no existen) 
+  [OK]   U14-1c: App.xaml NO fusiona Fluent.xaml manualmente (ThemeMode ya lo carga: sin duplicados) 
+  [OK]   U14-2: ThemeManager mapea Dark, Light y System (seguir el tema de Windows) 
+  [OK]   U14-3: CERO colores literales en vistas (hex en Views/MainWindow: 0) 
+  [OK]   U14-4: CERO emojis en XAML (hallados: ) 
+  [OK]   U14-5: CERO referencias a la paleta manual Brush.* (halladas en: ) 
+  [OK]   U14-6: ThemeManager/ThemeSettings presentes con persistencia appsettings.json, defecto Dark y valor system 
+
+[U15] Modo Demo (PR #5): dataset sintético con el motor REAL
+  [OK]   U15-1: dataset DETERMINISTA (semilla fija: Plan y Real idénticos entre generaciones) 
+  [OK]   U15-2: composición 12 meses × 3 áreas × 6 partidas × 4 subgrupos (71/70 celdas con los huecos intencionales) 
+  [OK]   U15-2b: los huecos de plan son EXACTAMENTE los intencionales (Portadores/50/Com en todo el año; Otros Gastos/80 en 7-12) 
+  [OK]   U15-3: el UseCase REAL procesa el dataset Demo (resumen con grupos y totales > 0) plan=225,966,220.20 real=215,253,182.52
+  [OK]   U15-3b: CERO filas pendientes de clasificación de subgrupo (el clasificador catsubgrupos empareja) pendientes=0 de 847
+  [OK]   U15-3c: existen renglones EMPAREJADOS (plan+real) con desviación medida 
+  [OK]   U15-3d: el caso «solo Real» (Portadores/50/Comercial) existe SIN plan y sin duplicar agregados soloReal=13
+  [OK]   U15-3e: el Plan NO suma el Real de renglones sin plan (REM-002 B4 intacto) 
+  [OK]   U15-4: casos extremos del dataset (negativos, ceros, solo-Real, CUC no comparable) 
+  [OK]   U15-5: paginación del Demo idéntica al contrato SQL (página 2 ≠ página 1, total estable) 
+  [OK]   U15-6a: Vales Demo: 500 líneas en 12 meses, paginación y totales consistentes lineas=500 vales=250
+  [OK]   U15-6b: catálogo de conceptos reconocido por la SQL REAL de la vista (5 conceptos de salida) 
+  [OK]   U15-7: EngineInfo del Demo identifica el entorno sintético (Edition=DEMO, sin SQL) 
+  [OK]   U15-8a: el módulo Demo NO referencia Platform.Infrastructure (sin SQL posible) 
+  [OK]   U15-8b: el código Demo NO contiene SqlConnection ni Workbook ni PasswordProtector 
+  [OK]   U15-8c: el código Demo (sin comentarios) NO abre connections.json ni usa DPAPI ni credenciales 
+  [OK]   U15-9: DemoModule se registra en el ModuleRegistry existente (id 'demo', disponible) 
+  [OK]   U15-10: comparación A↔B del Demo: claves coincidentes sin discrepancias (mismo dataset) 
+
+[U16] Splash y arranque (PR #5): pasos reales, sin teatro
+  [OK]   U16-1: splash SIN Thread.Sleep ni retardos artificiales en CÓDIGO (Task.Delay(1) de render permitido) 
+  [OK]   U16-2: los 5 pasos del splash corresponden a la especificación (texto exacto) 
+  [OK]   U16-3: cada paso tolera fallo (catch + «(error)» + AppLogger), arranque fail-open 
+  [OK]   U16-4: botón «Probar Demo» en el splash y delegación en la transición centralizada 
+  [OK]   U16-5: en Demo NO se cargan perfiles reales (CargarPerfiles solo en Real) 
+  [OK]   U16-6: entrar en Demo descarta PerfilActivo y PasswordActiva (sin estado mixto) 
+  [OK]   U16-7a: título «— DEMO» e indicador discreto «Modo DEMO — datos sintéticos» permanentes 
+  [OK]   U16-7b: exportaciones Demo con sufijo _DEMO y metadatos de origen (componente alineado) 
+
+[U17] Recursos WPF: coherencia estructural del Fluent nativo (parte Linux; WPF real = selftest Windows)
+  [OK]   U17-1: App.xaml fusiona únicamente Assets/Icons.xaml (iconografía, sin color/plantillas) 
+  [OK]   U17-2: WPF0001 suprimido SOLO con #pragma en ThemeManager (no NoWarn a nivel de csproj) 
+  [OK]   U17-3: dependencia WPF-UI eliminada (sin FluentWindow ni paquetes de temas) 
+  [OK]   U17-4: MainWindow es System.Windows.Window estándar con chrome nativo (min/max/cerrar reales) 
+  [OK]   U17-5: navegación lateral ListBox estándar (NavModulos) sin plantillas manuales de nav 
+  [SKIP] U17-6: resolución REAL WPF (construcción de ventanas en STA) = selftest Windows (--selftest-resources del smoke)
+  [OK]   U17-7a: biblioteca de consultas presente (BibliotecaConsultasView) con las 8 fuentes SQL integradas 
+  [OK]   U17-7b: «Vales de salida» no es módulo de navegación (es tarjeta de la biblioteca) y EspacioConsultaView existe 
+  [OK]   U17-7c: las definiciones SQL documentan objeto, origen, parámetros y filtros SIN simular que existen 
+  [OK]   U17-8: modo Demo identificado como «Modo DEMO — datos sintéticos» (nunca «Conectado» sin SQL) 
+  [OK]   U17-9a: tarjetas con jerarquía real (DATOS, filtros, «Validación SQL pendiente», acción «Abrir consulta») 
+  [OK]   U17-9b: estados interactivos hover/foco-teclado/abierta (borde+relleno, sin depender solo del color) 
+  [OK]   U17-9c: tarjetas operables por teclado, chip de entorno y taxonomía descriptiva en presentación 
+  [OK]   U17-10a: cabecera con identidad (icono, origen, descripción) y chip de entorno compartido 
+  [OK]   U17-10b: estados explícitos vacío/sin conexión (nunca datos ficticios como reales) 
+  [OK]   U17-10c: tabla profesional: AutoGenerateColumns off, importes/cantidades alineados a la derecha y barra única de resultados 
+  [OK]   U17-10d: sin botón «Limpiar filtros» duplicado en el panel de filtros (solo la barra de acciones) 
+
+[U18] Activación Demo: efecto REAL (proveedor activo antes de construir ventanas)
+  [OK]   U18-1: tras «Probar Demo» el Modo efectivo es DEMO 
+  [OK]   U18-2: el proveedor sintético está ACTIVO (RepoDemo no nulo y funcional) 
+  [OK]   U18-3: ProveedorVales() sirve el proveedor del entorno (sin repo SQL) 
+  [OK]   U18-4: credenciales descartadas (PerfilActivo y PasswordActiva nulos) 
+  [OK]   U18-5: en AbrirPrincipalDesdeSplash el orden es activar→VM→MainWindow 
+  [OK]   U18-6: el splash delega en la transición centralizada (sin 'new MainWindowViewModel' propio) 
+
+[U19] Exportación alineada: encabezados == celdas por fila (OpenXML real)
+  [OK]   U19-1: encabezados Demo = 13 columnas (ORIGEN + 12) 
+  [OK]   U19-2: fila de metadatos = 13 celdas y texto de origen en col. 2 
+  [OK]   U19-3: TODAS las filas de datos Demo = 13 celdas (72 filas) 
+  [OK]   U19-4: correspondencia encabezado↔celda: cada posición del encabezado existe 
+  [OK]   U19-5: exportación Real conserva 12 columnas y SIN columna ORIGEN 
+  [OK]   U19-6: filas Real = 12 celdas 
+  [OK]   U19-7: XLSX real exportado y leído por OpenXML (73 filas lógicas, 74 filas en hoja) 
+  [OK]   U19-8: primera fila del XLSX (encabezados) = 13 columnas con ORIGEN 
+  [OK]   U19-9: TODAS las filas del XLSX tienen 13 valores (sin desplazamientos ni pérdida del último campo) 
+  [OK]   U19-10: los metadatos de origen sintético aparecen en la primera fila de datos 
+
+[U20] Determinismo: dos PROCESOS independientes producen el mismo dataset
+  [OK]   U20-1: DOS procesos independientes (HashCode con semilla distinta) generan datasets IDÉNTICOS bytes1=82167 bytes2=82167
+  [OK]   U20-2: el dump cubre Plan+Real+Vales completos (834 plan + 847 real + 500 vales ≈ 2181 líneas) 
+
+[U21] Catálogos sintéticos: completos, con IDs correspondientes al dataset
+  [OK]   U21-1: TODOS los catálogos no vacíos (estados/centros/usuarios/almacenes/conceptos) est=2 cen=3 usr=5 alm=3 con=5
+  [OK]   U21-2: estados del catálogo cubren EXACTAMENTE los estados presentes en los vales 
+  [OK]   U21-3: centros del catálogo == centros asignados a los vales 
+  [OK]   U21-4: usuarios del catálogo == responsables de los vales 
+  [OK]   U21-5: almacenes del catálogo == almacenes de los vales 
+  [OK]   U21-6: conceptos del catálogo == conceptos de los vales 
+
+[U22] Filtros Demo: totales/paginación/combinados equivalentes al contrato
+  [OK]   U22-1: estado 1 + estado 0 == población total (sin registros perdidos) conf=486 pend=14 total=500
+  [OK]   U22-2: los vales del estado 1 son CONFIRMADO y los del 0 son PENDIENTE 
+  [OK]   U22-3: filtro IdCentro=2002 devuelve SOLO vales del área 02-Producción 
+  [OK]   U22-4: filtro IdUsuario=303 devuelve SOLO vales de L. Cabrera 
+  [OK]   U22-5: combinado (almacén+estado+orden importe desc): pag1 ordenada y distinta de pag2 
+  [OK]   U22-6: total del combinado == filas de la página completa (cuenta independiente exacta) total=162 completa=162
+  [OK]   U22-7: filtro IdConceptos=[101] devuelve SOLO vales de CON-01 
+
+[U23] Transición de entornos: Demo→Real limpia el estado (sin mezclas)
+  [OK]   U23-1: Salir→Real pone Modo=Real 
+  [OK]   U23-2: el proveedor sintético se LIBERA (RepoDemo nulo y no disponiblizable) 
+  [OK]   U23-3: en Real sin conexión, ProveedorVales() es inaccesible (fail-closed) 
+  [OK]   U23-4: vuelta a Demo funcional tras la transición (proveedor activo de nuevo) 
+  [OK]   U23-5: el motor contable REAL procesa el dataset sintético (sin segunda lógica) 
+  [OK]   U23-6: estado global final coherente en Real (sin residuos Demo) 
+
+[U24] WCAG: sanidad del cálculo + esquema de color Fluent nativo (WPF-NATIVE-FLUENT-002)
+  [OK]   U24-1a: WCAG sanity #000000/#FFFFFF = 21.00 
+  [OK]   U24-1b: WCAG sanity blanco/negro simétrico = 21:1 
+  [OK]   U24-1c: el par defectuoso ORIGINAL (negro/superficie oscura) es detectado por el cálculo 
+  [OK]   U24-2: CERO Foreground/Background manuales (hex o paleta propia) en vistas: 0 
+  [OK]   U24-3: colores semánticos de code-behind tomados de recursos Fluent (SystemFillColor*), sin hex 
+  [SKIP] U24-4: contraste REAL medido sobre el árbol visual en ambos temas = selftest Windows (--selftest-contraste)
+  [OK]   U24-5: overlay de carga con ApplicationBackgroundBrush translúcido (scrim del tema activo) 
+  [OK]   U24-6: CERO colores hex literales en vistas+code-behind (regex 6-8 dígitos): 0 hallados 
+  [OK]   U24-7: textos con tinta del tema Fluent (sin Foreground negro fijo: 0) 
+
+════════════════════════════════════════════
+RESULTADO: 213 OK · 0 FALLOS · 8 SKIP
+Fin: 2026-12-29 05:19:14

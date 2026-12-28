@@ -1,0 +1,24 @@
+
+════════════════════════════════════════════
+
+════════════════════════════════════════════
+
+═══ FASE SINTÉTICO — motor contable con datos fabricados (escenarios ausentes en la base real) ═══
+  [OK]      conservación de signos: −100,50 permanece −100,50 (sin inversión)
+  [OK]      nominales: el cierre del ejercicio queda EXCLUIDO (−10 −5 = −15, sin el +15 de cierre)
+  [OK]      jerarquía sintética: 700 virtual = 100+50−30 = 120 (no existe como registro); total general 127 SIN doble contabilización
+  [OK]      niveles intermedios configurables: 700 → 70000 → hojas (agregado 30, cada registro una vez)
+  [OK]      inicio histórico variable: base que empieza en 2027 calcula sin años fijos (cierre 2027 inexistente ≡ 0)
+  [OK]      cierres históricos incorporados: cierre 2027 (500) + ordinarios 2028 (300) = 800
+  [OK]      cuadre memorándum sintético: 40 − 40 = 0 → CUMPLE exacto
+  [OK]      tolerancia: 0 ≤ 5 → CUMPLE (no convierte pequeñas diferencias en incumplimiento)
+  [OK]      tolerncias vs severidad: diferencia 5 cumple con tolerancia 5 pero incumple con tolerancia 0
+  [OK]      sin datos: DATOS INSUFICIENTES, nunca «cumple» por vacuidad
+  [OK]      cuadre individual sintético: 731 CUMPLE y 725 INCUMPLE por separado (nunca suma global)
+  [OK]      capa empresarial: la excepción cambia la 810 a Acreedora SIN alterar el clasificador oficial (precedencia verificada)
+  [OK]      catálogo: componente personalizado persiste y la plantilla del sistema queda intacta
+  [OK]      catálogo: plantillas del sistema protegidas contra modificación
+  [OK]      validación: un cuadre sin expresión es rechazado
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 014 [sintetico]: 15 OK · 0 FALLOS

@@ -16,6 +16,7 @@
 | 011 | Validación SQL real de las 8 consultas | Base Versat restaurada en SQL Server 2022 (sin root); D-011-1 (esquema real) y D-011-2 (flujo de exportación) corregidos; 8/8 consultas VALIDADAS celda a celda; suite 303 OK | `0704c5a` (HEAD de la misión; corrección de esquema `4ed1929`) | `artifacts/INFORME_MISION_011_VALIDACION_SQL.md` | ✅ Completada |
 | **012** | **Evolución BI: sistema de plantillas, filtros dinámicos y primer dashboard** | **Ver sección inferior** | `51099e3` (auditoría+Core), `cae234b` (WPF), docs final | `artifacts/INFORME_MISION_012_BI_DASHBOARDS.md` | ✅ Completada |
 | **013** | **Madurez funcional del dashboard BI y apertura de PR #8** | **Ver sección inferior** | rama `feat/dashboard-functional-maturity-013` desde `3b567d8` (merge del PR #7) | `artifacts/INFORME_MISION_013_DASHBOARD_MADUREZ.md` | ✅ Completada (PR #8 abierto, sin fusionar) |
+| **014** | **Motor contable, clasificador jerárquico y catálogo unificado de KPI/Cuadres** | **Ver sección inferior** | rama `feat/motor-contable-014` derivada del PR #8 abierto (dc8b871) — dependencia documentada | `artifacts/INFORME_MISION_014_MOTOR_CONTABLE.md` | ✅ Completada (PR apilado sobre PR #8, sin fusionar) |
 
 ## MISIÓN 012 — detalle verificable
 
@@ -69,3 +70,25 @@
 - **Pruebas:** 4 fases nuevas (filtrosdash 10, busqueda 7, configuracion 7,
   exportacionwidget 9 = 33 OK) + regresión completa 011+012 (333 OK) y
   suites de plataforma/T1–T13 sin regresiones.
+
+
+## MISIÓN 014 — detalle verificable
+
+- **Base:** PR #8 SIGUE ABIERTO → la rama `feat/motor-contable-014` deriva de
+  `dc8b871` (extremo del PR #8) y el PR de la 014 se abre APILADO sobre esa
+  rama; al fusionarse el PR #8, GitHub reorienta automáticamente a `main`.
+- **Motor contable** (`Core/Contabilidad`, independiente de SQL/UI):
+  clasificador en dos capas (oficial Resolución 494/2016 por OCR de la Gaceta
+  + empresarial JSON), jerarquía con padres virtuales y sin doble
+  contabilización, reglas 5.1/5.2/5.3 con inicio histórico dinámico, y catálogo
+  unificado KPI/Cuadre con expresión tipada controlada (sin SQL de usuario).
+- **Semántica de cierres documentada** (inspección real): cierre(N) =
+  −Σ ordinarios(N); con la regla 5.1 los saldos coinciden con Excel/SQL.
+- **Pruebas:** fases `motor` (14 OK: Pruebas A–F exactas contra SQL, incluida
+  la incidencia REAL de memorándum −1 357,08 en 2026) y `sintetico` (15 OK:
+  signos, jerarquía, niveles configurables, inicio 2027, tolerancias, estados,
+  capas, catálogo) + regresión completa previa en verde.
+- **UI:** catálogo de componentes (crear/editar/duplicar/desactivar/eliminar/
+  restaurar/previsualizar/añadir al dashboard), widgets de componente en el
+  dashboard y drill-down hasta registros con exportación CSV. Smoke CI con
+  sección [17] del catálogo.
