@@ -12,11 +12,16 @@ public partial class ConfigView : UserControl
         InitializeComponent();
         TxTimeout.Text = AppSettings.Instance.TimeoutSegundos.ToString();
         TxFilas.Text = AppSettings.Instance.FilasPorPagina.ToString();
-        // PR #5: tema actual (Oscuro por defecto) — los radios disparan el cambio
+        // Tema actual (Oscuro por defecto) — los radios disparan el cambio
         // solo por interacción del usuario (flag para evitar el evento de arranque).
         _temaActual = Themes.ThemeSettings.Load();
         _cargando = true;
-        (TemaActual == Themes.ThemeKind.Dark ? RbTemaOscuro : RbTemaClaro).IsChecked = true;
+        (_temaActual switch
+        {
+            Themes.ThemeKind.Light => RbTemaClaro,
+            Themes.ThemeKind.System => RbTemaSistema,
+            _ => RbTemaOscuro,
+        }).IsChecked = true;
         _cargando = false;
     }
 
@@ -27,9 +32,10 @@ public partial class ConfigView : UserControl
 
     private void TemaOscuro(object sender, RoutedEventArgs e) => CambiarTema(Themes.ThemeKind.Dark);
     private void TemaClaro(object sender, RoutedEventArgs e) => CambiarTema(Themes.ThemeKind.Light);
+    private void TemaSistema(object sender, RoutedEventArgs e) => CambiarTema(Themes.ThemeKind.System);
 
-    /// <summary>Cambio en caliente: sustituye el diccionario de valores en la raíz,
-    /// persiste la preferencia y notifica. Sin reinicio (spec §1.1).</summary>
+    /// <summary>Cambio en caliente del tema Fluent NATIVO (Application.ThemeMode),
+    /// persiste la preferencia y notifica. Sin reinicio (spec §3).</summary>
     private void CambiarTema(Themes.ThemeKind tema)
     {
         if (_cargando) return;

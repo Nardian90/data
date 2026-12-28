@@ -4,10 +4,11 @@ using System.Windows.Controls;
 namespace DataExtractor.App.Controls;
 
 /// <summary>
-/// Diálogo de aviso/error propio de DataExtractor (PR #5): sustituye al
-/// MessageBox nativo de Windows, que NO sigue el tema de la aplicación.
-/// Usa los tokens semánticos (Brush.*, tarjetas, botones) y funciona en
-/// ambos temas automáticamente.
+/// Diálogo de aviso/error propio de DataExtractor (PR #5).
+/// WPF-NATIVE-FLUENT-002: botones, textos y ventana se estilan con el tema
+/// Fluent NATIVO de WPF (Application.ThemeMode); los colores semánticos se
+/// toman de los recursos Fluent (SystemFillColor*), la única fuente de
+/// verdad de la apariencia. Funciona en ambos temas automáticamente.
 /// </summary>
 public static class AlertDialog
 {
@@ -27,8 +28,6 @@ public static class AlertDialog
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
-            Background = (System.Windows.Media.Brush)Application.Current.FindResource("Brush.Background"),
-            FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
         };
 
         var iconKey = nivel switch
@@ -37,11 +36,12 @@ public static class AlertDialog
             Nivel.Error => "Icon.Estado.Error",
             _ => "Icon.Estado.Info",
         };
+        // Colores semánticos del tema Fluent NATIVO (SystemFillColor*).
         var colorKey = nivel switch
         {
-            Nivel.Aviso => "Brush.Warning",
-            Nivel.Error => "Brush.Danger",
-            _ => "Brush.Accent",
+            Nivel.Aviso => "SystemFillColorCautionBrush",
+            Nivel.Error => "SystemFillColorCriticalBrush",
+            _ => "AccentTextFillColorPrimaryBrush",
         };
 
         var icono = new Icon
@@ -55,17 +55,15 @@ public static class AlertDialog
         var tbTitulo = new TextBlock
         {
             Text = titulo, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-            Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("Brush.Text"),
         };
         var tbMsg = new TextBlock
         {
             Text = mensaje, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
-            Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("Brush.TextSecondary"),
+            Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("TextFillColorSecondaryBrush"),
         };
         var btn = new Button
         {
             Content = "Aceptar",
-            Style = (Style)Application.Current.FindResource("BtnPrimario"),
             HorizontalAlignment = HorizontalAlignment.Right,
             MinWidth = 96,
             Margin = new Thickness(0, 18, 0, 0),
@@ -77,10 +75,9 @@ public static class AlertDialog
         var contenido = new Border
         {
             Padding = new Thickness(22),
-            Background = (System.Windows.Media.Brush)Application.Current.FindResource("Brush.Surface"),
             CornerRadius = new CornerRadius(10),
-            BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("Brush.Border"),
             BorderThickness = new Thickness(1),
+            BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("ControlStrokeColorDefaultBrush"),
             Margin = new Thickness(10),
         };
         var grid = new Grid();

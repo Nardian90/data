@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using DataExtractor.Platform.Runtime;
 using System.Windows.Controls;
 using DataExtractor.App.ViewModels;
@@ -111,9 +112,11 @@ public partial class PlanRealView : UserControl
     /// <summary>Pantalla de estado con reintento (E: la vista nunca queda inutilizable en silencio).</summary>
     private void MostrarPendiente(string titulo, string detalle, bool conSeleccionLibro = false)
     {
+        var fgTexto = (Brush)FindResource("TextFillColorPrimaryBrush");
+        var fgSecundario = (Brush)FindResource("TextFillColorSecondaryBrush");
         var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock { Text = titulo, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = detalle, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = titulo, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = fgTexto });
+        panel.Children.Add(new TextBlock { Text = detalle, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = fgSecundario });
         var botones = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
         var reintento = new Button { Content = "Reintentar", Style = (Style)FindResource("BtnPrimario"), Margin = new Thickness(0, 0, 8, 0) };
         reintento.Click += (_, _) => Componer();

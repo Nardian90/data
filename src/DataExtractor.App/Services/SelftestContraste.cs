@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Documents;   // TextElement (herencia de Foreground)
 using DataExtractor.App.Themes;
+using DataExtractor.Core.Data;
 
 namespace DataExtractor.App.Services;
 
@@ -30,14 +31,29 @@ namespace DataExtractor.App.Services;
 /// </summary>
 public static class SelftestContraste
 {
+    /// <summary>Categorías de resultado de cada par de contraste medido.</summary>
+    public enum Categoria
+    {
+        /// <summary>Contraste realmente medido y aprobado (≥ mínimo).</summary>
+        PASS,
+        /// <summary>Contraste medido e inferior al mínimo WCAG.</summary>
+        FAIL,
+        /// <summary>No fue posible resolver el color (fg o bg no resueltos).</summary>
+        UNMEASURED,
+        /// <summary>Excepción o fallo técnico al medir el elemento.</summary>
+        ERROR,
+    }
+
     private sealed record Medicion(string vista, string elemento, string texto, string tema,
-        string fg, string bg, double ratio, double req, bool ok, string? nota);
+        string fg, string bg, double ratio, double req, Categoria categoria, string? nota);
 
     public static int Ejecutar()
     {
         var app = Application.Current;
         var todo = new List<Medicion>();
         int fallas = 0;
+        int noMedidos = 0;
+        int errores = 0;
 
         foreach (var tema in new[] { ThemeKind.Dark, ThemeKind.Light })
         {
@@ -45,11 +61,30 @@ public static class SelftestContraste
             app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
             // Vistas reales del producto (en Demo: sin SQL, sin credenciales, sin archivos).
+            // WPF-NATIVE-FLUENT-002: ConsultasView hospeda la consulta de Vales (ctor con
+            // su vista embebida, igual que en MainWindow).
             var vistas = new List<(string nombre, FrameworkElement el)>
             {
                 ("InicioView", new Views.InicioView()),
                 ("ConexionesView", new Views.ConexionesView()),
                 ("ConsultasView", new Views.ConsultasView()),
+                ("BibliotecaConsultasView", new Views.BibliotecaConsultasView()),
+                ("EspacioConsultaView", new Views.EspacioConsultaView(new ConsultaDefinicion
+                {
+                    Id = "demo",
+                    Nombre = "Consulta de demostración",
+                    IconoKey = "Icon.Datos.Tabla",
+                    ObjetoSql = "dbo.TablaDemo",
+                    TipoOrigen = "Tabla",
+                    Disponibilidad = "Demo",
+                    Descripcion = "Consulta de demostración para contraste.",
+                    Columnas = new List<string> { "Columna1", "Columna2" },
+                    CamposFiltrables = new List<string> { "Columna1" },
+                    SqlSelect = "SELECT 1 AS Columna1, 2 AS Columna2",
+                    SqlCount = "SELECT COUNT_BIG(*) FROM (VALUES (1,2)) t(Columna1, Columna2)",
+                    ColumnasOrden = new List<string> { "Columna1" },
+                    PaginaPorDefecto = 200,
+                })),
                 ("PlanRealView", new Views.PlanRealView()),
                 ("ValesView", new Views.ValesView()),
                 ("DiagnosticoView", new Views.DiagnosticoView()),
@@ -65,48 +100,97 @@ public static class SelftestContraste
 
                 foreach (var tb in EncontrarTextos(el))
                 {
-                    var (fg, bg, notaBg) = ResolverPar(tb);
-                    if (fg is null || bg is null)
+                    try
                     {
-                        todo.Add(new Medicion(nombre, Tipo(tb), Texto(tb), tema.ToString(), "?", "?", 0, 0, true,
-                            (notaBg ?? "sin-color-resoluble") + " — clasificado para inspección, no contabilizado"));
-                        continue;
+                        var (fg, bg, notaBg) = ResolverPar(tb);
+                        if (fg is null || bg is null)
+                        {
+                            noMedidos++;
+                            todo.Add(new Medicion(nombre, Tipo(tb), Texto(tb), tema.ToString(), "?", "?", 0, 0,
+                                Categoria.UNMEASURED,
+                                (notaBg ?? "sin-color-resoluble") + " — no medido (fg/bg no resueltos)"));
+                            continue;
+                        }
+                        var fgV = fg.Value; var bgV = bg.Value;
+                        double r = Ratio(fgV, bgV);
+                        double req = EsTextoGrande(tb) ? 3.0 : 4.5;
+                        bool okm = r >= req;
+                        if (!okm) fallas++;
+                        var cat = okm ? Categoria.PASS : Categoria.FAIL;
+                        todo.Add(new Medicion(nombre, Tipo(tb), Texto(tb), tema.ToString(), Hex(fgV), Hex(bgV), Math.Round(r, 2), req, cat, notaBg));
                     }
-                    var fgV = fg.Value; var bgV = bg.Value;
-                    double r = Ratio(fgV, bgV);
-                    double req = EsTextoGrande(tb) ? 3.0 : 4.5;
-                    bool okm = r >= req;
-                    if (!okm) fallas++;
-                    todo.Add(new Medicion(nombre, Tipo(tb), Texto(tb), tema.ToString(), Hex(fgV), Hex(bgV), Math.Round(r, 2), req, okm, notaBg));
+                    catch (Exception ex)
+                    {
+                        errores++;
+                        todo.Add(new Medicion(nombre, Tipo(tb), Texto(tb), tema.ToString(), "?", "?", 0, 0,
+                            Categoria.ERROR, ex.GetType().Name + ": " + ex.Message));
+                    }
                 }
             }
         }
 
-        // Artefacto completo para el expediente (todos los pares medidos).
+        // El resultado global es PASS solo si no hay fallas, no hay no-medidos y no hay errores.
+        bool globalOk = fallas == 0 && noMedidos == 0 && errores == 0;
+        var veredicto = globalOk ? "OK" : "FAIL";
+
+        // Artefacto completo para el expediente (todos los pares medidos y su categoría).
         var path = Path.Combine(AppContext.BaseDirectory, "selftest_contraste.json");
         var json = JsonSerializer.Serialize(new
         {
             fecha = DateTime.UtcNow.ToString("o"),
-            veredicto = fallas == 0 ? "OK" : "FAIL",
+            veredicto = globalOk ? "PASS" : "FAIL",
             checks = todo.Count,
             fallas,
-            detalle = todo,
+            noMedidos,
+            errores,
+            detalle = todo.Select(m => new
+            {
+                m.vista,
+                m.elemento,
+                m.texto,
+                m.tema,
+                fg = m.fg,
+                bg = m.bg,
+                ratio = m.ratio,
+                minimo = m.req,
+                resultado = m.categoria.ToString(),
+                m.nota,
+            }),
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(path, json);
 
-        Console.WriteLine($"SELFTEST-CONTRASTE: {(fallas == 0 ? "OK" : "FAIL")} ({todo.Count - fallas}/{todo.Count}) → {path}");
-        foreach (var m in todo.Where(m => !m.ok).Take(20))
+        Console.WriteLine($"SELFTEST-CONTRASTE: {(globalOk ? "PASS" : "FAIL")} (medidos={todo.Count - fallas - noMedidos - errores}, fallas={fallas}, no-medidos={noMedidos}, errores={errores}) → {path}");
+        foreach (var m in todo.Where(m => m.categoria == Categoria.FAIL).Take(20))
             Console.WriteLine($"  FAIL {m.vista}/{m.elemento} [{m.tema}] '{m.texto}': {m.fg} s/{m.bg} = {m.ratio}:1 (req {m.req}) {m.nota}");
+        foreach (var m in todo.Where(m => m.categoria == Categoria.UNMEASURED).Take(20))
+            Console.WriteLine($"  UNMEASURED {m.vista}/{m.elemento} [{m.tema}] '{m.texto}': {m.nota}");
+        foreach (var m in todo.Where(m => m.categoria == Categoria.ERROR).Take(20))
+            Console.WriteLine($"  ERROR {m.vista}/{m.elemento} [{m.tema}] '{m.texto}': {m.nota}");
 
-        return fallas == 0 ? 0 : 1;
+        return globalOk ? 0 : 1;
     }
 
     // ─────────── recorrido del árbol visual ───────────
+    // MISIÓN 008 (fix CI): WCAG mide el contraste del texto RENDERIZADO. Los
+    // elementos con Visibility=Collapsed/Hidden ni se dibujan ni dibujan su
+    // subárbol: se excluyen del recorrido completo. Esto corrige un FALSO
+    // POSITIVO real del runner de CI — el glifo interno «ControlIcon» de la
+    // plantilla Fluent del CheckBox de Microsoft (un TextBlock con el carácter
+    // del check, U+E73E, FontFamily de símbolos) está Collapsed en el estado
+    // NO marcado, pero su Foreground es TextOnAccentFillColorPrimary (negro en
+    // Dark / blanco en Light: el color pensado para el glifo sobre la casilla
+    // RELLENA de acento) — medido contra el fondo de la ventana daba 1.23:1 en
+    // texto que jamás se muestra en ese estado. Ningún texto visible deja de
+    // medirse y los umbrales AA/AAA no cambian. (NOTA: no se usa UIElement
+    // .IsVisible porque estas vistas se construyen SIN ventana y sin
+    // PresentationSource IsVisible es false para todo — se comprueba la
+    // propiedad Visibility del propio árbol visual.)
     private static IEnumerable<TextBlock> EncontrarTextos(DependencyObject raiz)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(raiz); i++)
         {
             var hijo = VisualTreeHelper.GetChild(raiz, i);
+            if (hijo is UIElement uie && uie.Visibility != Visibility.Visible) continue;
             if (hijo is TextBlock tb && !string.IsNullOrWhiteSpace(Texto(tb))) yield return tb;
             foreach (var n in EncontrarTextos(hijo)) yield return n;   // delega en el subárbol
         }
@@ -129,12 +213,17 @@ public static class SelftestContraste
     private static Color? ForegroundEfectivo(TextBlock tb) =>
         tb.Foreground is SolidColorBrush scb && scb.Color.A > 0 ? scb.Color : null;
 
+    /// <summary>Fondo EFECTIVO: sube por el árbol visual hasta el primer fondo
+    /// opaco. Si no hay fondo explícito en el árbol (vistas medidas fuera de una
+    /// Window real), cae al fondo de la aplicación
+    /// (<c>ApplicationBackgroundBrush</c> del Fluent nativo), que es el fondo real
+    /// sobre el que se dibuja cualquier contenido sin fondo propio.</summary>
     private static (Color?, string?) FondoEfectivo(DependencyObject o)
     {
         DependencyObject cur = o;
         while (cur is not null)
         {
-            if (cur is Border b && b.Background is SolidColorBrush sb)   // getter EFECTIVO (style+resource+local)
+            if (cur is Border b && b.Background is SolidColorBrush sb)
             {
                 var c = sb.Color;
                 if (c.A == 0) { cur = PadreVisual(cur); continue; }
@@ -151,6 +240,14 @@ public static class SelftestContraste
                     : (sp.Color, null);
             cur = PadreVisual(cur);
         }
+        // FALLBACK: fondo de aplicación Fluent (Dark o Light según ThemeMode).
+        try
+        {
+            var appBg = Application.Current.TryFindResource("ApplicationBackgroundBrush");
+            if (appBg is SolidColorBrush asb && asb.Color.A > 0)
+                return (asb.Color, "fondo-aplicacion");
+        }
+        catch { }
         return (null, "sin-fondo-resoluble");
     }
 

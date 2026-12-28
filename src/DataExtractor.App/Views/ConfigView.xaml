@@ -1,55 +1,62 @@
 <UserControl x:Class="DataExtractor.App.Views.ConfigView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    TextElement.Foreground="{DynamicResource Brush.Text}">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- WPF-NATIVE-FLUENT-002: controles estándar con Fluent nativo. El tema
+         ahora es el Fluent NATIVO de WPF (Application.ThemeMode): Oscuro,
+         Claro o Del sistema (spec §3). -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="10,6" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Configuración" Style="{StaticResource TxtTitulo}"/>
-            <TextBlock Text="Preferencias de DataExtractor (se guardan localmente)." Style="{StaticResource TxtSubtitulo}" Margin="0,2,0,16"/>
+        <StackPanel Margin="6,4" MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Configuración" FontSize="22" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <TextBlock Text="Preferencias de DataExtractor (se guardan localmente)." FontSize="12.5" Margin="0,2,0,14"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
-            <!-- PR #5: tema global (Oscuro por defecto) con cambio en caliente -->
-            <Border Style="{StaticResource Tarjeta}">
+            <GroupBox Header="Apariencia" Padding="12,10,12,12">
                 <StackPanel>
-                    <TextBlock Text="Apariencia" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Text="Tema de la interfaz" Style="{StaticResource TxtEtiqueta}"/>
+                    <TextBlock Text="Tema de la interfaz (Fluent nativo de WPF)" FontSize="11" Margin="0,0,0,4"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="RbTemaOscuro" GroupName="tema" Style="{StaticResource Radio}" Content="Oscuro"
+                        <RadioButton x:Name="RbTemaOscuro" GroupName="tema" Content="Oscuro"
                                      Margin="0,4,14,4" Checked="TemaOscuro"/>
-                        <RadioButton x:Name="RbTemaClaro" GroupName="tema" Style="{StaticResource Radio}" Content="Claro"
+                        <RadioButton x:Name="RbTemaClaro" GroupName="tema" Content="Claro"
                                      Margin="0,4,14,4" Checked="TemaClaro"/>
+                        <RadioButton x:Name="RbTemaSistema" GroupName="tema" Content="Del sistema"
+                                     Margin="0,4,14,4" Checked="TemaSistema"/>
                     </StackPanel>
-                    <TextBlock Style="{StaticResource TxtSubtitulo}" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="El cambio se aplica al instante en toda la aplicación (ventanas, diálogos y tablas) y se recuerda entre sesiones."/>
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="El cambio se aplica al instante en toda la aplicación (ventanas, diálogos y tablas) y se recuerda entre sesiones. «Del sistema» sigue el tema claro/oscuro configurado en Windows."/>
                 </StackPanel>
-            </Border>
+            </GroupBox>
 
-            <Border Style="{StaticResource Tarjeta}" Margin="0,14,0,0">
+            <GroupBox Header="Consultas" Padding="12,10,12,12" Margin="0,12,0,0">
                 <StackPanel>
-                    <TextBlock Text="Consultas" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Text="Timeout de consulta (segundos)" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBox x:Name="TxTimeout" Style="{StaticResource Input}" MaxWidth="140" HorizontalAlignment="Left" Text="90"/>
-                    <TextBlock Text="Filas por página predeterminadas" Style="{StaticResource TxtEtiqueta}"/>
-                    <TextBox x:Name="TxFilas" Style="{StaticResource Input}" MaxWidth="140" HorizontalAlignment="Left" Text="200"/>
-                    <Button Content="Guardar preferencias" Style="{StaticResource BtnPrimario}" Margin="0,14,0,0" Click="Guardar"/>
+                    <TextBlock Text="Timeout de consulta (segundos)" FontSize="11" Margin="0,0,0,2"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBox x:Name="TxTimeout" MaxWidth="140" HorizontalAlignment="Left" Text="90"/>
+                    <TextBlock Text="Filas por página predeterminadas" FontSize="11" Margin="0,8,0,2"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBox x:Name="TxFilas" MaxWidth="140" HorizontalAlignment="Left" Text="200"/>
+                    <Button Content="Guardar preferencias" Margin="0,14,0,0" Click="Guardar" MinWidth="130"
+                            HorizontalAlignment="Left" Padding="14,6"/>
                 </StackPanel>
-            </Border>
+            </GroupBox>
 
-            <Border Style="{StaticResource Tarjeta}" Margin="0,14,0,0">
+            <GroupBox Header="Registros de actividad (logs)" Padding="12,10,12,12" Margin="0,12,0,0">
                 <StackPanel>
-                    <TextBlock Text="Registros de actividad (logs)" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource TxtSubtitulo}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                    <TextBlock FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="Los logs se guardan en %LOCALAPPDATA%\DataExtractor\logs. No contienen contraseñas ni datos empresariales: solo eventos técnicos (conexiones, consultas, exportaciones y errores)."/>
-                    <Button Content="Abrir carpeta de logs" Style="{StaticResource BtnSecundario}" Margin="0,10,0,0" Click="AbrirLogs"/>
+                    <Button Content="Abrir carpeta de logs" Margin="0,10,0,0" Click="AbrirLogs" MinWidth="130"
+                            HorizontalAlignment="Left"/>
                 </StackPanel>
-            </Border>
+            </GroupBox>
 
-            <Border Style="{StaticResource Tarjeta}" Margin="0,14,0,0">
-                <StackPanel>
-                    <TextBlock Text="Acerca de" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource TxtSubtitulo}" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="DataExtractor 1.0 — Misión 002.&#x0a;Extracción externa de vales de salida por recursos sobre ERP Versat (SQL Server).&#x0a;Basado en el expediente técnico de la Misión 001 (PacoCabrera_ANALISIS).&#x0a;Aplicación de solo lectura: no instala objetos ni modifica las bases conectadas."/>
-                </StackPanel>
-            </Border>
+            <GroupBox Header="Acerca de" Padding="12,10,12,12" Margin="0,12,0,0">
+                <TextBlock FontSize="12" TextWrapping="Wrap" LineHeight="18"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="DataExtractor 1.0 — Misión 002.&#x0a;Extracción externa de vales de salida por recursos sobre ERP Versat (SQL Server).&#x0a;Basado en el expediente técnico de la Misión 001 (PacoCabrera_ANALISIS).&#x0a;Aplicación de solo lectura: no instala objetos ni modifica las bases conectadas."/>
+            </GroupBox>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

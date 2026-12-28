@@ -7,6 +7,8 @@ Este repositorio (`Nardian90/data`, privado) conserva el código fuente, la docu
 > **Novedad (misión IMPLEMENTATION-001):** además del módulo Vales, DataExtractor tiene ahora un **núcleo modular** (`Platform.Domain` / `Platform.Application` / `Platform.Infrastructure`) y un segundo módulo funcional, **Plan vs Real** (`Modules.PlanReal`): compara el plan del libro `02-GE.xlsm` (hoja `BDPlan`) contra el Real contable (`dbo.AsaldoCtacentro`) por área/partida/subgrupo, con desviaciones, clasificación pendiente visible, exportación y trazabilidad por fila. Diseño y receta para módulos futuros (KPI, Auditoría, Cuadres…): `docs/implementacion/`.
 >
 > **Remediación (misión REM-003, PR #4):** granularidad temporal del Real corregida (el mes es dimensión de la clave del hecho: cada importe pertenece a su período contable real, verificado contra GD-1 desde la consulta principal), política de moneda completa (ninguna moneda oculta; CUP/CUC/MLC separadas con comparabilidad visible; desviación ausente para no comparables), fin de la truncación silenciosa (recorrido de todas las páginas con verificación de cobertura), exportación no bloqueante atómica y CI de Windows operativa (ver `docs/implementacion/ADR_003_REMEDIACION.md`).
+> **Novedad (MISIÓN 012 — BI):** DataExtractor estrena el módulo **Dashboards**: sistema configurable de plantillas (galería, editor accesible por teclado, persistencia JSON versionada), filtros globales poblados desde SQL Server, definiciones analíticas reutilizables y la primera plantilla del sistema **Seguimiento Contable Versat** (ventas 900, salarios 50*, control 700–731, saldo acumulado 731 y nominales 800–900) con drill-down hasta los registros. Ver [artifacts/INFORME_MISION_012_BI_DASHBOARDS.md](artifacts/INFORME_MISION_012_BI_DASHBOARDS.md) y el [roadmap BI](docs/ROADMAP_DATAEXTRACTOR_BI_VERSAT.md).
+
 > **Remediación (misión REM-002, PR #4):** corrección de los defectos de la revisión independiente — moneda real validada desde la fuente (nunca asumida ni mezclada), redondeo contable único en la granularidad final, plan vacío ≠ plan cero, clave del hecho Real sin descripciones con paginación de cobertura demostrada, selector de área solo del clasificador CC→Área, doce meses disponibles, resumen/tabla coherentes con el filtro, paginación visible, exportación de TODA la población, XLSX con números nativos (invariante ante culturas) y fórmulas neutralizadas, libro seleccionable con persistencia local, incidencias de clasificación combinables — todo con 86 pruebas específicas (ver `docs/implementacion/ADR_002_REMEDIACION.md`).
 
 ## Índice
@@ -106,6 +108,10 @@ La primera vez, configure la conexión en el módulo **Conexiones** (servidor `.
 | [docs/CONFIGURACION_CONEXION.md](docs/CONFIGURACION_CONEXION.md) | Perfiles, DPAPI, cifrado en tránsito y usuario SQL de solo lectura. |
 | [docs/RESTAURACION_BASE.md](docs/RESTAURACION_BASE.md) | Restauración del respaldo como `PacoCabrera_ANALISIS` (manual y verificada). |
 | [docs/VALIDACION_SQL.md](docs/VALIDACION_SQL.md) | Metodología de validación, suite de 52 comprobaciones y resultados pendientes. |
+| [docs/ROADMAP_DATAEXTRACTOR_BI_VERSAT.md](docs/ROADMAP_DATAEXTRACTOR_BI_VERSAT.md) | **Referencia estratégica**: fases 0–8 de la evolución BI, estado real y criterios de aceptación. |
+| [docs/HISTORIAL_EVOLUCION_DATAEXTRACTOR.md](docs/HISTORIAL_EVOLUCION_DATAEXTRACTOR.md) | Trazabilidad de misiones con commits e informes verificables. |
+| [docs/FILTROS_DATAEXTRACTOR.md](docs/FILTROS_DATAEXTRACTOR.md) | Matriz de filtros de las 8 consultas con tipos, cardinalidades y catálogos reales medidos. |
+| [docs/decisions/](docs/decisions/) | Decisiones arquitectónicas (ADR): plantillas, definiciones analíticas y gráficos. |
 
 ## Consultas SQL
 

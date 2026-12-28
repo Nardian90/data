@@ -1,0 +1,13 @@
+== MISIÓN 012 — entorno de ejecución (2026-12-28) ==
+Motor: SQL Server 2022 Developer 16.0.4335.5 (X64) sin root/Docker, user namespaces (procedimiento MISIÓN 011 §4)
+Backup: PacoCabrera_backup_2026_12_07_220009_8034473.bak — SHA-256 ceb5bd64f2ad269842d5663446327bd236d0c1e4d81c84f01da844dcb45558ff (idéntico al documentado)
+Restauración: RESTORE DATABASE [PacoCabrera] WITH MOVE METUNAS/METUNAS_log, RECOVERY — ONLINE en 1,6 s
+Inventario: 1429 tablas · 187 vistas · 1936 procedimientos · collation SQL_Latin1_General_Pref_CP850_CI_AS
+Usuario de la app: dataextractor_ro (solo lectura; también dataextractor_noperm para pruebas de errores). Credenciales fuera del repositorio.
+== Higiene de la fuente (medido) ==
+AsaldoCtacentro: 87142 filas · 0 Año no numéricos · 0 Mes. NULL · 0 Importe NULL · Moneda única CUP
+'Cierre de Ejercicio' se codifica Mes.=12 (junto a Diciembre) — convención de la fuente
+== Rendimiento de agregados del dashboard (SQL puro; resta ~250 ms de arranque del proceso de medición) ==
+serie mensual ventas 900: ~600 ms · salarios 50*: ~320 ms · matriz 700-731: ~580 ms · saldo 731: ~600 ms · desglose 731: ~590 ms · nominales: ~590 ms · desglose 50*: ~330 ms
+refresh completo del dashboard (5 definiciones, ~10 consultas): ~3 s — instancia efímera con memoria limitada a 1600 MB
+fase kpi completa (agregados proveedor + SQL de referencia, ~40 consultas): 14,3 s reproducido ×2

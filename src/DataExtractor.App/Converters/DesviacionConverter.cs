@@ -7,16 +7,17 @@ using System.Windows.Media;
 namespace DataExtractor.App.Converters;
 
 /// <summary>
-/// Convierte un valor de desviación numérica en un <see cref="Brush"/> según su signo:
-/// positivo → <see cref="Brush.Success"/>, negativo → <see cref="Brush.Danger"/>,
-/// cero → <see cref="Brush.TextSecondary"/>. Permite leer al instante si la
-/// desviación es favorable o adversa.
+/// Convierte un valor de desviación numérica en un <see cref="Brush"/> según su
+/// signo. WPF-NATIVE-FLUENT-002: los colores salen de los recursos semánticos
+/// del tema Fluent NATIVO (SystemFillColor*), la única fuente de verdad de la
+/// apariencia — sin literales hex ni paleta propia. Permite leer al instante
+/// si la desviación es favorable (positiva) o adversa (negativa).
 /// </summary>
 public class DesviacionConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value == null || value == DependencyProperty.UnsetValue)
+        if (value is null || ReferenceEquals(value, DependencyProperty.UnsetValue))
             return Brushes.Gray;
 
         double d;
@@ -24,9 +25,13 @@ public class DesviacionConverter : IValueConverter
         else if (double.TryParse(value.ToString(), NumberStyles.Any, culture, out d)) { }
         else return Brushes.Gray;
 
-        if (d > 0) return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3FBF8A"));   // Brush.Success
-        if (d < 0) return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F87171"));   // Brush.Danger
-        return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#98A2B0"));              // Brush.TextSecondary
+        var app = Application.Current;
+        Brush Recurso(string clave) =>
+            app?.TryFindResource(clave) is Brush b ? b : Brushes.Gray;
+
+        if (d > 0) return Recurso("SystemFillColorSuccessBrush");
+        if (d < 0) return Recurso("SystemFillColorCriticalBrush");
+        return Recurso("TextFillColorSecondaryBrush");
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

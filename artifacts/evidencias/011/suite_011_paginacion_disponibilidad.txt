@@ -1,0 +1,12 @@
+
+═══ FASE PAGINACIÓN — recorrido completo sin duplicados ni omisiones (§7) ═══
+  [OK]      disponibilidad: recorrido completo 6845 filas (35 páginas de 200)
+  [OK]      disponibilidad: sin filas duplicadas en el recorrido (6845 hashes únicos = total)
+  [OK]      disponibilidad: multiset idéntico al directo (6845 filas)
+  [OK]      disponibilidad: última página parcial correcta (45 filas)
+  [OK]      disponibilidad: página fuera de rango → 0 filas, sin error
+  [OK]      disponibilidad: cambio de tamaño de página 50/1000 correcto
+  [OK]      disponibilidad: navegación 3→1→3 estable (200 filas idénticas)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [paginacion]: 7 OK · 0 FALLOS

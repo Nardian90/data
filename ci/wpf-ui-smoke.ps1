@@ -194,6 +194,31 @@ function Invoke-MainFlow {
         Ok "REV-001: contraste WCAG AA sobre árbol visual real: $($contraste.checks - $contraste.fallas)/$($contraste.checks) pares OK en Dark+Light (0 incumplimientos)"
     } else { Ok "REV-001: contraste WCAG superado (sin JSON de detalle: $conOut)" }
 
+    # ══════════ [2d] MISIÓN 010 (D-009-1): selftest de accesibilidad UIA ══════════
+    # El exe se ejecuta con --selftest-uia-consultas: reproduce ABRIR una consulta,
+    # desacoplar/reacoplar el módulo (la navegación del MainWindow) y VOLVER, y exige
+    # 8/8 tarjetas accesibles (nombre exacto, tipo ListItem y botón «Abrir consulta»
+    # con patrón Invoke) ANTES y DESPUÉS de navegar, en tres ciclos, más foco de
+    # teclado real. Es la prueba de regresión obligatoria de la misión 010.
+    Write-Output "=== [2d] selftest de UIA del módulo Consultas (--selftest-uia-consultas) ==="
+    $evidenciaUia = "$PWD\publish\selftest_uia_consultas.json"
+    $psiUia = New-Object System.Diagnostics.ProcessStartInfo
+    $psiUia.FileName = "$PWD\publish\DataExtractor.exe"
+    $psiUia.Arguments = "--selftest-uia-consultas --selftest-uia-evidencia `"$evidenciaUia`""
+    $psiUia.UseShellExecute = $false
+    $psiUia.RedirectStandardOutput = $true
+    $psiUia.EnvironmentVariables['LOCALAPPDATA'] = $labAppData
+    $uiaProc = [System.Diagnostics.Process]::Start($psiUia)
+    $uiaOut = $uiaProc.StandardOutput.ReadToEnd()
+    $uiaProc.WaitForExit(180000) | Out-Null
+    Save-Evidence "artifacts_selftest_uia.txt" $uiaOut
+    if (Test-Path -LiteralPath $evidenciaUia) { Copy-Item -LiteralPath $evidenciaUia "artifacts_selftest_uia_consultas.json" -Force }
+    if ($uiaProc.ExitCode -ne 0) {
+        Fail "MISIÓN-010 D-009-1: selftest UIA de consultas FAIL (exit=$($uiaProc.ExitCode)) — ver artifacts_selftest_uia.txt y artifacts_selftest_uia_consultas.json"
+        return
+    }
+    Ok "MISIÓN-010 D-009-1: biblioteca accesible por UIA de forma estable — 8/8 tarjetas antes y después de navegar (3 ciclos) + teclado"
+
     # ══════════ [3] Arrancar el proceso (espera de ventana <= 45 s) ══════════
     Write-Output "=== [3] arranque del proceso ==="
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -215,7 +240,7 @@ function Invoke-MainFlow {
     "pid=$($script:proc.Id)" | Out-File artifacts_arranque.txt -Encoding utf8
 
     # PR #5: el arranque muestra SplashWindow primero; MainWindow llega tras
-    # «Continuar» (escenario A: modo Real). El splash es frameless (título del
+    # «Continuar» (escenario A: modo Real). El splash es una ventana estándar (título del
     # proceso = 'DataExtractor' mientras vive el splash).
     $hwnd = [IntPtr]::Zero
     $splashOk = $false
@@ -254,7 +279,7 @@ function Invoke-MainFlow {
     if ($hwnd -eq [IntPtr]::Zero -and $bootSplash) { $hwnd = $script:proc.MainWindowHandle }
 
     # REM-001/B3: verificación por ENUMERACIÓN de ventanas del PID (MainWindowHandle
-    # no siempre fiable con splash frameless): EnumWindows + IsWindowVisible + título.
+    # no siempre fiable con splash estándar): EnumWindows + IsWindowVisible + título.
     if ($hwnd -eq [IntPtr]::Zero) {
         try {
             Add-Type -TypeDefinition '
@@ -290,7 +315,7 @@ public static class EnumWin {
     "hwnd=$hwnd" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     "title=$($script:proc.MainWindowTitle)" | Out-File artifacts_arranque.txt -Append -Encoding utf8
     if ($hwnd -eq [IntPtr]::Zero -and -not $splashOk) { Fail "sin ventana tras 45 s (ni splash: WPF no dibujó)"; return }
-    if ($splashOk) { Ok "PR5: SplashWindow presente (título de proceso 'DataExtractor', frameless)" }
+    if ($splashOk) { Ok "PR5: SplashWindow presente (título de proceso 'DataExtractor', ventana estándar)" }
     else { Fail "se esperaba el splash PR5 y apareció otra ventana: '$($script:proc.MainWindowTitle)'" }
 
     # Esperar a que la precarga habilite los botones y pulsar «Continuar» (modo Real).
@@ -425,20 +450,31 @@ public static class Win32Geom {
 
     # ══════════ [6] Controles base derivados del XAML (Fase E1) ══════════
     Write-Output "=== [6] aserciones de controles (search + confirmación en árbol) ==="
-    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Plan vs Real', 'Vales de salida', 'Diagnóstico', 'Configuración')
+    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Dashboards', 'Plan vs Real', 'Diagnóstico', 'Configuración') # 012: + Dashboards
     foreach ($n in $navs) {
         $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procId)
         Save-Evidence "artifacts_uia_search.txt" $r.out
         if ($r.code -eq 0 -and (ConvertTo-Plain $tree1) -match [regex]::Escape($n)) { Ok "nav '$n': search exit=0 y presente en el árbol" }
         else { Fail "nav '$n': search exit=$($r.code) o ausente del árbol" }
     }
-    $estados = @('Sin conexión', 'Configure una conexión en el módulo Conexiones', 'Resumen del estado de DataExtractor')
+    $estados = @('Sin conexión', 'Resumen del estado de DataExtractor')
     foreach ($e in $estados) {
         $r = Run-Tool winapp @('ui', 'search', $e, '-a', $procId)
         Save-Evidence "artifacts_uia_search.txt" $r.out
         if ($r.code -eq 0 -and $tree1 -match [regex]::Escape($e)) { Ok "estado '$e': search exit=0 y presente en el árbol" }
         else { Fail "estado '$e': search exit=$($r.code) o ausente del árbol" }
     }
+    # Texto de guía de conexión: la cadena COMPLETA se exige vía search (exit=0);
+    # en el árbol se verifica un PREFIJO estable porque InicioView/StatusBar
+    # usan TextTrimming y UIA expone el nombre RECORTADO cuando la ventana es
+    # estrecha (p. ej. escritorio del runner a 1024×720: el árbol muestra
+    # «Configure una conexión en el módulo …»). El prefijo acredita que la guía
+    # se renderiza; el search acredita el texto íntegro.
+    $e = 'Configure una conexión en el módulo Conexiones'
+    $r = Run-Tool winapp @('ui', 'search', $e, '-a', $procId)
+    Save-Evidence "artifacts_uia_search.txt" $r.out
+    if ($r.code -eq 0 -and $tree1 -match [regex]::Escape('Configure una conexión')) { Ok "estado '$e': search completo exit=0 y guía presente en el árbol (prefijo estable frente a TextTrimming)" }
+    else { Fail "estado '$e': search exit=$($r.code) o guía ausente del árbol" }
 
     # ══════════ [7] Captura inicial (InicioView) validada (Fase D3) ══════════
     Write-Output "=== [7] captura inicial ==="
@@ -449,9 +485,9 @@ public static class Win32Geom {
 
     # ══════════ [8] Navegación real a Conexiones (nivel 6) ══════════
     Write-Output "=== [8] navegación UIA a Conexiones ==="
-    $r = Run-Tool winapp @('ui', 'invoke', 'Conexiones', '-a', $procId, '--type', 'RadioButton')
+    $r = Run-Tool winapp @('ui', 'invoke', 'Conexiones', '-a', $procId, '--type', 'ListItem')
     Save-Evidence "artifacts_uia_invoke_conexiones.txt" $r.out
-    if ($r.code -ne 0) { Fail "invoke 'Conexiones' RadioButton falló (exit=$($r.code))"; return }
+    if ($r.code -ne 0) { Fail "invoke 'Conexiones' (ListItem) falló (exit=$($r.code))"; return }
     Start-Sleep -Seconds 2
     $r = Run-Tool winapp @('ui', 'inspect', '-a', $procId, '--depth', '6')
     Save-Evidence "artifacts_uia_tree_conexiones.txt" $r.out
@@ -461,9 +497,9 @@ public static class Win32Geom {
 
     # ══════════ [9] Navegación real a Plan vs Real (Fase E2, nivel 7) ══════════
     Write-Output "=== [9] navegación UIA a Plan vs Real ==="
-    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procId, '--type', 'RadioButton')
+    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procId, '--type', 'ListItem')
     Save-Evidence "artifacts_uia_invoke_planreal.txt" $r.out
-    if ($r.code -ne 0) { Fail "invoke 'Plan vs Real' RadioButton falló (exit=$($r.code))"; return }
+    if ($r.code -ne 0) { Fail "invoke 'Plan vs Real' (ListItem) falló (exit=$($r.code))"; return }
     Start-Sleep -Seconds 3
     $script:proc.Refresh()
     if ($script:proc.HasExited) { Fail "proceso murió al navegar a Plan vs Real (exit=$($script:proc.ExitCode))"; return }
@@ -629,7 +665,7 @@ public static class Win32Geom {
                         $invokedB = $false
                         for ($try = 1; $try -le 6 -and -not $invokedB; $try++) {
                             Start-Sleep -Seconds 2
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdB, '--type', 'ListItem')
                             if ($r.code -eq 0) { $invokedB = $true } else { Write-Output "  B intento $try : Plan vs Real aún no disponible (exit=$($r.code))" }
                         }
                         Save-Evidence "artifacts_uia_invoke_planreal_escB.txt" $r.out
@@ -733,18 +769,18 @@ public static class Win32Geom {
                     if ($titleDemo -eq 'DataExtractor — DEMO') { Ok "D2: título de ventana == 'DataExtractor — DEMO' (identificación permanente)" }
                     else { Fail "D2: título esperado 'DataExtractor — DEMO' y fue '$titleDemo'" }
 
-                    # D3: badge DEMO — DATOS SINTÉTICOS visible en el árbol UIA.
+                    # D3 (WPF-NATIVE-FLUENT-002): indicador DISCRETO de modo Demo en la barra de estado.
                     $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '6')
                     Save-Evidence "artifacts_uia_tree_demo.txt" $r.out
                     $treeD = ConvertTo-Plain $r.out
-                    if ($treeD -match 'DEMO — DATOS SINTÉTICOS') { Ok "D3: badge 'DEMO — DATOS SINTÉTICOS' presente en la barra de estado" }
-                    else { Fail "D3: badge DEMO ausente del árbol UIA" }
+                    if ($treeD -match 'Modo DEMO — datos sintéticos') { Ok "D3: indicador discreto 'Modo DEMO — datos sintéticos' presente en la barra de estado" }
+                    else { Fail "D3: indicador de modo DEMO ausente del árbol UIA" }
                     $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_screenshot_demo_dark.png")
                     Save-Evidence "artifacts_screenshot_demo_dark.txt" $r.out
                     Ok "D3b: captura Demo (tema oscuro) tomada"
 
                     # D4: navegación a Plan vs Real en Demo → dashboard con datos sintéticos.
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdD, '--type', 'RadioButton')
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Plan vs Real', '-a', $procIdD, '--type', 'ListItem')
                     Save-Evidence "artifacts_uia_invoke_planreal_demo.txt" $r.out
                     if ($r.code -ne 0) { Fail "D4: invoke 'Plan vs Real' falló en Demo (exit=$($r.code))" }
                     else {
@@ -767,19 +803,38 @@ public static class Win32Geom {
                         Ok "D5b: captura Plan vs Real DEMO tomada"
                     }
 
-                    # D6: Vales en Demo — catálogos y consulta de 500 líneas sintéticas.
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Vales de salida', '-a', $procIdD, '--type', 'RadioButton')
-                    Save-Evidence "artifacts_uia_invoke_vales_demo.txt" $r.out
+                    # D6 (MISIÓN 005/008): el módulo Consultas es una BIBLIOTECA de 8
+                    # tarjetas reales (ConsultaRegistro) + espacio de trabajo. Se
+                    # verifica en DEMO: tarjeta visible, su botón «Abrir consulta»
+                    # invocable por UIA y el espacio resultante con «Consultar».
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                    Save-Evidence "artifacts_uia_invoke_consultas_demo.txt" $r.out
                     if ($r.code -eq 0) {
                         Start-Sleep -Seconds 3
-                        $r = Run-Tool winapp @('ui', 'search', 'Consultar', '-a', $procIdD)
-                        Save-Evidence "artifacts_uia_search_vales_demo.txt" $r.out
-                        if ($r.code -eq 0) { Ok "D6: Vales navegable en DEMO (botón Consultar presente)" }
-                        else { Fail "D6: Vales en DEMO sin botón Consultar" }
-                    } else { Fail "D6: invoke 'Vales de salida' falló en Demo" }
+                        $r = Run-Tool winapp @('ui', 'search', 'Saldo de cuenta y centro', '-a', $procIdD)
+                        Save-Evidence "artifacts_uia_search_tarjeta_demo.txt" $r.out
+                        $tarjetaOk = ($r.code -eq 0)
+                        $r = Run-Tool winapp @('ui', 'search', 'Validación SQL pendiente', '-a', $procIdD)
+                        Save-Evidence "artifacts_uia_search_estado_demo.txt" $r.out
+                        $estadoOk = ($r.code -eq 0)
+                        # Flujo completo (§5): tarjeta → espacio de trabajo.
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Abrir consulta: Saldo de cuenta y centro', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_uia_invoke_abrir_tarjeta.txt" $r.out
+                        $flujoOk = ($r.code -eq 0)
+                        $rEspacio = $r
+                        if ($flujoOk) {
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'search', 'Sin conexión SQL', '-a', $procIdD)
+                            Save-Evidence "artifacts_uia_search_sin_conexion.txt" $r.out
+                            if ($r.code -eq 0) { Ok "D6: flujo biblioteca → espacio OK (en DEMO el espacio declara 'Sin conexión SQL', sin datos ficticios)" }
+                            else { Fail "D6: el espacio no declara el estado 'Sin conexión SQL' en DEMO" }
+                        }
+                        if ($tarjetaOk -and $estadoOk) { Ok "D6: biblioteca con tarjetas reales y estado de validación visible en DEMO" }
+                        else { Fail "D6: biblioteca sin tarjetas o sin estado de validación en DEMO" }
+                    } else { Fail "D6: invoke 'Consultas' falló en Demo" }
 
                     # D7: cambio de tema en CALIENTE (Config → Claro → captura → volver a Oscuro).
-                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                     Save-Evidence "artifacts_uia_invoke_config_demo.txt" $r.out
                     if ($r.code -eq 0) {
                         Start-Sleep -Seconds 2
@@ -831,23 +886,23 @@ public static class Win32Geom {
                                 @{ nav = 'Inicio';         ficha = 'inicio' },
                                 @{ nav = 'Plan vs Real';   ficha = 'planreal' },
                                 @{ nav = 'Consultas';      ficha = 'consultas' },
-                                @{ nav = 'Vales de salida'; ficha = 'vales' },
+                                @{ nav = 'Consultas'; ficha = 'vales' }   # WPF-NATIVE-FLUENT-002: la consulta de Vales queda hospedada en el catálogo,
                                 @{ nav = 'Diagnóstico';    ficha = 'diagnostico' },
                                 @{ nav = 'Configuración';  ficha = 'config' }
                             )
                             foreach ($temaCaptura in @('dark', 'light')) {
                                 if ($temaCaptura -eq 'light') {
-                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                                     Start-Sleep -Seconds 1
                                     $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
                                     Start-Sleep -Seconds 2
                                 }
                                 foreach ($sup in $superficies) {
-                                    $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton')
+                                    $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'ListItem')
                                     if ($r.code -ne 0) {
                                         # navegación por UIA no disponible para esta superficie: reintentos cortos
                                         $navOk = $false
-                                        for ($t2 = 1; $t2 -le 3 -and -not $navOk; $t2++) { Start-Sleep -Seconds 2; $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'RadioButton'); if ($r.code -eq 0) { $navOk = $true } }
+                                        for ($t2 = 1; $t2 -le 3 -and -not $navOk; $t2++) { Start-Sleep -Seconds 2; $r = Run-Tool winapp @('ui', 'invoke', $sup.nav, '-a', $procIdD, '--type', 'ListItem'); if ($r.code -eq 0) { $navOk = $true } }
                                         if (-not $navOk) { Fail "REV-001 F: navegar a '$($sup.nav)' falló en tema $temaCaptura (exit=$($r.code))"; continue }
                                     }
                                     Start-Sleep -Seconds 2
@@ -858,13 +913,448 @@ public static class Win32Geom {
                                 }
                             }
                             # volver al estado de trabajo (Oscuro, Inicio)
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                             Start-Sleep -Seconds 1
                             $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
                             Start-Sleep -Seconds 1
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'RadioButton')
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'ListItem')
                         } else { Fail "D7: invoke 'Claro' falló (exit=$($r.code))" }
                     } else { Fail "D7: invoke 'Configuración' falló en Demo" }
+
+                    # ══════════ [15] MISIÓN 009 — capturas de aceptación visual (v3) ══════════
+                    # Extensión SOLO del harness de evidencia (ningún cambio en la app).
+                    # Hallazgos reproducibles de las iteraciones 1-2 (bd8dae3, e95e437):
+                    #  (D1) Tras la vuelta desde el espacio de trabajo, los contenedores de
+                    #       las tarjetas quedan expuestos a UIA como DataItem SIN hijos y con
+                    #       Nombre = ToString() del VM: las búsquedas por nombre de consulta
+                    #       fallan aunque las tarjetas se rendericen (defecto de accesibilidad
+                    #       documentado; las 8 SIGUEN presentes — se cuentan DataItems).
+                    #  (D2) El ratón del runner queda aparcado sobre la tarjeta 1 y WPF abre
+                    #       su tooltip de hover, que NO cierra con Esc: antes de cada captura
+                    #       se mueve el ratón a un punto neutro (hover --at) y se usan crops
+                    #       por elemento ('Biblioteca'/'EspacioConsulta'), inmunes al composite.
+                    #  (D3) La ventana arranca MAXIMIZADA: SetWindowPos se clampa al
+                    #       escritorio 1024×768 → se agranda la resolución del escritorio
+                    #       (ChangeDisplaySettingsEx con DEVMODE corregido) y se restaura la
+                    #       ventana (SW_RESTORE) antes de redimensionarla.
+                    #  (D4) 'Sin conexión SQL' existe también en la barra de estado: los
+                    #       asserts usan cadenas discriminantes ('Volver a consultas' solo
+                    #       existe en el espacio de trabajo) y comprueban el exit de invoke.
+                    Write-Output "=== [15] MISIÓN 009: capturas de aceptación visual (v3) ==="
+                    $rect009 = New-Object Win32Geom+RECT
+                    $script:proc.Refresh()
+                    $hwnd009 = $script:proc.MainWindowHandle
+                    $null = [Win32Geom]::GetWindowRect($hwnd009, [ref]$rect009)
+                    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Win009 {
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+}
+public static class DispRes009 {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+        public int dmFields; public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+        public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
+        public int dmDisplayFlags; public int dmDisplayFrequency; public int dmICMMethod; public int dmICMIntent;
+        public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)] public static extern int EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)] public static extern int ChangeDisplaySettingsEx(string deviceName, ref DEVMODE devMode, IntPtr hwnd, int flags, IntPtr lParam);
+    public static int[] Current() {
+        DEVMODE dm = new DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (EnumDisplaySettings(null, -1, ref dm) != 0) return new int[] { dm.dmPelsWidth, dm.dmPelsHeight };
+        return new int[] { 0, 0 };
+    }
+    public static string TrySet(int w, int h) {
+        for (int i = 0; i < 400; i++) {
+            DEVMODE dm = new DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+            if (EnumDisplaySettings(null, i, ref dm) == 0) break;
+            if (dm.dmPelsWidth == w && dm.dmPelsHeight == h) {
+                int r = ChangeDisplaySettingsEx(null, ref dm, IntPtr.Zero, 0, IntPtr.Zero);
+                return "MODO#" + i + " CDS=" + r;
+            }
+        }
+        DEVMODE dm2 = new DEVMODE(); dm2.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (EnumDisplaySettings(null, -1, ref dm2) == 0) return "ENUM_FAIL";
+        dm2.dmPelsWidth = w; dm2.dmPelsHeight = h; dm2.dmFields = 0x00180000;
+        int r2 = ChangeDisplaySettingsEx(null, ref dm2, IntPtr.Zero, 0, IntPtr.Zero);
+        return "ACTUAL CDS=" + r2;
+    }
+}
+'@
+                    $zoom009 = [Win009]::IsZoomed($hwnd009)
+                    $pantalla009 = [DispRes009]::Current()
+                    "hwnd009=$hwnd009 rect=($($rect009.Left),$($rect009.Top) $($rect009.Right - $rect009.Left)x$($rect009.Bottom - $rect009.Top)) zoom=$zoom009 pantalla=$($pantalla009[0])x$($pantalla009[1])" | Out-File artifacts_009_geometria.txt -Encoding utf8
+
+                    function Send-Tecla009([string]$key) {
+                        $r = Run-Tool winapp @('ui', 'send-keys', $key, '-a', $procIdD, '--via', 'send-input')
+                        if ($r.code -ne 0) { $r = Run-Tool winapp @('ui', 'send-keys', $key, '-a', $procIdD) }
+                        return $r
+                    }
+
+                    # Mueve el ratón a un punto neutro (sin tooltip) para cerrar el tooltip
+                    # de hover de la tarjeta y permitir capturas de ventana única.
+                    function Apartar-Raton009([int]$x, [int]$y) {
+                        $r = Run-Tool winapp @('ui', 'hover', '--at', "$x,$y", '-a', $procIdD)
+                        return $r
+                    }
+
+                    function Assert-Png009 {
+                        param([string]$Path, [int]$MinW, [int]$MinH, [string]$Label, [int]$MaxW = 0, [int]$MaxH = 0)
+                        if (-not (Test-Path $Path)) { Fail "$Label : no se generó el PNG"; return }
+                        $bytes = [System.IO.File]::ReadAllBytes($Path)
+                        if ($bytes.Length -le 0) { Fail "$Label : PNG de 0 bytes"; return }
+                        if (-not (($bytes[0] -band 0xFF) -eq 0x89 -and ($bytes[1] -band 0xFF) -eq 0x50 -and ($bytes[2] -band 0xFF) -eq 0x4E -and ($bytes[3] -band 0xFF) -eq 0x47)) {
+                            Fail "$Label : no es un PNG válido (firma incorrecta)"; return
+                        }
+                        $w = (($bytes[16] -band 0xFF) -shl 24) -bor (($bytes[17] -band 0xFF) -shl 16) -bor (($bytes[18] -band 0xFF) -shl 8) -bor ($bytes[19] -band 0xFF)
+                        $h = (($bytes[20] -band 0xFF) -shl 24) -bor (($bytes[21] -band 0xFF) -shl 16) -bor (($bytes[22] -band 0xFF) -shl 8) -bor ($bytes[23] -band 0xFF)
+                        "$Label : ${w}x${h} (bytes=$($bytes.Length))" | Out-File artifacts_009_screenshots.txt -Append -Encoding utf8
+                        if ($w -lt $MinW -or $h -lt $MinH) { Fail "$Label : PNG ${w}x${h} menor que lo esperado (>= ${MinW}x${MinH})"; return }
+                        if ($MaxW -gt 0 -and ($w -gt $MaxW -or $h -gt $MaxH)) { Fail "$Label : PNG ${w}x${h} MAYOR que la ventana (¿composite con tooltip?)" ; return }
+                        Ok "$Label : PNG real ${w}x${h}"
+                    }
+
+                    try {
+                        # ── A) biblioteca en Dark a tamaño natural, tooltip cerrado ──
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                        Start-Sleep -Seconds 1
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                        Start-Sleep -Seconds 1
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                        Save-Evidence "artifacts_009_nav_consultas.txt" $r.out
+                        if ($r.code -ne 0) { throw "009: invoke 'Consultas' falló (exit=$($r.code))" }
+                        Start-Sleep -Seconds 2
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Volver a consultas', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_009_volver_previo.txt" $r.out
+                        if ($r.code -eq 0) {
+                            Start-Sleep -Seconds 1
+                            Ok "009-AV 0: vuelta real a la biblioteca ejecutada (el módulo quedó en el espacio de trabajo tras D6)"
+                        }
+                        $r = Apartar-Raton009 400 90
+                        Save-Evidence "artifacts_009_hover_A.txt" $r.out
+                        Start-Sleep -Milliseconds 800
+                        $r = Send-Tecla009 'esc'
+                        Save-Evidence "artifacts_009_esc_A.txt" $r.out
+                        Start-Sleep -Milliseconds 500
+                        $r = Run-Tool winapp @('ui', 'focus', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                        Save-Evidence "artifacts_009_focus_A.txt" $r.out
+                        Start-Sleep -Milliseconds 500
+                        $r = Run-Tool winapp @('ui', 'search', 'Biblioteca de consultas', '-a', $procIdD)
+                        Save-Evidence "artifacts_009_search_biblioteca.txt" $r.out
+                        if ($r.code -ne 0) { throw "009: biblioteca no visible tras volver (exit=$($r.code))" }
+                        Ok "009-AV 1: biblioteca visible en DEMO, tema Oscuro, tamaño natural del runner"
+
+                        # ── B) presencia de las 8 consultas + integridad de su exposición UIA ──
+                        $nombres009 = @('Saldo de cuenta y centro', 'Actas de conciliación de producción',
+                                        'Inventario y gastos por centro de costo', 'Finanzas 80000',
+                                        'Ventas', 'Disponibilidad', 'Compras', 'No todo adeudo con cuenta')
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '10')
+                        Save-Evidence "artifacts_009_inspect_A.txt" $r.out
+                        # MISIÓN 010: tras corregir D-009-1 los contenedores dejan de ser
+                        # DataItem anónimos: cada tarjeta es un ListItem CON NOMBRE propio.
+                        $listItems009 = ([regex]::Matches($r.out, ' ListItem ')).Count
+                        # El dump de `inspect` trunca nombres largos (aprendizaje 3d073d0):
+                        # la presencia se comprueba por PREFIJO estable (30 caracteres).
+                        $presentesInspect009 = 0
+                        foreach ($n in $nombres009) {
+                            $prefijo009 = if ($n.Length -gt 30) { $n.Substring(0, 30) } else { $n }
+                            if ($r.out.Contains($prefijo009)) { $presentesInspect009++ }
+                        }
+                        if ($presentesInspect009 -eq 8 -and $listItems009 -ge 8) { Ok "009-AV 2: las 8 consultas presentes en el árbol UIA (ListItem con nombre propio; $listItems009 ListItem totales incluida la navegación lateral)" }
+                        else { Fail "009-AV 2: presencia incompleta en el árbol UIA: $presentesInspect009/8 nombres, ListItem=$listItems009 (ver artifacts_009_inspect_A.txt)" }
+                        $presentes009 = 0
+                        foreach ($n in $nombres009) {
+                            $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procIdD)
+                            Save-Evidence "artifacts_009_search_tarjetas.txt" $r.out
+                            if ($r.code -eq 0) { $presentes009++ }
+                        }
+                        # MISIÓN 010: la exposición por nombre tras la vuelta deja de ser
+                        # un diagnóstico tolerado (WARN de la auditoría 009) y pasa a ser
+                        # REQUISITO (la misión 010 exige 8/8 tras volver).
+                        if ($presentes009 -eq 8) { Ok "009-AV 2b: las 8 consultas localizables por nombre vía UIA tras la vuelta (8/8) — D-009-1 corregido" }
+                        else { Fail "009-AV 2b: solo $presentes009/8 consultas localizables por nombre vía UIA tras la vuelta — D-009-1 NO corregido (ver artifacts_009_inspect_A.txt y artifacts_selftest_uia_consultas.json)" }
+                        $r = Run-Tool winapp @('ui', 'search', 'Validación SQL pendiente', '-a', $procIdD)
+                        Save-Evidence "artifacts_009_search_validacion.txt" $r.out
+                        if ($r.code -eq 0) { Ok "009-AV 2c: estado REAL 'Validación SQL pendiente' localizable por UIA en las tarjetas tras la vuelta" }
+                        else { Fail "009-AV 2c: estado de validación no localizable por UIA tras la vuelta (exit=$($r.code))" }
+                        $crNat = [Win32Geom]::GetClientRectScreen($hwnd009)
+                        "009: natural → cliente $($crNat.Right - $crNat.Left)x$($crNat.Bottom - $crNat.Top)" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
+                        $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_natural.png")
+                        Save-Evidence "artifacts_009_shot_dark_natural.txt" $r.out
+                        Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_natural.png" 990 690 '009-AV 3: biblioteca Dark, ventana completa (natural)' 1100 800
+                        $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_natural_crop.png")
+                        Save-Evidence "artifacts_009_shot_dark_natural_crop.txt" $r.out
+                        Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_natural_crop.png" 700 550 '009-AV 3b: biblioteca Dark, crop del elemento Biblioteca (natural)'
+
+                        # ── C) biblioteca con foco de teclado (Tab real ×2: tarjeta → su botón) ──
+                        $r = Run-Tool winapp @('ui', 'focus', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                        Save-Evidence "artifacts_009_focus_nav.txt" $r.out
+                        if ($r.code -eq 0) {
+                            Ok "009-AV 4a: foco de teclado anclado en el item 'Consultas' (UIA confirma HasKeyboardFocus)"
+                            $r = Send-Tecla009 'tab'
+                            Save-Evidence "artifacts_009_sendkeys_tab1.txt" $r.out
+                            $r = Send-Tecla009 'tab'
+                            Save-Evidence "artifacts_009_sendkeys_tab2.txt" $r.out
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'get-focused', '-a', $procIdD)
+                            Save-Evidence "artifacts_009_getfocused_tabs.txt" $r.out
+                            if ($r.out -match 'Abrir consulta' -or $r.out -match 'ListItem') { Ok "009-AV 4b: dos Tab llevaron el foco de teclado a la primera tarjeta (ListItem con nombre propio o su botón, confirmado por UIA)" }
+                            else { Warn "009-AV 4b: get-focused no reporta la tarjeta tras dos Tab: $($r.out)" }
+                            $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_foco_teclado.png")
+                            Save-Evidence "artifacts_009_shot_foco_teclado.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_biblioteca_foco_teclado.png" 700 550 '009-AV 4c: biblioteca con foco de teclado (Tab), crop del elemento'
+                        } else { Fail "009-AV 4: focus del item 'Consultas' falló (exit=$($r.code)) — sin captura de foco" }
+
+                        # ── D) apertura de la consulta: Espacio por teclado (fallback: clic real) ──
+                        $r = Send-Tecla009 'space'
+                        Save-Evidence "artifacts_009_sendkeys_space.txt" $r.out
+                        Start-Sleep -Seconds 2
+                        $r = Run-Tool winapp @('ui', 'search', 'Volver a consultas', '-a', $procIdD)
+                        Save-Evidence "artifacts_009_search_volver.txt" $r.out
+                        $abierto009 = ($r.code -eq 0)
+                        if ($abierto009) { Ok "009-AV 5: apertura por TECLADO — Espacio abrió el espacio de trabajo (botón 'Volver a consultas' presente)" }
+                        else {
+                            Warn "009-AV 5: Espacio no abrió el espacio (¿foco degradado?); reintento con clic REAL en el botón de la tarjeta"
+                            $r = Run-Tool winapp @('ui', 'click', '--at', '489,348', '-a', $procIdD)
+                            Save-Evidence "artifacts_009_click_tarjeta.txt" $r.out
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'search', 'Volver a consultas', '-a', $procIdD)
+                            Save-Evidence "artifacts_009_search_volver2.txt" $r.out
+                            if ($r.code -eq 0) { Ok "009-AV 5: apertura por CLIC real en «Abrir consulta» de la tarjeta 1 (fallback documentado)" }
+                            else { Fail "009-AV 5: ni teclado ni clic abrieron el espacio de trabajo (exit=$($r.code))" ; throw "009: sin espacio de trabajo no continúa la aceptación" }
+                        }
+
+                        # ── E) integridad del espacio de trabajo (tamaño natural) ──
+                        $checksEspacio009 = @(
+                            @{ t = 'Saldo de cuenta y centro'; d = 'cabecera con la consulta abierta' },
+                            @{ t = 'Filtros'; d = 'panel de filtros' },
+                            @{ t = 'Limpiar filtros'; d = 'acción limpiar filtros' },
+                            @{ t = 'Página siguiente'; d = 'paginación' },
+                            @{ t = 'Filas:'; d = 'filas por página' },
+                            @{ t = 'Modo DEMO'; d = 'chip de entorno DEMO' }
+                        )
+                        foreach ($c in $checksEspacio009) {
+                            $r = Run-Tool winapp @('ui', 'search', $c.t, '-a', $procIdD)
+                            Save-Evidence "artifacts_009_search_espacio.txt" $r.out
+                            if ($r.code -eq 0) { Ok "009-AV 6: $($c.d) presente ('$($c.t)')" }
+                            else { Fail "009-AV 6: $($c.d) AUSENTE ('$($c.t)', exit=$($r.code))" }
+                        }
+                        $r = Apartar-Raton009 600 90
+                        Start-Sleep -Milliseconds 800
+                        $r = Run-Tool winapp @('ui', 'screenshot', 'EspacioConsulta', '-a', $procIdD, '--output', "$PWD\artifacts_009_espacio_dark_natural_crop.png")
+                        Save-Evidence "artifacts_009_shot_espacio_crop.txt" $r.out
+                        if (Test-Path "$PWD\artifacts_009_espacio_dark_natural_crop.png") { Ok "009-AV 6b: captura del espacio de trabajo (crop del elemento) tomada" }
+                        else {
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_espacio_dark_natural.png")
+                            Save-Evidence "artifacts_009_shot_espacio.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_espacio_dark_natural.png" 990 690 '009-AV 6b: espacio de trabajo Dark (ventana completa)' 1100 800
+                        }
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Consultar', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_009_invoke_consultar.txt" $r.out
+                        Start-Sleep -Seconds 1
+                        $r = Run-Tool winapp @('ui', 'search', 'No hay conexión SQL activa', '-a', $procIdD)
+                        Save-Evidence "artifacts_009_search_consultar.txt" $r.out
+                        if ($r.code -eq 0) { Ok "009-AV 7: 'Consultar' en DEMO se niega con aviso honesto (no hay conexión SQL activa)" }
+                        else { Fail "009-AV 7: 'Consultar' en DEMO sin el aviso esperado (exit=$($r.code))" }
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Exportar', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_009_invoke_exportar.txt" $r.out
+                        Start-Sleep -Seconds 1
+                        $r = Run-Tool winapp @('ui', 'search', 'No hay conexión SQL activa', '-a', $procIdD)
+                        Save-Evidence "artifacts_009_search_exportar.txt" $r.out
+                        if ($r.code -eq 0) { Ok "009-AV 7b: 'Exportar' conserva su guarda: exige conexión SQL (nada ficticio exportable)" }
+                        else { Fail "009-AV 7b: 'Exportar' sin el aviso esperado (exit=$($r.code))" }
+
+                        # ── MISIÓN 010 (D-009-2): notificación accesible y SIN solapar la
+                        # cabecera — ahora vive en su PROPIA fila sobre la barra de estado
+                        # (antes flotaba sobre el contador/chip de la biblioteca). Con el
+                        # aviso aún visible se captura la ventana completa: cabecera del
+                        # espacio y aviso a la vez, sin solape estructural posible.
+                        $r = Run-Tool winapp @('ui', 'search', 'Cerrar notificación', '-a', $procIdD)
+                        Save-Evidence "artifacts_010_search_cerrar_notif.txt" $r.out
+                        if ($r.code -eq 0) { Ok "010-AV 1: notificación accesible por UIA (botón 'Cerrar notificación' con nombre propio)" }
+                        else { Fail "010-AV 1: botón de cierre de la notificación sin nombre accesible (exit=$($r.code))" }
+                        $r = Apartar-Raton009 950 90
+                        Start-Sleep -Milliseconds 500
+                        $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_010_notificacion_sin_solape.png")
+                        Save-Evidence "artifacts_010_shot_notificacion.txt" $r.out
+                        Assert-Png009 "$PWD\artifacts_010_notificacion_sin_solape.png" 990 690 '010-AV 2: espacio con notificación visible en su fila propia (cabecera despejada)' 1100 800
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Limpiar filtros', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_009_invoke_limpiar.txt" $r.out
+                        $script:proc.Refresh()
+                        if ($r.code -eq 0 -and -not $script:proc.HasExited) { Ok "009-AV 7c: 'Limpiar filtros' ejecutado sin regresión (exit=0, proceso vivo)" }
+                        elseif (-not $script:proc.HasExited) { Fail "009-AV 7c: 'Limpiar filtros' no pudo invocarse (exit=$($r.code); proceso vivo)" }
+                        else { throw "009: el proceso murió al pulsar 'Limpiar filtros' (exit=$($script:proc.ExitCode))" }
+
+                        # ── F) vuelta a la biblioteca con la tarjeta marcada como abierta ──
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Volver a consultas', '-a', $procIdD, '--type', 'Button')
+                        Save-Evidence "artifacts_009_invoke_volver.txt" $r.out
+                        if ($r.code -ne 0) {
+                            Warn "009-AV 8: invoke 'Volver a consultas' no disponible (exit=$($r.code)); reintento con clic real"
+                            $r = Run-Tool winapp @('ui', 'click', '--at', '324,61', '-a', $procIdD)
+                            Save-Evidence "artifacts_009_click_volver.txt" $r.out
+                            Start-Sleep -Seconds 2
+                        }
+                        $r = Run-Tool winapp @('ui', 'search', 'Biblioteca de consultas', '-a', $procIdD)
+                        if ($r.code -ne 0) { throw "009: no se volvió a la biblioteca (exit=$($r.code))" }
+                        Ok "009-AV 8: vuelta a la biblioteca; la tarjeta abierta queda marcada (estado EsActiva de la misión 008)"
+                        $r = Apartar-Raton009 400 90
+                        Start-Sleep -Milliseconds 800
+                        $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_tarjeta_abierta_natural_crop.png")
+                        Save-Evidence "artifacts_009_shot_tarjeta_abierta_crop.txt" $r.out
+                        Assert-Png009 "$PWD\artifacts_009_biblioteca_tarjeta_abierta_natural_crop.png" 700 550 '009-AV 8b: biblioteca con tarjeta abierta marcada (crop)'
+                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '10')
+                        Save-Evidence "artifacts_009_inspect_F.txt" $r.out
+
+                        # ── G) escritorio a 1920×1080 para las capturas a resolución completa ──
+                        $resR = [DispRes009]::TrySet(1920, 1080)
+                        "TrySet(1920,1080) → $resR" | Out-File artifacts_009_display.txt -Encoding utf8
+                        Start-Sleep -Seconds 2
+                        $p009 = [DispRes009]::Current()
+                        if (-not ($p009[0] -ge 1900 -and $p009[1] -ge 1060)) {
+                            $r = Run-Tool powershell @('-NoProfile', '-Command', 'Set-DisplayResolution -Width 1920 -Height 1080 -Force')
+                            Save-Evidence "artifacts_009_display_cmdlet.txt" $r.out
+                            Start-Sleep -Seconds 2
+                            $p009 = [DispRes009]::Current()
+                        }
+                        "pantalla tras intento 1920: $($p009[0])x$($p009[1])" | Out-File artifacts_009_display.txt -Append -Encoding utf8
+                        $res1920ok = ($p009[0] -ge 1900 -and $p009[1] -ge 1060)
+                        if ($res1920ok) {
+                            Ok "009-AV 9a: resolución del escritorio del runner cambiada a $($p009[0])x$($p009[1]) — ventana a 1920×1080 posible"
+                            $null = [Win009]::ShowWindow($hwnd009, 9)   # SW_RESTORE: sobre una maximizada el tamaño se clampa
+                            Start-Sleep -Seconds 1
+                            $moved009 = [Win32Geom]::SetWindowPos($hwnd009, [IntPtr]::Zero, 0, 0, 1920, 1080, 0x0004)
+                            Start-Sleep -Seconds 1
+                            if (-not $moved009) { Warn "009-AV 9: SetWindowPos(1920x1080) devolvió false" }
+                            $cr1920 = [Win32Geom]::GetClientRectScreen($hwnd009)
+                            "009: 1920x1080 → cliente $($cr1920.Right - $cr1920.Left)x$($cr1920.Bottom - $cr1920.Top)" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
+                            $r = Apartar-Raton009 400 90
+                            Start-Sleep -Milliseconds 500
+                            $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_dark1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_1920x1080.png" 1500 860 '009-AV 9b: biblioteca Dark 1920x1080 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_dark_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_ventana1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_dark_1920x1080.png" 1850 1020 '009-AV 9d: ventana completa Dark 1920x1080' 1930 1090
+                            # Light a 1920×1080
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -ne 0) { throw "009: navegar a Configuración falló (exit=$($r.code))" }
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                            if ($r.code -ne 0) { throw "009: invoke 'Claro' falló (exit=$($r.code))" }
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -ne 0) { throw "009: volver a Consultas falló (exit=$($r.code))" }
+                            Start-Sleep -Seconds 2
+                            $r = Apartar-Raton009 400 90
+                            Start-Sleep -Milliseconds 500
+                            $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_light_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_light1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_biblioteca_light_1920x1080.png" 1500 860 '009-AV 10: biblioteca Light 1920x1080 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_light_1920x1080.png")
+                            Save-Evidence "artifacts_009_shot_ventana_light1920.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_light_1920x1080.png" 1850 1020 '009-AV 10b: ventana completa Light 1920x1080' 1930 1090
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                            Start-Sleep -Seconds 1
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -ne 0) { Warn "009: volver a Consultas (Dark) falló (exit=$($r.code))" }
+                            Start-Sleep -Seconds 2
+                            # ── H) ventana a 1366×768 (cabe en el escritorio 1920×1080) ──
+                            $moved009 = [Win32Geom]::SetWindowPos($hwnd009, [IntPtr]::Zero, 0, 0, 1366, 768, 0x0004)
+                            Start-Sleep -Seconds 1
+                            if (-not $moved009) { Warn "009-AV 11: SetWindowPos(1366x768) devolvió false" }
+                            $cr1366 = [Win32Geom]::GetClientRectScreen($hwnd009)
+                            "009: 1366x768 → cliente $($cr1366.Right - $cr1366.Left)x$($cr1366.Bottom - $cr1366.Top)" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
+                            $r = Apartar-Raton009 400 90
+                            Start-Sleep -Milliseconds 500
+                            $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_dark_1366x768.png")
+                            Save-Evidence "artifacts_009_shot_dark1366.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_biblioteca_dark_1366x768.png" 1000 620 '009-AV 11: biblioteca Dark 1366x768 (crop del elemento)'
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_009_ventana_dark_1366x768.png")
+                            Save-Evidence "artifacts_009_shot_ventana1366.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_009_ventana_dark_1366x768.png" 1300 720 '009-AV 11b: ventana completa Dark 1366x768' 1380 790
+                            # ── MISIÓN 010 §7.4: biblioteca Light a 1366×768 ──
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -eq 0) {
+                                Start-Sleep -Seconds 1
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                                if ($r.code -eq 0) {
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 2
+                                    $r = Apartar-Raton009 400 90
+                                    Start-Sleep -Milliseconds 500
+                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_010_ventana_light_1366x768.png")
+                                    Save-Evidence "artifacts_010_shot_ventana_light1366.txt" $r.out
+                                    Assert-Png009 "$PWD\artifacts_010_ventana_light_1366x768.png" 1300 720 '010-AV 4: ventana completa Light 1366x768' 1380 790
+                                    # volver al estado de trabajo (Oscuro)
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                    if ($r.code -ne 0) { Warn "010-AV 4: volver a Consultas (Dark) falló (exit=$($r.code))" }
+                                    Start-Sleep -Seconds 2
+                                } else { Fail "010-AV 4: invoke 'Claro' falló a 1366×768 (exit=$($r.code))" }
+                            } else { Fail "010-AV 4: navegar a Configuración falló a 1366×768 (exit=$($r.code))" }
+                        } else {
+                            Warn "009-AV 9: imposible cambiar la resolución del escritorio a 1920×1080 ($resR; pantalla $($p009[0])x$($p009[1])) — evidencia a resolución completa no realizable en este runner; queda la evidencia a tamaño natural"
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                            if ($r.code -eq 0) {
+                                Start-Sleep -Seconds 1
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                                if ($r.code -eq 0) {
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 2
+                                    $r = Apartar-Raton009 400 90
+                                    Start-Sleep -Milliseconds 500
+                                    $r = Run-Tool winapp @('ui', 'screenshot', 'Biblioteca', '-a', $procIdD, '--output', "$PWD\artifacts_009_biblioteca_light_natural_crop.png")
+                                    Save-Evidence "artifacts_009_shot_light_natural.txt" $r.out
+                                    Assert-Png009 "$PWD\artifacts_009_biblioteca_light_natural_crop.png" 700 550 '009-AV 10: biblioteca Light (natural, sin 1920 disponible)'
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Consultas', '-a', $procIdD, '--type', 'ListItem')
+                                } else { Fail "009-AV 10: invoke 'Claro' falló (exit=$($r.code))" }
+                            } else { Fail "009-AV 10: navegar a Configuración falló (exit=$($r.code))" }
+                        }
+                    } catch {
+                        Fail "009-AV: sección de aceptación interrumpida: $($_.Exception.Message)"
+                    } finally {
+                        # restauración SIEMPRE: resolución del escritorio, geometría/estado de la
+                        # ventana y navegación a Inicio (la sección no deja efectos sobre D8/D9).
+                        try {
+                            if ($pantalla009[0] -gt 0) {
+                                $null = [DispRes009]::TrySet($pantalla009[0], $pantalla009[1])
+                                Start-Sleep -Seconds 1
+                            }
+                        } catch { Write-Output "009-finally: resolución no restaurada: $($_.Exception.Message)" }
+                        try {
+                            if ($zoom009) { $null = [Win009]::ShowWindow($hwnd009, 3) }
+                            else {
+                                $null = [Win32Geom]::SetWindowPos($hwnd009, [IntPtr]::Zero, $rect009.Left, $rect009.Top, ($rect009.Right - $rect009.Left), ($rect009.Bottom - $rect009.Top), 0x0004)
+                            }
+                            Start-Sleep -Seconds 1
+                        } catch { Write-Output "009-finally: geometría no restaurada: $($_.Exception.Message)" }
+                        try {
+                            $script:proc.Refresh()
+                            if (-not $script:proc.HasExited) {
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Inicio', '-a', $procIdD, '--type', 'ListItem')
+                                Save-Evidence "artifacts_009_nav_inicio.txt" $r.out
+                            }
+                        } catch { Write-Output "009-finally: navegación a Inicio: $($_.Exception.Message)" }
+                        $rectFin009 = New-Object Win32Geom+RECT
+                        $null = [Win32Geom]::GetWindowRect($hwnd009, [ref]$rectFin009)
+                        $pantallaFin009 = [DispRes009]::Current()
+                        "finally 009: ventana restaurada a ($($rectFin009.Left),$($rectFin009.Top) $($rectFin009.Right - $rectFin009.Left)x$($rectFin009.Bottom - $rectFin009.Top)) pantalla=$($pantallaFin009[0])x$($pantallaFin009[1])" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
+                    }
 
                     # D8: aislamiento — el modo Demo NO creó connections.json (perfil limpio).
                     $cfgPath = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'connections.json'

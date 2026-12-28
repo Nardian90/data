@@ -1,0 +1,18 @@
+
+═══ FASE KPI — definiciones analíticas contrastadas con SQL directo (misión §32) ═══
+  [OK]      ventas-900 2026: 11 meses con datos, 0 sin registros, 1 sin información — agregados exactos vs SQL directo
+  [OK]      ventas-900 2025: 12 meses con datos, 0 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      ventas-900 2019: 7 meses con datos, 5 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2026: 10 meses con datos, 1 sin registros, 1 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2025: 12 meses con datos, 0 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      salarios-50 2019: 7 meses con datos, 5 sin registros, 0 sin información — agregados exactos vs SQL directo
+  [OK]      estados diferenciados en 12 meses (cero real=False, sin registros=False, sin información=True)
+  [OK]      matriz 700–731 2026: 7 cuentas × 12 meses, 22 incidencias (= SQL directo), 14 celdas sin datos
+  [OK]      matriz 700–731 2025: 7 cuentas × 12 meses, 26 incidencias (= SQL directo), 1 celdas sin datos
+  [OK]      saldo 731 acumulado hasta 2026/09 = 0.00 (= SQL directo), 8 subcuentas, movimiento del período 0.00
+  [OK]      nominales 800–900 2026: 10 agrupadoras exactas vs SQL directo
+  [OK]      salarios 50* 2026: 4 subelementos exactos vs SQL directo [50100,50300,50400,50500] (incluye 50500, el ejemplo de la regla)
+  [OK]      drill-down ventas 900 2026: COUNT 22 = SQL directo, página 1 con 22 filas, 10 columnas
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 012 [kpi]: 13 OK · 0 FALLOS

@@ -1,0 +1,15 @@
+
+═══ FASE ERRORES — escenarios de fallo de conexión y ejecución (§9) ═══
+  [OK]      servidor incorrecto: error claro en 3630 ms: «A network-related or instance-specific error occurred while establishing a connection to S…»
+  [OK]      servidor incorrecto: sin credenciales en el mensaje
+  [OK]      base inexistente: «Cannot open database "PacoCabrera_NO_EXISTE" requested by the login. The login failed.
+Log…»
+  [OK]      usuario incorrecto: error de inicio de sesión claro (18456)
+  [OK]      usuario incorrecto: sin credenciales en el mensaje
+  [OK]      contraseña incorrecta: error de inicio de sesión claro (18456)
+  [OK]      contraseña incorrecta: sin credenciales en el mensaje
+  [OK]      usuario sin permisos: SELECT denegado con error claro (229)
+  [OK]      cancelación: OperationCanceledException propagada correctamente
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [errores]: 9 OK · 0 FALLOS

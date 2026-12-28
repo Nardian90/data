@@ -41,10 +41,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public void Desuscribir() => AppState.Instance.EstadoCambio -= _estadoHandler;
     private Action? _estadoHandler;
 
-    /// <summary>PR #5: estado fijo del entorno Demo (chip permanente de la sidebar).</summary>
+    /// <summary>PR #5 / WPF-NATIVE-FLUENT-002 §6: estado fijo del entorno Demo
+    /// (semántica corregida: identificado como modo, nunca como conexión).</summary>
     public void FijarEstadoDemo()
     {
-        EstadoConexion = "DEMO — datos sintéticos";
+        EstadoConexion = "Modo DEMO — datos sintéticos";
         ConexionDetalle = "Dataset sintético determinista (sin SQL Server)";
         OnPropertyChanged(nameof(EstadoBarra));
     }

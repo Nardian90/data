@@ -9,4 +9,5 @@
   <Project Path="DataExtractor.Platform.Runtime/DataExtractor.Platform.Runtime.csproj" />
   <Project Path="../tests/DataExtractor.Tests/DataExtractor.Tests.csproj" />
   <Project Path="../tests/DataExtractor.Platform.Tests/DataExtractor.Platform.Tests.csproj" />
+  <Project Path="../tests/DataExtractor.SqlValidation/DataExtractor.SqlValidation.csproj" />
 </Solution>

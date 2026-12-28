@@ -1,0 +1,21 @@
+
+═══ FASE RENDIMIENTO — tiempos servidor vs aplicación (§10) ═══
+  [saldocuentacentro] filas_totales=87142 | SQL directo(5000): 1037 ms | DataExtractor COUNT+pág200: 1314 ms (de los cuales SQL: 1312 ms) | pág200 ≈ 6 KB | GC delta 204 KB
+  [OK]      saldocuentacentro: rendimiento medido
+  [actaconcproducc] filas_totales=19677 | SQL directo(5000): 225 ms | DataExtractor COUNT+pág200: 305 ms (de los cuales SQL: 305 ms) | pág200 ≈ 27 KB | GC delta 292 KB
+  [OK]      actaconcproducc: rendimiento medido
+  [invgastoccosto] filas_totales=106354 | SQL directo(5000): 1623 ms | DataExtractor COUNT+pág200: 2935 ms (de los cuales SQL: 2935 ms) | pág200 ≈ 26 KB | GC delta 268 KB
+  [OK]      invgastoccosto: rendimiento medido
+  [afzas80000] filas_totales=11116 | SQL directo(5000): 738 ms | DataExtractor COUNT+pág200: 1384 ms (de los cuales SQL: 1384 ms) | pág200 ≈ 31 KB | GC delta 272 KB
+  [OK]      afzas80000: rendimiento medido
+  [ventas] filas_totales=21593 | SQL directo(5000): 886 ms | DataExtractor COUNT+pág200: 1707 ms (de los cuales SQL: 1707 ms) | pág200 ≈ 26 KB | GC delta 243 KB
+  [OK]      ventas: rendimiento medido
+  [disponibilidad] filas_totales=6845 | SQL directo(5000): 147 ms | DataExtractor COUNT+pág200: 246 ms (de los cuales SQL: 246 ms) | pág200 ≈ 21 KB | GC delta 220 KB
+  [OK]      disponibilidad: rendimiento medido
+  [compras] filas_totales=8284 | SQL directo(5000): 139 ms | DataExtractor COUNT+pág200: 202 ms (de los cuales SQL: 202 ms) | pág200 ≈ 31 KB | GC delta 302 KB
+  [OK]      compras: rendimiento medido
+  [nontodoadeudocuenta] filas_totales=240175 | SQL directo(5000): 2689 ms | DataExtractor COUNT+pág200: 3352 ms (de los cuales SQL: 3352 ms) | pág200 ≈ 20 KB | GC delta 279 KB
+  [OK]      nontodoadeudocuenta: rendimiento medido
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [rendimiento]: 8 OK · 0 FALLOS

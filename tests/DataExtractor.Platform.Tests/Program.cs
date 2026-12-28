@@ -1676,77 +1676,40 @@ Console.WriteLine("\n[U13] Seguridad del aislamiento de pruebas (REMEDIACIÓN 01
 
 
 // ═════════════════════════════════════════════════════════════════
-// [U14] SISTEMA DE TEMAS (PR #5) — tokens, contraste WCAG AA, persistencia
+// [U14] SISTEMA DE TEMAS — Fluent NATIVO de WPF (WPF-NATIVE-FLUENT-002)
 // ═════════════════════════════════════════════════════════════════
-Console.WriteLine("\n[U14] Sistema de temas (PR #5): tokens + contraste AA");
+Console.WriteLine("\n[U14] Sistema de temas: Fluent nativo de WPF (Application.ThemeMode)");
 {
     var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
-    // U14-1: los diccionarios de tema existen en el App (fuentes XAML) y exponen
-    // TODOS los tokens semánticos exigidos (12 brushes + tipografía + espaciado).
     var appThemes = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
         "src", "DataExtractor.App", "Themes"));
-    var ficherosDark = Path.Combine(appThemes, "Theme.Dark.xaml");
-    var ficherosLight = Path.Combine(appThemes, "Theme.Light.xaml");
-    var ficherosBase = Path.Combine(appThemes, "Theme.Base.xaml");
-    if (File.Exists(ficherosDark) && File.Exists(ficherosLight) && File.Exists(ficherosBase))
+    var appDir = Path.GetFullPath(Path.Combine(appThemes, ".."));
+    var tmPath = Path.Combine(appThemes, "ThemeManager.cs");
+    if (File.Exists(tmPath))
     {
-        var dark = File.ReadAllText(ficherosDark);
-        var light = File.ReadAllText(ficherosLight);
-        var baseX = File.ReadAllText(ficherosBase);
-        string[] tokens = { "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.Text",
-            "Brush.TextSecondary", "Brush.Accent", "Brush.OnAccent", "Brush.AccentSurface", "Brush.Border",
-            "Brush.Success", "Brush.Warning", "Brush.Danger", "Brush.Disabled", "Brush.Focus" };
-        Check("U14-1a: Theme.Dark/Light/Base existen y definen los 14 tokens semánticos",
-              tokens.All(t => dark.Contains(t) && light.Contains(t) && baseX.Contains("Font.Body") && baseX.Contains("Space.S")));
-        // U14-2: contraste WCAG 2.1 AA REAL con la fórmula de luminancia relativa.
-        static double Lum((byte r, byte g, byte b) c)
-        {
-            double F(double v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
-            return 0.2126 * F(c.r) + 0.7152 * F(c.g) + 0.0722 * F(c.b);
-        }
-        static (byte, byte, byte) Hex(string h)
-        {
-            h = h.Trim().TrimStart('#');
-            return (Convert.ToByte(h[..2], 16), Convert.ToByte(h[2..4], 16), Convert.ToByte(h[4..6], 16));
-        }
-        static double Ratio(string a, string b)
-        {
-            var l1 = Lum(Hex(a)); var l2 = Lum(Hex(b));
-            return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
-        }
-        static string ValorToken(string xaml, string token)
-        {
-            var m = System.Text.RegularExpressions.Regex.Match(xaml,
-                $"x:Key=\"{token}\"[^>]*Color=\"(#[0-9A-Fa-f]{{6}})\"");
-            return m.Groups[1].Value;
-        }
-        // Texto sobre fondo y texto secundario sobre superficie: AA ≥ 4.5:1.
-        var darkBg = ValorToken(dark, "Brush.Background");
-        var darkSurface = ValorToken(dark, "Brush.Surface");
-        var darkText = ValorToken(dark, "Brush.Text");
-        var darkText2 = ValorToken(dark, "Brush.TextSecondary");
-        var darkAccent = ValorToken(dark, "Brush.Accent");
-        var darkOnAccent = ValorToken(dark, "Brush.OnAccent");
-        CheckEq("U14-2a: DARK Text/Background ≥ 4.5:1 (AA texto, valor calculado exacto)", (decimal)Math.Round(Ratio(darkText, darkBg), 2), 15.89m, 0.5m);
-        Check("U14-2b: DARK Text/Background ≥ 4.5:1", Ratio(darkText, darkBg) >= 4.5);
-        Check("U14-2c: DARK TextSecondary/Surface ≥ 4.5:1", Ratio(darkText2, darkSurface) >= 4.5);
-        Check("U14-2d: DARK Accent/Background ≥ 3:1 (componentes)", Ratio(darkAccent, darkBg) >= 3.0);
-        Check("U14-2e: DARK OnAccent/Accent ≥ 4.5:1 (texto en botón)", Ratio(darkOnAccent, darkAccent) >= 4.5);
-        var lightBg = ValorToken(light, "Brush.Background");
-        var lightSurface = ValorToken(light, "Brush.Surface");
-        var lightText = ValorToken(light, "Brush.Text");
-        var lightText2 = ValorToken(light, "Brush.TextSecondary");
-        var lightAccent = ValorToken(light, "Brush.Accent");
-        var lightOnAccent = ValorToken(light, "Brush.OnAccent");
-        Check("U14-2f: LIGHT Text/Background ≥ 4.5:1", Ratio(lightText, lightBg) >= 4.5);
-        Check("U14-2g: LIGHT TextSecondary/Surface ≥ 4.5:1", Ratio(lightText2, lightSurface) >= 4.5);
-        Check("U14-2h: LIGHT OnAccent/Accent ≥ 4.5:1", Ratio(lightOnAccent, lightAccent) >= 4.5);
-        Check("U14-2i: LIGHT Accent/Background ≥ 3:1", Ratio(lightAccent, lightBg) >= 3.0);
-        // U14-3: 0 colores literales en las VISTAS (solo Themes tiene valores).
-        var vistasDir = Path.GetFullPath(Path.Combine(appThemes, "..", "Views"));
-        var mainWindow = Path.GetFullPath(Path.Combine(appThemes, "..", "MainWindow.xaml"));
-        // REV-001: sin comentarios XML — los hex en <!-- --> son documentación
-        // (p. ej. 'medía #000000 en Dark'); SOLO el marcado activo cuenta.
+        var tm = File.ReadAllText(tmPath);
+        var appXaml = File.ReadAllText(Path.Combine(appDir, "App.xaml"));
+
+        // U14-1: UNA sola fuente de verdad — el tema Fluent NATIVO de Microsoft vía
+        // Application.ThemeMode; ya NO existen paletas/diccionarios manuales.
+        Check("U14-1a: ThemeManager aplica Application.ThemeMode (Fluent nativo, sin paletas manuales)",
+              tm.Contains("Application.Current.ThemeMode") && tm.Contains("System.Windows.ThemeMode"));
+        Check("U14-1b: eliminados los diccionarios manuales de tema (Theme.Base/Dark/Light.xaml no existen)",
+              !File.Exists(Path.Combine(appThemes, "Theme.Base.xaml"))
+              && !File.Exists(Path.Combine(appThemes, "Theme.Dark.xaml"))
+              && !File.Exists(Path.Combine(appThemes, "Theme.Light.xaml")));
+        var appXamlSinComentarios = System.Text.RegularExpressions.Regex.Replace(appXaml, @"<!--[\s\S]*?-->", "");
+        Check("U14-1c: App.xaml NO fusiona Fluent.xaml manualmente (ThemeMode ya lo carga: sin duplicados)",
+              !appXamlSinComentarios.Contains("Fluent.xaml"));
+
+        // U14-2: los tres modos del tema nativo disponibles (Oscuro/Claro/Sistema).
+        Check("U14-2: ThemeManager mapea Dark, Light y System (seguir el tema de Windows)",
+              tm.Contains("ThemeMode.Light") && tm.Contains("ThemeMode.Dark") && tm.Contains("ThemeMode.System"));
+
+        // U14-3: 0 colores literales en las VISTAS (la apariencia proviene del Fluent
+        // nativo; solo la iconografía propia —geometrías sin color— es local).
+        var vistasDir = Path.Combine(appDir, "Views");
+        var mainWindow = Path.Combine(appDir, "MainWindow.xaml");
         static string SinComentariosXml(string xaml) =>
             System.Text.RegularExpressions.Regex.Replace(xaml, @"<!--[\s\S]*?-->", "");
         var hexEnVistas = Directory.GetFiles(vistasDir, "*.xaml")
@@ -1756,37 +1719,40 @@ Console.WriteLine("\n[U14] Sistema de temas (PR #5): tokens + contraste AA");
         if (File.Exists(mainWindow) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(mainWindow), @"Foreground=""#\d{6}"))
             hexEnVistas.Add("MainWindow.xaml");
         Check($"U14-3: CERO colores literales en vistas (hex en Views/MainWindow: {hexEnVistas.Count})", hexEnVistas.Count == 0);
+
         // U14-4: 0 emojis en XAML de la app (iconografía vectorial local).
-        var appDir = Path.GetFullPath(Path.Combine(appThemes, ".."));
-        // Emojis: BMP (2600-27BF símbolos, 2B00 flechas) + avión astral (surrogates 1F300-1FAFF).
         var emoji = new System.Text.RegularExpressions.Regex("[\u2600-\u27BF\u2B00-\u2BFF\uD83C\uD83D\uD83E]");
         var conEmojis = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories)
             .Concat(new[] { mainWindow })
             .Where(f => File.Exists(f) && emoji.IsMatch(File.ReadAllText(f)))
             .Select(Path.GetFileName).Distinct().ToList();
         Check($"U14-4: CERO emojis en XAML (hallados: {string.Join(",", conEmojis)})", conEmojis.Count == 0);
-        // U14-5: cambio de tema 100 veces sin fugas (se simula el swap de diccionarios
-        // de ThemeManager: los ResourceDictionary por URI se recrean; en la suite de
-        // plataforma (sin WPF) se verifica el PATRÓN: mismos pares key/color en cada
-        // relección y ausencia de valores huérfanos entre Dark y Light).
-        var clavesDark = System.Text.RegularExpressions.Regex.Matches(dark, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-        var clavesLight = System.Text.RegularExpressions.Regex.Matches(light, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-        Check("U14-5: Dark y Light definen el MISMO conjunto de tokens (sin huérfanos: 100 cambios estables)",
-              clavesDark.SetEquals(clavesLight) && clavesDark.Count >= 14);
-        // U14-6: persistencia — ThemeSettings usa appsettings.json con fail-open a Dark.
-        // (Se prueba la PARTE no-WPF: el contrato de par clave/valor del archivo.)
-        var appSettingsXaml = Path.GetFullPath(Path.Combine(appThemes, "..", "Themes", "ThemeManager.cs"));
-        var tmSrc = File.ReadAllText(appSettingsXaml);
-        Check("U14-6: ThemeManager/ThemeSettings presentes con persistencia appsettings.json y defecto Dark",
-              tmSrc.Contains("appsettings.json") && tmSrc.Contains("ThemeKind.Dark") && tmSrc.Contains("File.Replace"));
+
+        // U14-5: ninguna vista referencia la antigua paleta manual Brush.* — el color
+        // de la interfaz viene del Fluent nativo (herencia/DynamicResource Fluent).
+        var fuentesVistas = Directory.EnumerateFiles(vistasDir, "*.xaml")
+            .Concat(Directory.EnumerateFiles(vistasDir, "*.cs"))
+            .Concat(new[] { mainWindow, Path.Combine(appDir, "MainWindow.xaml.cs"),
+                            Path.Combine(appDir, "Controls", "AlertDialog.cs"),
+                            Path.Combine(appDir, "Converters", "DesviacionConverter.cs") });
+        var refsPaleta = fuentesVistas
+            .Where(f => File.Exists(f) && File.ReadAllText(f).Contains("Brush."))
+            .Select(Path.GetFileName).Distinct().ToList();
+        Check($"U14-5: CERO referencias a la paleta manual Brush.* (halladas en: {string.Join(",", refsPaleta)})",
+              refsPaleta.Count == 0);
+
+        // U14-6: persistencia — ThemeSettings usa appsettings.json con fail-open a Dark
+        // y acepta los tres valores (dark|light|system).
+        Check("U14-6: ThemeManager/ThemeSettings presentes con persistencia appsettings.json, defecto Dark y valor system",
+              tm.Contains("appsettings.json") && tm.Contains("ThemeKind.Dark")
+              && tm.Contains("\"system\"") && tm.Contains("File.Replace"));
     }
     else
     {
-        Skip("U14: temas no disponibles en este checkout (¿build de App ausente?)");
+        Skip("U14: ThemeManager no disponible en este checkout (¿build de App ausente?)");
     }
 }
 
-// ═════════════════════════════════════════════════════════════════
 // [U15] MODO DEMO (PR #5) — contratos reales, determinismo, totales, aislamiento
 // ═════════════════════════════════════════════════════════════════
 Console.WriteLine("\n[U15] Modo Demo (PR #5): dataset sintético con el motor REAL");
@@ -1963,8 +1929,11 @@ Console.WriteLine("\n[U16] Splash y arranque (PR #5): pasos reales, sin teatro")
         var vmPlanReal = File.ReadAllText(Path.Combine(appDir, "ViewModels", "PlanRealViewModel.cs"));
         var valesView = File.ReadAllText(Path.Combine(appDir, "Views", "ValesView.xaml.cs"));
         var mainCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"));
-        Check("U16-7a: título «— DEMO» y badge «DEMO — DATOS SINTÉTICOS» permanentes",
-              mainXaml.Contains("DEMO — DATOS SINTÉTICOS") && mainCs.Contains("TituloDemo")
+        // WPF-NATIVE-FLUENT-002 (spec §6): identificación permanente con semántica
+        // corregida — título «— DEMO» + indicador DISCRETO «Modo DEMO — datos
+        // sintéticos» en la barra de estado (sin etiqueta amarilla enorme).
+        Check("U16-7a: título «— DEMO» e indicador discreto «Modo DEMO — datos sintéticos» permanentes",
+              mainXaml.Contains("Modo DEMO — datos sintéticos") && mainCs.Contains("TituloDemo")
               && mainCs.Contains("Title = demo ? TituloDemo : TituloReal"));
         var exportador = File.ReadAllText(Path.GetFullPath(Path.Combine(appDir, "..", "DataExtractor.Modules.PlanReal", "ExportadorPlanReal.cs")));
         Check("U16-7b: exportaciones Demo con sufijo _DEMO y metadatos de origen (componente alineado)",
@@ -1979,54 +1948,123 @@ Console.WriteLine("\n[U16] Splash y arranque (PR #5): pasos reales, sin teatro")
 
 
 // ═════════════════════════════════════════════════════════════════
-// [U17] Resolución de recursos WPF (REM-001) — parte estructural en Linux;
-//       la parte WPF REAL corre en Windows (DataExtractor.exe --selftest-resources,
-//       ejecutado por el smoke: construye SplashWindow+MainWindow en STA y valida
-//       tokens+estilos+Switch+persistencia; ver RESULTADOS_WPF_SMOKE).
+// [U17] Recursos WPF Fluent nativos (REM-001 / WPF-NATIVE-FLUENT-002)
 // ═════════════════════════════════════════════════════════════════
-var asmDirRem = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural del Fluent nativo (parte Linux; WPF real = selftest Windows)");
+{
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var themesDir = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
+        "src", "DataExtractor.App", "Themes"));
+    if (Directory.Exists(themesDir))
+    {
+        var appDir = Path.GetFullPath(Path.Combine(themesDir, ".."));
+        var appXaml = File.ReadAllText(Path.Combine(appDir, "App.xaml"));
+        var csproj = File.ReadAllText(Path.Combine(appDir, "DataExtractor.App.csproj"));
+        var tm = File.ReadAllText(Path.Combine(themesDir, "ThemeManager.cs"));
 
-Console.WriteLine("\n[U17] Recursos WPF: coherencia estructural (parte Linux; WPF real = selftest Windows)");
-{    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+        // U17-1: App.xaml solo carga la iconografía propia (geometrías) — ni paletas
+        // ni Fluent.xaml manual: el tema lo carga Application.ThemeMode.
+        var appXamlActivo = System.Text.RegularExpressions.Regex.Replace(appXaml, @"<!--[\s\S]*?-->", "");
+        Check("U17-1: App.xaml fusiona únicamente Assets/Icons.xaml (iconografía, sin color/plantillas)",
+              appXamlActivo.Contains("Assets/Icons.xaml") && !appXamlActivo.Contains("Fluent.xaml")
+              && !appXamlActivo.Contains("Theme."));
+        // U17-2: la API experimental ThemeMode se usa con supresión ACOTADA (#pragma),
+        // nunca desactivando WPF0001 a nivel de proyecto.
+        Check("U17-2: WPF0001 suprimido SOLO con #pragma en ThemeManager (no NoWarn a nivel de csproj)",
+              tm.Contains("#pragma warning disable WPF0001") && tm.Contains("#pragma warning restore WPF0001")
+              && !csproj.Contains("WPF0001"));
+        // U17-3: WPF UI (biblioteca de terceros) retirada — la apariencia es 100 % nativa.
+        Check("U17-3: dependencia WPF-UI eliminada (sin FluentWindow ni paquetes de temas)",
+              !csproj.Contains("WPF-UI"));
+        // U17-4: ventana PRINCIPAL estándar: barra de título nativa de Windows
+        // (spec §4): ni WindowStyle=None ni AllowsTransparency ni WindowChrome.
+        var mwXaml = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml"));
+        var mwCs = File.ReadAllText(Path.Combine(appDir, "MainWindow.xaml.cs"));
+        var mwXamlActivo = System.Text.RegularExpressions.Regex.Replace(mwXaml, @"<!--[\s\S]*?-->", "");
+        Check("U17-4: MainWindow es System.Windows.Window estándar con chrome nativo (min/max/cerrar reales)",
+              mwXamlActivo.Contains("<Window x:Class") && !mwXamlActivo.Contains("WindowStyle=\"None\"")
+              && !mwXamlActivo.Contains("AllowsTransparency") && !mwXamlActivo.Contains("WindowChrome")
+              && !mwXamlActivo.Contains("FluentWindow"));
+        // U17-5: navegación lateral estándar (ListBox Fluent, sin plantillas manuales
+        // de nav) con los 6 módulos de la spec §5.B.
+        Check("U17-5: navegación lateral ListBox estándar (NavModulos) sin plantillas manuales de nav",
+              mwXaml.Contains("NavModulos") && mwXaml.Contains("ListBox"));
+        // U17-6 (SKIP visible): la resolución REAL con WPF solo se puede acreditar en Windows.
+        Skip("U17-6: resolución REAL WPF (construcción de ventanas en STA) = selftest Windows (--selftest-resources del smoke)");
 
-    var themesDir = Path.GetFullPath(Path.Combine(asmDirRem, "..", "..", "..", "..", "..", "src", "DataExtractor.App", "Themes"));
-    var baseX = File.ReadAllText(Path.Combine(themesDir, "Theme.Base.xaml"));
-    var darkX = File.ReadAllText(Path.Combine(themesDir, "Theme.Dark.xaml"));
-    var lightX = File.ReadAllText(Path.Combine(themesDir, "Theme.Light.xaml"));
-    // U17-1: los estilos de la FORMA NO pueden usar StaticResource Brush.* (UnsetValue
-    // garantizado si se parsean sin valores — causa raíz del crash del smoke).
-    var staticBrush = System.Text.RegularExpressions.Regex.Matches(baseX, @"StaticResource Brush\.");
-    Check($"U17-1: Theme.Base usa 0 StaticResource Brush.* (hallados {staticBrush.Count}) — DynamicResource obligatorio",
-          staticBrush.Count == 0);
-    // U17-2: los pinceles viajan como DynamicResource (re-evaluados al cambiar el tema).
-    Check("U17-2: Theme.Base consume los tokens de color vía DynamicResource (≥ 50)",
-          System.Text.RegularExpressions.Regex.Matches(baseX, @"DynamicResource Brush\.").Count >= 50);
-    // U17-3: Dark y Light siguen definiendo el MISMO conjunto (el Switch reemplaza [0]).
-    var kd = System.Text.RegularExpressions.Regex.Matches(darkX, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-    var kl = System.Text.RegularExpressions.Regex.Matches(lightX, "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-    Check("U17-3: Dark/Light con el mismo conjunto de tokens (sin huérfanos tras Switch)", kd.SetEquals(kl));
-    // U17-4: ThemeManager con orden arquitectónico [0]=valores, [1]=forma y Switch→índice 0.
-    var tm = File.ReadAllText(Path.Combine(themesDir, "ThemeManager.cs"));
-    var cuerpoApply = tm[tm.IndexOf("public static void ApplyTheme")..];
-    var finApply = cuerpoApply.IndexOf("public static string NameOf");   // siguiente miembro: corte exacto del cuerpo
-    if (finApply > 0) cuerpoApply = cuerpoApply[..finApply];
-    var posValores = cuerpoApply.IndexOf("UriOf(theme)", StringComparison.Ordinal);
-    var posForma = cuerpoApply.IndexOf("BaseUri", StringComparison.Ordinal);
-    Check("U17-4: ApplyTheme añade VALORES antes que FORMA ([0]=valores, [1]=forma)",
-          posValores >= 0 && posForma > posValores);
-    Check("U17-5: Switch reemplaza el diccionario de VALORES (dicts[0]), nunca la forma",
-          tm.Contains("dicts[0]") && !tm.Contains("dicts[1] ="));
-    // U17-6 (SKIP visible): la resolución REAL con WPF solo se puede acreditar en Windows.
-    Skip("U17-6: resolución REAL WPF (construcción de ventanas en STA) = selftest Windows (--selftest-resources del smoke)");
+        // U17-7: biblioteca de consultas visible (spec §7) con las 8 fuentes SQL integradas.
+        var consultasXaml = File.ReadAllText(Path.Combine(appDir, "Views", "ConsultasView.xaml"));
+        var consultasCs = File.ReadAllText(Path.Combine(appDir, "Views", "ConsultasView.xaml.cs"));
+        var bibliotecaCs = File.ReadAllText(Path.Combine(appDir, "Views", "BibliotecaConsultasView.xaml.cs"));
+        var espacioCs = File.ReadAllText(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml.cs"));
+        var consultaDef = File.ReadAllText(// FIX MISIÓN 008 (bug preexistente 005): la ruta apuntaba 3 niveles ARRIBA del
+            // repo (<repo>/../../Core) y File.ReadAllText crasheaba la suite (la evidencia
+            // pruebas_005.txt termina con esa stack trace en la línea 2000). Ruta real:
+            // src/DataExtractor.Core junto a DataExtractor.App.
+            Path.Combine(appDir, "..", "DataExtractor.Core", "Data", "ConsultaDefinicion.cs"));
+        Check("U17-7a: biblioteca de consultas presente (BibliotecaConsultasView) con las 8 fuentes SQL integradas",
+              consultasXaml.Contains("BibliotecaConsultasView") && bibliotecaCs.Contains("ConsultaRegistro.Consultas")
+              && consultaDef.Contains("Saldo de cuenta y centro")
+              && consultaDef.Contains("Actas de conciliación de producción")
+              && consultaDef.Contains("Inventario y gastos por centro de costo")
+              && consultaDef.Contains("Finanzas 80000")
+              && consultaDef.Contains("Ventas")
+              && consultaDef.Contains("Disponibilidad")
+              && consultaDef.Contains("Compras")
+              && consultaDef.Contains("No todo adeudo con cuenta"));
+        Check("U17-7b: «Vales de salida» no es módulo de navegación (es tarjeta de la biblioteca) y EspacioConsultaView existe",
+              !mwCs.Contains("Nombre = \"Vales de salida\"") && File.Exists(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml")));
+        Check("U17-7c: las definiciones SQL documentan objeto, origen, parámetros y filtros SIN simular que existen",
+              consultaDef.Contains("ObjetoSql") && consultaDef.Contains("SqlSelect") && consultaDef.Contains("CamposFiltrables")
+              && espacioCs.Contains("ConstruirFiltros") && espacioCs.Contains("LeerFiltros"));
+
+        // U17-8: semántica del modo Demo corregida (spec §6).
+        var inicioCs = File.ReadAllText(Path.Combine(appDir, "Views", "InicioView.xaml.cs"));
+        Check("U17-8: modo Demo identificado como «Modo DEMO — datos sintéticos» (nunca «Conectado» sin SQL)",
+              inicioCs.Contains("Modo DEMO — datos sintéticos")
+              && mwXaml.Contains("Modo DEMO — datos sintéticos")
+              && inicioCs.Contains("Sin conexión"));
+
+        // U17-9 (MISIÓN 008 — UX/UI): biblioteca con jerarquía por niveles,
+        // estados interactivos y diferenciación sin colores manuales.
+        var biblioXaml = File.ReadAllText(Path.Combine(appDir, "Views", "BibliotecaConsultasView.xaml"));
+        Check("U17-9a: tarjetas con jerarquía real (DATOS, filtros, «Validación SQL pendiente», acción «Abrir consulta»)",
+              biblioXaml.Contains("DATOS") && biblioXaml.Contains("Validación SQL pendiente")
+              && biblioXaml.Contains("Abrir consulta") && biblioXaml.Contains("Icon.Datos.Filtro"));
+        Check("U17-9b: estados interactivos hover/foco-teclado/abierta (borde+relleno, sin depender solo del color)",
+              biblioXaml.Contains("IsMouseOver") && biblioXaml.Contains("IsKeyboardFocusWithin")
+              && biblioXaml.Contains("EsActiva"));
+        Check("U17-9c: tarjetas operables por teclado, chip de entorno y taxonomía descriptiva en presentación",
+              bibliotecaCs.Contains("Tarjeta_Teclado") && bibliotecaCs.Contains("EstadoEntornoUi")
+              && bibliotecaCs.Contains("CategoriaDeId") && bibliotecaCs.Contains("MensajeVacio"));
+
+        // U17-10 (MISIÓN 008 — UX/UI): espacio de trabajo coherente con la biblioteca.
+        var espacioXaml = File.ReadAllText(Path.Combine(appDir, "Views", "EspacioConsultaView.xaml"));
+        Check("U17-10a: cabecera con identidad (icono, origen, descripción) y chip de entorno compartido",
+              espacioXaml.Contains("IconoConsulta") && espacioXaml.Contains("TxtObjetoSql")
+              && espacioXaml.Contains("TxtDescripcion") && espacioXaml.Contains("ChipEntorno")
+              && espacioCs.Contains("EstadoEntornoUi"));
+        Check("U17-10b: estados explícitos vacío/sin conexión (nunca datos ficticios como reales)",
+              espacioXaml.Contains("EstadoSinConexion") && espacioXaml.Contains("EstadoVacio")
+              && espacioCs.Contains("MostrarEstadoSegunEntorno"));
+        Check("U17-10c: tabla profesional: AutoGenerateColumns off, importes/cantidades alineados a la derecha y barra única de resultados",
+              espacioXaml.Contains("AutoGenerateColumns=\"False\"")
+              && espacioCs.Contains("EsColumnaImporte") && espacioCs.Contains("HorizontalAlignment.Right")
+              && espacioXaml.Contains("TxtInfoPagina") && !espacioXaml.Contains("PanelResumen"));
+        Check("U17-10d: sin botón «Limpiar filtros» duplicado en el panel de filtros (solo la barra de acciones)",
+              System.Text.RegularExpressions.Regex.Matches(espacioCs, "Limpiar filtros").Count == 0
+              && espacioXaml.Contains("BtnLimpiar"));
+    }
+    else Skip("U17: App no disponible en este checkout");
 }
 
-// ═════════════════════════════════════════════════════════════════
 // [U18] Activación REAL del entorno Demo desde el splash (REM-001 Fase C)
 // ═════════════════════════════════════════════════════════════════
 Console.WriteLine("\n[U18] Activación Demo: efecto REAL (proveedor activo antes de construir ventanas)");
 {
     // Efecto REAL de pulsar «Probar Demo»: la transición centralizada que el splash
     // ejecuta ANTES de construir MainWindowViewModel/MainWindow.
+    var asmDirRem = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
     DataExtractor.Platform.Runtime.EntornoFactory.ActivarDesdeSplash(true);
     var st = DataExtractor.Platform.Runtime.AppState.Instance;
     Check("U18-1: tras «Probar Demo» el Modo efectivo es DEMO", st.Modo == DataExtractor.Platform.Runtime.ModoApp.Demo);
@@ -2282,90 +2320,69 @@ Console.WriteLine("\n[U23] Transición de entornos: Demo→Real limpia el estado
 
 
 // ═════════════════════════════════════════════════════════════════
-// [U24] ACCESIBILIDAD DE CONTRASTE (REV-001) — cálculo WCAG + pares por superficie
+// [U24] WCAG: fórmula y sanidad + verificación estática del esquema nativo
 // ═════════════════════════════════════════════════════════════════
-Console.WriteLine("\n[U24] Accesibilidad de contraste (REV-001): WCAG sobre tokens reales");
+Console.WriteLine("\n[U24] WCAG: sanidad del cálculo + esquema de color Fluent nativo (WPF-NATIVE-FLUENT-002)");
 {
-    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
-    var appThemes = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..",
-        "src", "DataExtractor.App", "Themes"));
-    var fDark = Path.Combine(appThemes, "Theme.Dark.xaml");
-    var fLight = Path.Combine(appThemes, "Theme.Light.xaml");
-    if (File.Exists(fDark) && File.Exists(fLight))
+    // U24-1: sanidad de la FÓRMULA WCAG (invariante, independiente del tema).
+    static double Lum24((byte r, byte g, byte b) c)
     {
-        var dark = File.ReadAllText(fDark);
-        var light = File.ReadAllText(fLight);
+        double F(double v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+        return 0.2126 * F(c.r) + 0.7152 * F(c.g) + 0.0722 * F(c.b);
+    }
+    static double Ratio24(string a, string b)
+    {
+        (byte, byte, byte) H(string h) { h = h.Trim().TrimStart('#'); return (Convert.ToByte(h[..2], 16), Convert.ToByte(h[2..4], 16), Convert.ToByte(h[4..6], 16)); }
+        var l1 = Lum24(H(a)); var l2 = Lum24(H(b));
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
+    Check("U24-1a: WCAG sanity #000000/#FFFFFF = 21.00", Math.Abs(Ratio24("#000000", "#FFFFFF") - 21.0) < 0.01);
+    Check("U24-1b: WCAG sanity blanco/negro simétrico = 21:1", Math.Abs(Ratio24("#FFFFFF", "#000000") - 21.0) < 0.01);
+    Check("U24-1c: el par defectuoso ORIGINAL (negro/superficie oscura) es detectado por el cálculo",
+          Ratio24("#000000", "#0D1117") < 4.5);
 
-        static double Lum24(string h)
+    var asmDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+    var appRoot = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.App"));
+    if (Directory.Exists(appRoot))
+    {
+        // U24-2: la tinta y los fondos provienen del Fluent NATIVO: en las vistas NO
+        // hay Foreground/Background con hex ni con la antigua paleta manual.
+        var vistasXaml = Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.xaml")
+            .Concat(new[] { Path.Combine(appRoot, "MainWindow.xaml") });
+        var manual = vistasXaml
+            .Where(f2 => !f2.EndsWith("SplashWindow.xaml"))
+            .Select(f2 => (f2, c: File.ReadAllText(f2)))
+            .Where(kv => System.Text.RegularExpressions.Regex.IsMatch(kv.c, "(Foreground|Background)=\"(Brush\\.|#)"))
+            .Select(kv => Path.GetFileName(kv.f2)).ToList();
+        Check($"U24-2: CERO Foreground/Background manuales (hex o paleta propia) en vistas: {manual.Count}", manual.Count == 0);
+
+        // U24-3: colores semánticos usados en C# = recursos Fluent (SystemFillColor*),
+        // sin literales hex ni pinceles del tema anterior.
+        var csSemantico = new[] {
+                Path.Combine(appRoot, "MainWindow.xaml.cs"),
+                Path.Combine(appRoot, "Views", "ConexionesView.xaml.cs"),
+                Path.Combine(appRoot, "Controls", "AlertDialog.cs"),
+                Path.Combine(appRoot, "Converters", "DesviacionConverter.cs") }
+            .Where(File.Exists).ToList();
+        var malSemantico = csSemantico.Where(f2 =>
         {
-            h = h.Trim().TrimStart('#');
-            double F(double v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
-            return 0.2126 * F(Convert.ToInt32(h[..2], 16)) + 0.7152 * F(Convert.ToInt32(h[2..4], 16)) + 0.0722 * F(Convert.ToInt32(h[4..6], 16));
-        }
-        static double Ratio24(string a, string b)
-        {
-            var l1 = Lum24(a); var l2 = Lum24(b);
-            return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
-        }
-        static string Val24(string xaml, string token)
-        {
-            var m = System.Text.RegularExpressions.Regex.Match(xaml,
-                $"x:Key=\"{token}\"[^>]*Color=\"(#[0-9A-Fa-f]{{6}})\"");
-            return m.Groups[1].Value;
-        }
-        string T((string dark, string light) par, string token) => Val24(par.dark, token) is var v && v.Length == 7 ? v : Val24(par.light, token);
+            var c = File.ReadAllText(f2);
+            return !c.Contains("SystemFillColor") || c.Contains("ColorConverter.ConvertFromString");
+        }).ToList();
+        Check($"U24-3: colores semánticos de code-behind tomados de recursos Fluent (SystemFillColor*), sin hex", malSemantico.Count == 0);
 
-        // U24-1: SANITY del cálculo WCAG (valores canónicos WCAG: negro/blanco = 21:1).
-        CheckEq("U24-1a: WCAG sanity #000000/#FFFFFF = 21.00", (decimal)Math.Round(Ratio24("#000000", "#FFFFFF"), 2), 21.00m, 0.01m);
-        Check("U24-1b: WCAG sanity blanco/negro simétrico = 21:1", Math.Abs(Ratio24("#FFFFFF", "#000000") - 21.0) < 0.01);
-        // Par del defecto original: negro puro sobre Surface Dark #0D1117 debe medirse < 4.5.
-        Check("U24-1c: el par defectuoso ORIGINAL (negro/superficie oscura) es detectado por el cálculo",
-              Ratio24("#000000", "#0D1117") < 4.5);
+        // U24-4 (SKIP visible): la medición REAL de contraste sobre el árbol visual
+        // (ambos temas) la ejecuta el selftest de Windows (--selftest-contraste).
+        Skip("U24-4: contraste REAL medido sobre el árbol visual en ambos temas = selftest Windows (--selftest-contraste)");
 
-        // U24-2: TODOS los tokens de texto sobre TODAS las superficies en ambos temas.
-        var pares = new (string tema, string xaml, string[] textos, string[] fondos)[]
-        {
-            ("DARK", dark,  new[]{ "Brush.Text", "Brush.TextSecondary" }, new[]{ "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.SurfaceAlt", "Brush.AccentSurface" }),
-            ("LIGHT", light, new[]{ "Brush.Text", "Brush.TextSecondary" }, new[]{ "Brush.Background", "Brush.Surface", "Brush.SurfaceElevated", "Brush.SurfaceAlt", "Brush.AccentSurface" }),
-        };
-        int malos = 0;
-        foreach (var (tema, xaml, textos, fondos) in pares)
-            foreach (var t in textos)
-            {
-                var fg = Val24(xaml, t);
-                foreach (var f in fondos)
-                {
-                    var bg = Val24(xaml, f);
-                    if (bg.Length != 7 || fg.Length != 7) continue;
-                    if (Ratio24(fg, bg) < 4.5) malos++;
-                }
-            }
-        Check($"U24-2: tokens de texto ≥ 4.5:1 sobre TODAS las superficies en ambos temas (pares fallando: {malos})", malos == 0);
-
-        // U24-3: pares de acción/estado (componentes: ≥ 3:1; texto sobre el componente: ≥ 4.5:1).
-        var onAccD = Ratio24(Val24(dark, "Brush.OnAccent"), Val24(dark, "Brush.Accent"));
-        var onAccL = Ratio24(Val24(light, "Brush.OnAccent"), Val24(light, "Brush.Accent"));
-        var onWarnD = Ratio24(Val24(dark, "Brush.OnWarning"), Val24(dark, "Brush.Warning"));
-        var onWarnL = Ratio24(Val24(light, "Brush.OnWarning"), Val24(light, "Brush.Warning"));
-        Check("U24-3a: OnAccent/Accent ≥ 4.5:1 en Dark y Light", onAccD >= 4.5 && onAccL >= 4.5);
-        Check("U24-3b: OnWarning/Warning ≥ 4.5:1 en Dark y Light", onWarnD >= 4.5 && onWarnL >= 4.5);
-
-        // U24-4: estado Success (texto) sobre AccentSurface (fondo del mensaje ok) — la
-        // pareja que REV-001 encontró en 4.14:1 con el verde antiguo.
-        Check("U24-4: Success/AccentSurface ≥ 4.5:1 (fix REV-001 del par 4.14:1)",
-              Ratio24(Val24(dark, "Brush.Success"), Val24(dark, "Brush.AccentSurface")) >= 4.5);
-
-        // U24-5: el token Overlay NUEVO existe en ambos temas y es semitransparente
-        // (alpha 0xD9 = 85%: scrim que preserva el fondo del tema).
-        var ovD = System.Text.RegularExpressions.Regex.Match(dark, "x:Key=\"Brush.Overlay\"[^>]*Color=\"(#[0-9A-Fa-f]{8})\"");
-        var ovL = System.Text.RegularExpressions.Regex.Match(light, "x:Key=\"Brush.Overlay\"[^>]*Color=\"(#[0-9A-Fa-f]{8})\"");
-        Check("U24-5: Brush.Overlay semitransparente por tema (8 hex, alpha ≠ FF) — antes #B3FFFFFF fijo",
-              ovD.Success && ovL.Success
-              && ovD.Groups[1].Value[..3] == "#D9" && ovL.Groups[1].Value[..3] == "#D9");
+        // U24-5: el overlay de carga es un scrim del color de fondo del tema Fluent
+        // (ApplicationBackgroundBrush con opacidad), no un color fijo.
+        var valesXaml = File.ReadAllText(Path.Combine(appRoot, "Views", "ValesView.xaml"));
+        Check("U24-5: overlay de carga con ApplicationBackgroundBrush translúcido (scrim del tema activo)",
+              valesXaml.Contains("ApplicationBackgroundBrush") && valesXaml.Contains("Opacity=\"0.82\""));
 
         // U24-6 (DEF-06 de la auditoría): regex de literales AMPLIADO a 8 dígitos y
         // escaneando también el code-behind de las vistas.
-        var appRoot = Path.GetFullPath(Path.Combine(asmDir, "..", "..", "..", "..", "..", "src", "DataExtractor.App"));
         var fuentes = Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.xaml")
             .Concat(Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.cs"))
             .Concat(new[] { Path.Combine(appRoot, "MainWindow.xaml"), Path.Combine(appRoot, "MainWindow.xaml.cs") })
@@ -2374,25 +2391,22 @@ Console.WriteLine("\n[U24] Accesibilidad de contraste (REV-001): WCAG sobre toke
         foreach (var f2 in fuentes)
         {
             var c = File.ReadAllText(f2);
-            foreach (var m in System.Text.RegularExpressions.Regex.Matches(c, @"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"))
-                hexEnVistas.Add($"{Path.GetFileName(f2)}:{m}");
+            foreach (var mm in System.Text.RegularExpressions.Regex.Matches(c, @"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"))
+                hexEnVistas.Add($"{Path.GetFileName(f2)}:{mm}");
         }
-        // Excepciones documentadas: SplashWindow.xaml conserva el degradado del logo del PR#4.
         Check($"U24-6: CERO colores hex literales en vistas+code-behind (regex 6-8 dígitos): {hexEnVistas.Count} hallados",
               hexEnVistas.Count == 0);
         foreach (var h in hexEnVistas.Take(5)) Console.WriteLine($"      {h}");
 
-        // U24-7: herencia de Foreground — TODAS las vistas fijan TextElement.Foreground
-        // en la raíz (la causa raíz del defecto reportado: default negro heredado).
-        var vistasXaml = Directory.EnumerateFiles(Path.Combine(appRoot, "Views"), "*.xaml")
-            .Concat(new[] { Path.Combine(appRoot, "MainWindow.xaml") });
-        var sinHerencia = vistasXaml.Where(f2 =>
-            !f2.EndsWith("SplashWindow.xaml") &&
-            !File.ReadAllText(f2).Contains("TextElement.Foreground")).ToList();
-        Check($"U24-7: TODAS las vistas+MainWindow fijan TextElement.Foreground en la raíz (sin herencia: {sinHerencia.Count})",
-              sinHerencia.Count == 0);
+        // U24-7: la tinta de los textos viene del tema Fluent (herencia de los
+        // estilos nativos o DynamicResource TextFillColor*): sin Foreground fijo.
+        var sinTema = vistasXaml
+            .Where(f2 => !f2.EndsWith("SplashWindow.xaml"))
+            .Where(f2 => File.ReadAllText(f2).Contains("TextElement.Foreground=\"Black\""))
+            .Select(Path.GetFileName).ToList();
+        Check($"U24-7: textos con tinta del tema Fluent (sin Foreground negro fijo: {sinTema.Count})", sinTema.Count == 0);
     }
-    else Skip("U24: temas no disponibles en este checkout");
+    else Skip("U24: App no disponible en este checkout");
 }
 
 // ═════════════════════ RESUMEN ═════════════════════
