@@ -1469,7 +1469,9 @@ public static class DispRes009 {
                         Save-Evidence "artifacts_014_nav_dashboards.txt" $r.out
                         if ($r.code -eq 0) {
                             Start-Sleep -Seconds 2
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Abrir dashboard Seguimiento Contable Versat', '-a', $procIdD, '--type', 'Button')
+                            # [16] persistió la copia «(copia)»: abrir LA COPIA evita la ambigüedad
+                            # de prefijo con el botón de la plantilla del sistema (dos «Abrir dashboard…»).
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Abrir dashboard Seguimiento Contable Versat (copia)', '-a', $procIdD, '--type', 'Button')
                             Save-Evidence "artifacts_014_abrir.txt" $r.out
                             if ($r.code -eq 0) {
                                 Start-Sleep -Seconds 2
