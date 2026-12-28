@@ -1,0 +1,23 @@
+
+════════════════════════════════════════════
+
+════════════════════════════════════════════
+
+═══ FASE MOTOR CONTABLE — clasificador, jerarquía y saldos vs SQL directo (misión 014 §10) ═══
+  [OK]      carga del modelo: 15,722 agregados (cuenta×año×mes×cierre) en UNA consulta · inicio histórico dinámico = 2019
+  [OK]      cobertura exacta del agregado: Σ importes del modelo = Σ de la vista (0.00; 87,142 registros originales representados)
+  [OK]      PRUEBA A (900 · 2022 · ordinarios sin cierre): sistema -175,931,098.07 ≡ Excel/SQL -175,931,098.07 — SIGNO NEGATIVO conservado
+  [OK]      PRUEBA B (reales a 2022/09, cierres+ordinarios): 7/7 exactas [034=-30.45 · 101=18,936.34 · 700=13,256,986.36 · 810=-10,928,152.91 · 900=140,237,482.39 · 999=0.00 · 600=-6,560,000.00]
+  [OK]      regla 5.1: cierres de TODOS los años anteriores a 2022 sumados (0.00) — inicio histórico dinámico, sin años fijos
+  [OK]      PRUEBA C (jerarquía): 700 virtual con 5 hijas = -103,147.26 · 725 virtual con 6 hijas = 267,319.51 · 731 virtual con 8 hijas = 2,006,131.25 — total general 0.00 = Σ registros (SIN doble contabilización)
+  [OK]      PRUEBA D (memorándum): neto 0xx histórico = -1,357.08 ≡ SQL directo (regla configurable del cuadre)
+  [OK]      PRUEBA D2 (cuadre memorándum mensual): 2022 CUMPLE (0.00 ≡ SQL) · 2026/11 INCUMPLE con -1,357.08 (≡ SQL -1,357.08) — INCIDENCIA REAL en el año abierto
+  [OK]      PRUEBA E (710–799 individual): 6 cuentas evaluadas POR SEPARADO, todas ≡ SQL (6 verificadas; 0 incumplen)
+  [OK]      PRUEBA F (inicio histórico variable): base que empieza en 2022 → inicio detectado 2022, saldo 13,256,986.36 solo con movimientos propios (sin años fijos)
+  [OK]      PRUEBA F2: el inicio configurado no inventa cierres ausentes (solo restringe el rango)
+  [OK]      clasificación por prefijo/nomenclador 494-2016: 8/8 códigos reales clasificados (memorándum/reales/nominales con tipo de cálculo correcto)
+  [OK]      nomenclador oficial: la 900 (Ventas, 50.2) es ACREEDORA según Resolución 494/2016 (naturaleza ≠ signo almacenado)
+  [OK]      KPI componente 900 · 2022: -175,931,098.07 ≡ SQL (serie de 12 meses, variación -15,720,073.22)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 014 [motor]: 14 OK · 0 FALLOS

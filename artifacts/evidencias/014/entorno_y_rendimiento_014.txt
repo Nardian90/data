@@ -1,0 +1,16 @@
+== MISIÓN 014 — entorno y rendimiento (2026-12-29) ==
+Motor: SQL Server 2022 Developer 16.0.4335.5 sin root (user namespaces) · base PacoCabrera restaurada · dataextractor_ro solo lectura · SHA-256 del backup idéntico al documentado
+Nomenclador: OCR (tesseract) de la Gaceta Oficial 64 págs (Resolución 494/2016) → 234 rangos de cuenta + 264 subcuentas oficiales
+
+== Rendimiento del motor (medido) ==
+Carga del modelo (1 consulta agregada, 15 722 filas): 1 486 ms — inicio histórico detectado 2019
+Catálogo (5 componentes): 5 ms
+Evolución de cuenta 900 (KPI): 11 ms · saldos reales: 16 ms · resultado nominal: 2 ms
+Control 710–799 individual (6 cuentas, 2 incumplen en 2026/11): 15 ms
+Cuadre memorándum: 7 ms (2026/11 → Incumple −1 357,08: incidencia real)
+Jerarquía completa (154 generales, 688 nodos): 19 ms · serie mensual: 11 ms
+Cancelación: OperationCanceledException observada
+
+== Semántica de cierres verificada en los datos ==
+cierre(N) = −Σ ordinarios(N): 7000050 cierre2021=+91 782 423,24 = −ordinarios2021; 9000020 cierre2019=+23 613 195,42
+2026 es año abierto: 0 filas de cierre (correcto)

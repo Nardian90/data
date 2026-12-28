@@ -1,0 +1,101 @@
+══════════ PRUEBAS ESTRUCTURALES — MISIÓN 005 (sin SQL Server) ══════════
+  [OK]   S1 ConceptosDialog usa TryFindResource (no FindResource) TryFindResource presente
+  [OK]   S1 ConceptosDialog tiene estilo fallback fallback style presente
+  [OK]   S2 Sin parámetros [@param] en ConsultaDefinicion limpio
+  [OK]   S2 Parámetros @Cuenta válidos 
+  [OK]   S2 Parámetros @FechaIni/@FechaFin válidos 
+  [OK]   S3 ConsultaEjecutor usa Parametros para @Skip/@Take 
+  [OK]   S3 ConsultaEjecutor sin .Replace de @Skip/@Take 
+  [OK]   S4: 8 consultas registradas en ConsultaRegistro registradas=8
+  [OK]   S5 EspacioConsultaView mapea _desde → Ini mapeo de fecha desdel presente
+  [OK]   S5 EspacioConsultaView mapea _hasta → Fin mapeo de fecha hasta presente
+
+[S] RESULTADO ESTRUCTURAL: 10 OK · 0 FALLOS
+Oráculo no encontrado: modo ESTRUCTURAL. Copie tests/DataExtractor.Tests/oracle.example.json como oracle.local.json para activar las comprobaciones exactas.
+════════ PRUEBAS DATAEXTRACTOR — CAPA CORE ════════
+Inicio: 2026-12-29 05:19:17
+
+[T1] Conexión e información del motor
+  [OK]   Conexión establecida base=PacoCabrera
+  [OK]   Versión del motor obtenida Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64)
+  [OK]   Usuario conectado dataextractor_ro
+  [OK]   Collation SQL_Latin1_General_Pref_CP850_CI_AS
+  [OK]   Nivel compatibilidad nivel 150
+
+[T2] Verificación de esquema (19 tablas)
+  [OK]   Tablas requeridas presentes 19/19
+  [OK]   inv_documento con datos 54,024 filas
+
+[T3] Rango histórico
+  [OK]   Rango de fechas 30/06/2019 → 30/11/2026
+
+[T4] Catálogos dinámicos
+  [OK]   Conceptos de salida cargados 107 conceptos
+  [OK]   Concepto 2121 presente (Vale salida almacenes) 2121
+  [OK]   Almacenes cargados 18 almacenes
+  [OK]   Usuarios cargados 74 usuarios
+
+[T5] MODO A — histórico completo (2019-06-01 → 2026-11-30)
+  [OK]   Total líneas [estructural] 150,599 150,599
+  [OK]   Total vales [estructural] 41,366 41,366
+  [OK]   Recursos distintos [estructural] 29,810 29,810
+  [OK]   Suma cantidad [estructural] 10,821,097.1565 10,821,097.1565
+  [OK]   Suma importe CUP [estructural] 3,199,019,009.28 3,199,019,009.2800
+  [OK]   Suma importe MLC > 0 54,907,476.96
+
+[T6] Inclusión del último día (2026-11-30)
+  [OK]   Líneas del último día [estructural] 75 75
+  [OK]   Vales del último día [estructural] 20 20
+
+[T7] Paginación OFFSET/FETCH
+  [OK]   Página 1 = 200 filas (o el resto del histórico) 200 filas
+  [OK]   Primera fila dentro del rango 01/07/2019
+  [OK]   Página 2 = 200 filas (o vacía si no hay más) 200 filas
+  [OK]   Sin solape entre páginas 
+  [OK]   Última página parcial correcta 199 filas (esperadas 199)
+
+[T8] Filtros
+  [OK]   Filtro recurso (11049/) 72 líneas
+  [OK]   Filtro recurso: 1 solo recurso 
+  [OK]   Filtro almacén (0103) 52,641
+  [OK]   Filtro conceptos {2,178} 1,527
+  [OK]   Suma subconjunto ≤ total 1,527 ≤ 150,599
+  [OK]   Filtro estado Confirmado 150,598
+  [OK]   Filtros combinados (almacén + concepto) 51,703
+
+[T9] Regla de signos (cantidad × tipo × −1)
+  [OK]   Salidas con cantidad positiva min=0.0600, max=758.0000
+  [OK]   Importes CUP con signo coherente min=0.00
+
+[T10] MODO B — vista original AInvGastoCCostoAlmacen
+  [OK]   Vista ejecutable 200 filas
+  [OK]   Vista devuelve filas 200 filas (primeras 200)
+  [OK]   Comparación sin error de vista 
+  [OK]   Líneas externa [estructural] 106,356 106,356
+  [OK]   Líneas vista [estructural] 106,354 106,354
+  [OK]   Claves coincidentes [estructural] 106,354 106,354
+  [OK]   Solo en externa [estructural] 2 2
+  [OK]   Solo en vista [estructural] 0 0
+        Sumas externa: cant=7,915,977.02 imp=517,969,587.25
+        Sumas vista:   cant=7,915,973.32 imp=517,969,587.25
+        Diferencias detalladas: 2
+
+[T11] Exportaciones (flujo, sin cargar todo en memoria)
+  [OK]   CSV creado 
+  [OK]   CSV filas = líneas del último día 75 filas
+  [OK]   CSV cabeceras correctas 
+  [OK]   CSV con BOM UTF-8 
+  [OK]   XLSX creado 
+  [OK]   XLSX filas = líneas del último día 75 filas
+  [OK]   XLSX estructura válida (SheetData) 
+  [OK]   XLSX histórico completo (flujo SAX) 150,599 filas, 6851 KB
+
+[T12] Cancelación de consulta
+  [OK]   Cancelación funciona (OperationCanceledException)
+
+[T13] Seguridad — la base no se modifica
+  [OK]   Totales idénticos tras todas las operaciones 
+
+════════════════════════════════════════════
+RESULTADO INTEGRACIÓN: 52 OK · 0 FALLOS
+Fin: 2026-12-29 05:20:26

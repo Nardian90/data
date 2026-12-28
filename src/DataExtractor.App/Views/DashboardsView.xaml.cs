@@ -57,6 +57,11 @@ public partial class DashboardsView : UserControl
     private readonly Dictionary<string, (object Datos, string Tipo)> _datosWidget = new();
     private DashboardEditorView? _editor;
     private DetalleWidgetView? _detalle;
+    private DetalleComponenteView? _detalleComponente;
+    private readonly DataExtractor.Core.Contabilidad.CatalogoComponentes _catalogoComponentes = new();
+    private readonly DataExtractor.Core.Contabilidad.EvaluadorComponentes _evaluadorComponentes = new();
+    private DataExtractor.Core.Contabilidad.DatosContables? _datosContables;
+    private DataExtractor.Core.Contabilidad.MotorContableSql? _motorContableSql;
 
     // ── filtros: estado aplicado vs pendiente (P1: aplicar por pasos, cancelar cambios) ──
     private readonly FiltrosDashboard _filtrosAplicados = new();
@@ -112,6 +117,12 @@ public partial class DashboardsView : UserControl
         });
         _galeriaEstado = new TextBlock { FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0), Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
         cab.Children.Add(_galeriaEstado);
+        var filaBotonesGaleria = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        var btnCatalogoGaleria = new Button { Content = "Catálogo de componentes", Padding = new Thickness(10, 4, 10, 4), FontSize = 11, ToolTip = "KPI y Cuadres configurables (misión 014)" };
+        btnCatalogoGaleria.SetValue(AutomationProperties.NameProperty, "Abrir catálogo de componentes");
+        btnCatalogoGaleria.Click += (_, _) => AbrirCatalogoComponentes();
+        filaBotonesGaleria.Children.Add(btnCatalogoGaleria);
+        cab.Children.Add(filaBotonesGaleria);
         dock.Children.Add(cab);
 
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -318,6 +329,10 @@ public partial class DashboardsView : UserControl
         var btnActualizar = new Button { Content = "Actualizar", Padding = new Thickness(12, 6, 12, 6), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 0) };
         btnActualizar.Click += (_, _) => _ = RefrescarAsync();
         acciones.Children.Add(btnActualizar);
+        var btnComponentes = new Button { Content = "Catálogo de componentes", Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 8, 0), ToolTip = "KPI y Cuadres configurables (misión 014)" };
+        btnComponentes.SetValue(AutomationProperties.NameProperty, "Abrir catálogo de componentes");
+        btnComponentes.Click += (_, _) => AbrirCatalogoComponentes();
+        acciones.Children.Add(btnComponentes);
         var btnEditar = new Button { Content = "Editar", Padding = new Thickness(12, 6, 12, 6) };
         btnEditar.Click += (_, _) => EntrarEnEdicion();
         acciones.Children.Add(btnEditar);
@@ -663,6 +678,15 @@ public partial class DashboardsView : UserControl
             var ej = EjercicioSeleccionado;
             var per = PeriodoSeleccionado;
 
+            // MISIÓN 014: modelo contable compartido por los componentes del catálogo
+            // (UNA consulta agregada para todos los KPI/cuadres/jerarquía del dashboard)
+            if (_plantillaActiva.Widgets.Any(w => w.Visible && w.ComponenteId is { Length: > 0 }))
+            {
+                _motorContableSql ??= new DataExtractor.Core.Contabilidad.MotorContableSql(AppState.Instance.CadenaConexionActiva!);
+                _datosContables = await _motorContableSql.CargarAsync(_filtrosAplicados.Analiticos, ct);
+                consultas++;
+            }
+
             // una consulta por (definición, filtros efectivos): los widgets que heredan
             // comparten resultado; los de filtros propios consultan aparte (misión §8/§25)
             var clavesUnicas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -716,12 +740,151 @@ public partial class DashboardsView : UserControl
         }
     }
 
+    // ═════════════════ COMPONENTES DEL CATÁLOGO (MISIÓN 014 §9) ═════════════════
+
+    /// <summary>Renderiza un widget de componente: KPI (tarjeta con variación) o Cuadre
+    /// (estado con severidad; evaluación individual cuando el modo lo exige, §7.2).</summary>
+    private void RenderizarComponente(InstanciaWidget w, ContentControl contenido)
+    {
+        var comp = _catalogoComponentes.Listar().FirstOrDefault(c => c.Id == w.ComponenteId);
+        if (comp is null)
+        {
+            contenido.Content = new TextBlock { Text = "Componente no encontrado en el catálogo (puede haber sido eliminado).", Opacity = 0.7, TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+            return;
+        }
+        if (!comp.Activo)
+        {
+            contenido.Content = new TextBlock { Text = "Componente inactivo.", Opacity = 0.7, FontSize = 11.5 };
+            return;
+        }
+        if (_datosContables is null)
+        {
+            contenido.Content = new TextBlock { Text = "Sin datos contables cargados (conexión).", Opacity = 0.7, FontSize = 11.5 };
+            return;
+        }
+        var sp = new StackPanel();
+        var ver = new Button { Content = "Ver detalle →", Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 3, 8, 3), FontSize = 10.5 };
+        ver.SetValue(AutomationProperties.NameProperty, $"Abrir detalle del componente {comp.Nombre}");
+        ver.Click += (_, _) => AbrirDetalleComponente(comp);
+
+        if (comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi)
+        {
+            var r = _evaluadorComponentes.EvaluarKpi(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado);
+            if (r.Error != null)
+            {
+                contenido.Content = new TextBlock { Text = "Error: " + r.Error, Opacity = 0.7 };
+                return;
+            }
+            sp.Children.Add(new TextBlock { Text = (r.Valor ?? 0m).ToString("N2", CultureInfo.CurrentCulture), FontSize = 26, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = $"Valor a {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)} {EjercicioSeleccionado}", FontSize = 11, Opacity = 0.75 });
+            sp.Children.Add(new TextBlock
+            {
+                Text = r.VariacionAbsoluta is { } v ? $"Variación: {v.ToString("N2", CultureInfo.CurrentCulture)} ({r.VariacionPorcentual:0.##}%)" : "Variación: sin base anterior",
+                FontSize = 11, Opacity = 0.75,
+            });
+            if (r.VariacionAbsoluta is { } v2 && v2 < 0)
+                ((TextBlock)sp.Children[^1]).Foreground = new SolidColorBrush(Color.FromRgb(196, 43, 28));
+        }
+        else if (comp.ModoCuentaIndividual)
+        {
+            // §7.2: cada cuenta por separado, incumplidas visibles sin saturar
+            var rs = _evaluadorComponentes.EvaluarCuadreIndividual(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado);
+            var incumplen = rs.Where(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple).ToList();
+            var sinDatos = rs.Count(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes);
+            var tb = new TextBlock
+            {
+                Text = $"{rs.Count - sinDatos - incumplen.Count}/{rs.Count} cuentas cumplen · {incumplen.Count} incumplen" + (sinDatos > 0 ? $" · {sinDatos} sin datos" : ""),
+                FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2),
+                Foreground = incumplen.Count == 0 ? (Brush?)TryFindResource("SystemFillColorSuccessBrush") : new SolidColorBrush(Color.FromRgb(196, 43, 28)),
+            };
+            sp.Children.Add(tb);
+            sp.Children.Add(new TextBlock { Text = $"Cuentas {comp.RangoDesde}–{comp.RangoHasta} evaluadas individualmente al cierre de {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)}", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            if (incumplen.Count > 0)
+                sp.Children.Add(new TextBlock
+                {
+                    Text = "Incumplen: " + string.Join(", ", incumplen.Select(x => $"{x.Cuenta} ({x.Resultado.Obtenido:N2})")),
+                    FontSize = 10.5, Foreground = new SolidColorBrush(Color.FromRgb(196, 43, 28)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
+                });
+            sp.Children.Add(new TextBlock { Text = $"Severidad {comp.Severidad} · tolerancia {comp.Tolerancia:0.##}", FontSize = 10.5, Opacity = 0.65 });
+        }
+        else
+        {
+            var r = _evaluadorComponentes.EvaluarCuadre(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado);
+            var color = r.Estado switch
+            {
+                DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple => (Brush?)TryFindResource("SystemFillColorSuccessBrush"),
+                DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple => new SolidColorBrush(Color.FromRgb(196, 43, 28)),
+                _ => (Brush?)TryFindResource("TextFillColorSecondaryBrush"),
+            };
+            sp.Children.Add(new TextBlock { Text = r.Estado.ToString(), FontSize = 24, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), Foreground = color });
+            sp.Children.Add(new TextBlock { Text = $"esperado {r.Esperado:N2} · obtenido {r.Obtenido:N2} · diferencia {r.Diferencia:N2} (tolerancia {comp.Tolerancia:0.##})", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.ErrorCalculo && r.Error != null)
+                sp.Children.Add(new TextBlock { Text = r.Error, FontSize = 10.5, Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = $"Severidad {comp.Severidad} · {comp.Frecuencia}", FontSize = 10.5, Opacity = 0.65 });
+        }
+        sp.Children.Add(ver);
+        contenido.Content = sp;
+    }
+
+    private void AbrirCatalogoComponentes()
+    {
+        var vista = new CatalogoComponentesView(
+            VolverADesdeDetalle,
+            comp =>
+            {
+                // añade el componente como widget del dashboard actual (misión §8.10)
+                if (_plantillaActiva is null) return;
+                var destino = _plantillaActiva;
+                if (destino.EsSistema)
+                {
+                    destino = destino.Clonar(Guid.NewGuid().ToString("N"), destino.Nombre + " (copia)", "Personal");
+                    _store.Guardar(destino);
+                    _plantillaActiva = destino;
+                }
+                destino.Widgets.Add(new InstanciaWidget
+                {
+                    DefinicionId = "componente",
+                    ComponenteId = comp.Id,
+                    Visualizacion = WidgetTipo.Tabla,
+                    Titulo = comp.Nombre,
+                    Subtitulo = comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi ? "KPI del catálogo" : "Cuadre del catálogo",
+                    Columna = 0,
+                    Fila = destino.Widgets.Count == 0 ? 0 : destino.Widgets.Max(x => x.Fila) + 1,
+                    AnchoColumnas = comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi ? 3 : 6,
+                    AltoFilas = 1,
+                });
+                _store.Guardar(destino);
+                Notificar($"Componente «{comp.Nombre}» añadido al dashboard como widget.");
+                AbrirPlantilla(destino);
+            });
+        Raiz.Children.Clear();
+        Raiz.Children.Add(vista);
+    }
+
+    private void AbrirDetalleComponente(DataExtractor.Core.Contabilidad.ComponenteAnalitico comp)
+    {
+        if (_datosContables is null || _motorContableSql is null) { Notificar("El detalle requiere el modelo contable cargado (conexión).", "aviso"); return; }
+        _detalle?.Detener();
+        _detalleComponente = new DetalleComponenteView(comp, EjercicioSeleccionado, PeriodoSeleccionado, _datosContables, _motorContableSql, VolverADesdeDetalle)
+        { Margin = new Thickness(0) };
+        Raiz.Children.Clear();
+        Raiz.Children.Add(_detalleComponente);
+    }
+
     private ProveedorCache CacheDe(InstanciaWidget w) =>
         _cache.TryGetValue(w.DefinicionId + "|" + FiltrosEfectivos(w).Resumen(), out var c) ? c : new ProveedorCache();
 
     private void RenderizarWidget(InstanciaWidget w, FrameworkElement host, ProveedorAnaliticoSql prov, CancellationToken ct)
     {
         var (_, contenido) = ((InstanciaWidget, ContentControl))((Border)host).Tag;
+
+        // MISIÓN 014 §9: widget de COMPONENTE del catálogo unificado (KPI o Cuadre)
+        if (w.ComponenteId is { Length: > 0 })
+        {
+            RenderizarComponente(w, contenido);
+            return;
+        }
+
         var cache = CacheDe(w);
 
         switch (w.Visualizacion)
@@ -967,7 +1130,7 @@ public partial class DashboardsView : UserControl
 
     private void VolverADesdeDetalle()
     {
-        if (_plantillaActiva is null) return;
+        if (_vista is null || _plantillaActiva is null) { CargarGaleria(); return; }
         // regreso sin reconsultar: el contexto (filtros + resultados) se conserva en memoria
         Raiz.Children.Clear();
         Raiz.Children.Add(_vista);

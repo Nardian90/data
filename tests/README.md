@@ -96,3 +96,16 @@ Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «a
   contexto, cabeceras, decimales invariantes (aislados de la cultura es-ES),
   celdas exactas vs SQL, escape de comillas/separador/saltos, re-lectura
   sin pérdida.
+
+## 8. Fases de la MISIÓN 014 (`motor`, `sintetico`)
+
+- `motor` — Pruebas A–F de la misión §10 contra SQL directo: carga del modelo
+  (una consulta), cobertura exacta del agregado, cuenta 900·2022 con signo,
+  reales a 2022/09 (cierres+ordinarios), jerarquía 700/725/731 virtual sin
+  doble contabilización, memorándum (2022 cumple · 2026/11 incumple), cuadre
+  individual 710–799, inicio histórico variable, clasificación por
+  nomenclador, KPI componente.
+- `sintetico` — motor con datos fabricados (sin SQL): conservación de signos,
+  exclusión del cierre, jerarquía y niveles configurables, inicio 2027,
+  tolerancias y estados, cuadre individual, capas empresarial/oficial,
+  persistencia del catálogo.

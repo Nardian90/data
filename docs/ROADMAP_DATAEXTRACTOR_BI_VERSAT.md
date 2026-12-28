@@ -57,7 +57,7 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
   fases `catalogos` y `filtros`).
 - **Misiones:** 011–012 (continúa).
 
-## FASE 2 — Modelo analítico y semántico — **Iniciada** (misión 012)
+## FASE 2 — Modelo analítico y semántico — **En curso** (misiones 012–014)
 
 - **Objetivo:** pasar de consultas aisladas a un modelo reutilizable.
 - **Funcionalidades:** datasets, dimensiones, medidas, relaciones,
@@ -68,8 +68,14 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
   agrega EN SQL Server. Cinco definiciones reales en uso (ventas-900,
   salarios-50, control-700-731, saldo-731, nominales-800-900).
 - **Decisiones:** [ADR-002](decisions/ADR-002-DEFINICIONES-ANALITICAS.md).
-- **Pendiente:** jerarquías y relaciones entre definiciones, catálogo
-  persistente de definiciones y extensión a las 8 vistas como datasets.
+- **MISIÓN 014:** ✅ motor contable independiente (`Core/Contabilidad`):
+  clasificador en capas (nomenclador oficial Resolución 494/2016 OCR +
+  empresarial JSON con precedencia), jerarquía virtual sin doble
+  contabilización, reglas de saldos confirmadas (reales/nominales/memorándum,
+  inicio histórico dinámico) y **catálogo unificado KPI/Cuadre** con expresión
+  controlada tipada — ver [MOTOR_CONTABLE.md](MOTOR_CONTABLE.md).
+- **Pendiente:** relaciones entre definiciones y extensión de las 8 vistas
+  como datasets del motor.
 - **Dependencias:** FASE 0.
 - **Riesgos:** sobre-abstraer para solo 5 definiciones; se adoptó el modelo
   mínimo que ya consume la primera plantilla.
@@ -192,12 +198,13 @@ completo de plugins. Ninguno bloquea la arquitectura actual: las interfaces
 (`IDashboardTemplateStore`, catálogo de widgets, definiciones) permiten
 incorporarlos sin reescribir.
 
-## Próxima misión recomendada (014)
+## Próxima misión recomendada (015)
 
-1. Capturas con datos reales del dashboard en Windows (procedimiento
-   documentado en INFORME_MISION_013 §P5) o SQL Server como servicio en CI.
-2. FASE 1 restante: búsqueda incremental en los filtros de las 8 consultas
+1. Capturas con datos reales del dashboard/componentes en Windows con la base
+   restaurada (procedimiento reproducible) o SQL Server como servicio en CI.
+2. Catálogo de componentes: edición de componentes DESDE el editor del
+   dashboard (hoy se añaden desde el catálogo), importación/exportación de
+   componentes y objetivos/umbrales en KPI.
+3. FASE 1 restante: búsqueda incremental en los filtros de las 8 consultas
    (Cliente, NumCons, Acta) y filtros dependientes demostrables.
-3. Drag & drop opcional en el editor (manteniendo teclado y controles).
-4. FASE 4: primeras familias de visualización nuevas con consumidor real
-   (barras apiladas por subelemento, por ejemplo).
+4. FASE 4: dona/cumplimiento reales en KPI de componentes (visual declarada).

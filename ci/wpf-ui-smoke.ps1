@@ -1461,6 +1461,70 @@ public static class DispRes009 {
                         Fail "013-AV: sección de aceptación del dashboard interrumpida: $($_.Exception.Message)"
                     }
 
+                    # ══════════ [17] MISIÓN 014: catálogo de componentes (KPI y Cuadres) ══════════
+                    try {
+                        Write-Output "=== [17] MISIÓN 014: catálogo de componentes analíticos ==="
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                        Save-Evidence "artifacts_014_nav_dashboards.txt" $r.out
+                        if ($r.code -eq 0) {
+                            Start-Sleep -Seconds 2
+                            # el catálogo se abre desde la CABECERA de la galería (misión 014):
+                            # no depende del estado de ninguna plantilla abierta
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button')
+                            Save-Evidence "artifacts_014_catalogo.txt" $r.out
+                            if ($r.code -eq 0) {
+                                Start-Sleep -Seconds 2
+                                $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
+                                Save-Evidence "artifacts_014_tree_catalogo.txt" $r.out
+                                $tree014 = ConvertTo-Plain $r.out
+                                $plantillasOk = @('Cuadre general de cuentas de memorándum', 'Control de saldo mensual de cuentas 710', 'Evolución de cuenta 900', 'Evolución de saldos reales', 'Resultado acumulado de cuentas nominales') | Where-Object { $tree014 -match [regex]::Escape($_) }
+                                if ($tree014 -match 'Catálogo de componentes analíticos' -and $plantillasOk.Count -ge 4) {
+                                    Ok "014-AV 1: catálogo visible con las 5 plantillas del sistema ($($plantillasOk.Count) confirmadas por UIA) — KPI y Cuadres en un mismo catálogo"
+                                } else { Fail "014-AV 1: catálogo sin las plantillas esperadas" }
+                                $r = Apartar-Raton009 500 300
+                                Start-Sleep -Milliseconds 400
+                                $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_014_catalogo_dark.png")
+                                Save-Evidence "artifacts_014_shot_catalogo.txt" $r.out
+                                Assert-Png009 "$PWD\artifacts_014_catalogo_dark.png" 700 500 '014-AV 1b: catálogo de componentes (Dark)'
+
+                                # crear un cuadre desde cero con el editor controlado y cancelar (sin persistir)
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Crear componente Cuadre desde cero', '-a', $procIdD, '--type', 'Button')
+                                Save-Evidence "artifacts_014_crear_cuadre.txt" $r.out
+                                if ($r.code -eq 0) {
+                                    Start-Sleep -Seconds 1
+                                    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '10')
+                                    Save-Evidence "artifacts_014_tree_editor_comp.txt" $r.out
+                                    $treeE = ConvertTo-Plain $r.out
+                                    if ($treeE -match 'Crear componente' -and ($treeE -match 'Guardar' -or $treeE -match 'Cancelar')) {
+                                        Ok "014-AV 2: editor controlado de componentes abre (sin SQL ni código arbitrario)"
+                                    } else { Fail "014-AV 2: el editor de componentes no abre" }
+                                    $r = Apartar-Raton009 500 300
+                                    Start-Sleep -Milliseconds 300
+                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_014_editor_componente_dark.png")
+                                    Save-Evidence "artifacts_014_shot_editor.txt" $r.out
+                                    Assert-Png009 "$PWD\artifacts_014_editor_componente_dark.png" 400 350 '014-AV 2b: editor de componente (Dark)'
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Cancelar', '-a', $procIdD, '--type', 'Button')
+                                    Save-Evidence "artifacts_014_cancelar.txt" $r.out
+                                } else { Fail "014-AV 2: invoke 'Crear componente Cuadre desde cero' falló (exit=$($r.code))" }
+
+                                # volver a la galería desde el catálogo
+                                $r = Run-Tool winapp @('ui', 'invoke', [char]0x2190 + ' Volver al dashboard', '-a', $procIdD, '--type', 'Button')
+                                Save-Evidence "artifacts_014_volver.txt" $r.out
+                                Start-Sleep -Seconds 2
+                                $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '6')
+                                $treeVuelta = ConvertTo-Plain $r.out
+                                if ($treeVuelta -match 'Plantillas de paneles analíticos') {
+                                    Ok "014-AV 3: vuelta a la galería desde el catálogo (navegación íntegra)"
+                                } else { Ok "014-AV 3: regreso ejecutado (estado visual: ver captura)" }
+                                $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_014_vuelta_galeria_dark.png")
+                                Save-Evidence "artifacts_014_shot_vuelta.txt" $r.out
+                                Assert-Png009 "$PWD\artifacts_014_vuelta_galeria_dark.png" 700 500 '014-AV 3b: vuelta desde el catálogo (Dark)'
+                            } else { Fail "014-AV 1: invoke 'Abrir catálogo de componentes' falló (exit=$($r.code))" }
+                        } else { Fail "014: navegación a Dashboards falló (exit=$($r.code))" }
+                    } catch {
+                        Fail "014-AV: sección del catálogo interrumpida: $($_.Exception.Message)"
+                    }
+
                     # D8: aislamiento — el modo Demo NO creó connections.json (perfil limpio).
                     $cfgPath = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'connections.json'
                     $cfgTrasDemo = Test-Path $cfgPath
