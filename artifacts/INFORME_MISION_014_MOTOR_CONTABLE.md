@@ -88,7 +88,7 @@ plantilla (copias independientes, versión propia).
 | **Regresión completa 011+012+013+014 (`todo`)** | **395 OK · 0 FALLOS** (exit 0) |
 | Plataforma / T1–T13 | **213 OK** / **52 OK** |
 | Build Linux Debug+Release | **0 errores** |
-| CI Windows del PR (build + smoke §17) | ver §10 tras el push |
+| **CI Windows del PR (SHA `4b13b57`)** | **build SUCCESS** (run 52394532638) · **smoke SUCCESS exit 0** (run 52394532626) — §17 completa: 6 aserciones 014-AV OK con 3 capturas PNG reales |
 
 ## 7. Comparación con Excel (misión §10, §ENTREGA 8)
 
@@ -119,11 +119,16 @@ memoria + reutilización del modelo en toda la sesión de dashboard.
   Server en el equipo: el mismo procedimiento reproducible de la 013
   (INFORME_MISION_013 §11) aplica — declarado, no simulado.
 
-## 10. CI Windows del PR
+## 10. CI Windows del PR (verificado, verde)
 
-Tras el push: build (Debug+Release) + smoke con la sección [17] nueva
-(catálogo visible con las 5 plantillas por UIA, editor controlado, capturas).
-Resultado real: ver la tabla de §6 una vez completadas las corridas.
+Build (Debug+Release) + smoke con la sección [17] nueva: catálogo visible con
+las **5 plantillas confirmadas por UIA**, editor controlado de componentes que
+abre (crear Cuadre desde cero, guardar/cancelar), vuelta a la galería y 3
+capturas PNG reales en Dark. Evidencia: `ci_windows_smoke_014.txt`. Nota de
+calidad: la primera corrida del smoke detectó una ambigüedad UIA (dos botones
+«Abrir dashboard…» con nombres prefijo tras el guardado de la copia en §16);
+resuelta moviendo el acceso al catálogo a la cabecera de la galería — mejora
+de UX y prueba más simple (commits `94a970f` y `4b13b57`).
 
 ## 11. Archivos principales
 
@@ -155,9 +160,13 @@ READMEs, este informe.
 
 ## 13. Commits
 
-1. `feat(014)`: motor contable completo (Core + UI + fases de prueba).
-2. `docs+ci(014)`: smoke §17, MOTOR_CONTABLE, ADR-006, roadmap, historial,
-   READMEs, evidencias y este informe.
+1. `ea3d672` — feat(014): motor contable completo (Core + UI + fases de prueba).
+2. `d7e4c7c` — docs+ci(014): smoke §17, MOTOR_CONTABLE, ADR-006, roadmap,
+   historial, READMEs, evidencias y este informe.
+3. `94a970f` — fix(ci-014): §17 abre la copia persistida (ambigüedad UIA).
+4. `4b13b57` — fix(ci-014): §17 abre el catálogo desde la galería (botón
+   nuevo en su cabecera; mejora de UX + VolverADescribeDetalle corregido).
+5. cierre — informe con el CI verificado.
 
 ## 14. Riesgos identificados
 

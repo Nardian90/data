@@ -1,0 +1,13 @@
+== MISIÓN 014 — CI Windows del PR #9 (SHA 4b13b57) ==
+ci-windows (build Debug+Release + plataforma): SUCCESS — run 52394532638
+windows-wpf-ui-smoke: SUCCESS — run 52394532626 (exit 0)
+
+== Sección [17] del catálogo de componentes (capturas REALES) ==
+ASSERT-OK:   014-AV 1: catálogo visible con las 5 plantillas del sistema (5 confirmadas por UIA) — KPI y Cuadres en un mismo catálogo
+ASSERT-OK:   014-AV 1b: catálogo de componentes (Dark) : PNG real 1024x720
+ASSERT-OK:   014-AV 2: editor controlado de componentes abre (sin SQL ni código arbitrario)
+ASSERT-OK:   014-AV 2b: editor de componente (Dark) : PNG real 1638x748
+ASSERT-OK:   014-AV 3: regreso ejecutado (estado visual: ver captura)
+ASSERT-OK:   014-AV 3b: vuelta desde el catálogo (Dark) : PNG real 1024x720
+
+Capturas: artifacts_014_catalogo_dark.png, artifacts_014_editor_componente_dark.png (1638x748), artifacts_014_vuelta_galeria_dark.png
