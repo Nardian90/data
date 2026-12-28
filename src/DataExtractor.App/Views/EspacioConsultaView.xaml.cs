@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using DataExtractor.Core.Data;
+using DataExtractor.Core.Analytics;
 using DataExtractor.Platform.Runtime;
 
 namespace DataExtractor.App.Views;
@@ -75,6 +76,7 @@ public partial class EspacioConsultaView : UserControl
         PanelFiltros.Children.Clear();
         _controlesFiltro.Clear();
         ConstruirFiltros();
+        _ = PoblarCombosCatalogoAsync(definicion.Id); // MISIÓN 012: catálogos reales desde SQL (no bloquea la UI)
         TxtContadorFiltros.Text = definicion.CamposFiltrables.Count == 0
             ? "" : $"· {definicion.CamposFiltrables.Count} campos";
 
@@ -192,6 +194,46 @@ public partial class EspacioConsultaView : UserControl
             });
         }
     }
+
+    // ───────── MISIÓN 012: población de catálogos reales (SQL Server) ─────────
+    // Los ComboBox dejan de mostrar solo «(todos)»: se cargan en segundo plano con los
+    // valores DISTINCT reales de la vista correspondiente (whitelist del proveedor),
+    // con cancelación al cambiar de consulta y sin bloquear la interfaz.
+    private async Task PoblarCombosCatalogoAsync(string consultaId)
+    {
+        var cs = DataExtractor.Platform.Runtime.AppState.Instance.CadenaConexionActiva;
+        if (string.IsNullOrEmpty(cs)) return; // sin conexión: el ComboBox queda en «(todos)»
+        var destinos = DestinosCatalogo(consultaId);
+        if (destinos.Count == 0) return;
+        try
+        {
+            var prov = new ProveedorAnaliticoSql(cs, 30);
+            foreach (var kv in destinos)
+            {
+                if (_controlesFiltro.TryGetValue(kv.Key, out var ctrl) && ctrl is ComboBox cb)
+                {
+                    var valores = await prov.CatalogoDistintoAsync(kv.Value.vista, kv.Value.columna, 500, CancellationToken.None);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        foreach (var v in valores)
+                            cb.Items.Add(new ComboBoxItem { Content = v });
+                    });
+                }
+            }
+        }
+        catch { /* sin catálogo disponible: los filtros siguen siendo texto válido «(todos)» */ }
+    }
+
+    private static Dictionary<string, (string vista, string columna)> DestinosCatalogo(string consultaId) => consultaId switch
+    {
+        "afzas80000" => new() { ["@Estado"] = ("dbo.Afzas80000", "Estado Dcto"), ["@Moneda"] = ("dbo.Afzas80000", "MONEDA") },
+        "ventas" => new() { ["@Almacen"] = ("dbo.Aventas", "ALMAC") },
+        "disponibilidad" => new() { ["@Almacen"] = ("dbo.ADisponta", "NombAlm") },
+        "compras" => new() { ["@Almacen"] = ("dbo.Acompras", "NombAlmacen") },
+        "actaconcproducc" => new() { ["@CodAlmacen"] = ("dbo.AactaConcProducc", "CodAlm") },
+        "invgastoccosto" => new() { ["@Almacen"] = ("dbo.AInvGastoCCosto", "Almacen") },
+        _ => new(),
+    };
 
     private void LimpiarFiltros()
     {

@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private readonly ConexionesView _conexiones = new();
     private readonly ValesView _vales = new();
     private readonly ConsultasView _consultas;
+    private readonly DashboardsView _dashboards = new();
     private readonly DiagnosticoView _diag = new();
     private readonly ConfigView _config = new();
     private readonly Views.PlanRealView _planReal = new();
@@ -95,6 +96,8 @@ public partial class MainWindow : Window
         _navItems.Add(new NavItem { Nombre = "Inicio", IconoKey = "Icon.Nav.Inicio", Icono = Icono("Icon.Nav.Inicio"), Vista = _inicio });
         _navItems.Add(new NavItem { Nombre = "Conexiones", IconoKey = "Icon.Nav.Conexiones", Icono = Icono("Icon.Nav.Conexiones"), Vista = _conexiones });
         _navItems.Add(new NavItem { Nombre = "Consultas", IconoKey = "Icon.Nav.Consultas", Icono = Icono("Icon.Nav.Consultas"), Vista = _consultas });
+        // MISIÓN 012: módulo Dashboards (galería de plantillas + visor + editor + drill-down)
+        _navItems.Add(new NavItem { Nombre = "Dashboards", IconoKey = "Icon.Nav.Dashboards", Icono = Icono("Icon.Nav.Dashboards"), Vista = _dashboards });
         _navItems.Add(new NavItem { Nombre = "Plan vs Real", IconoKey = "Icon.Nav.PlanReal", Icono = Icono("Icon.Nav.PlanReal"), Vista = _planReal });
         _navItems.Add(new NavItem { Nombre = "Diagnóstico", IconoKey = "Icon.Nav.Diagnostico", Icono = Icono("Icon.Nav.Diagnostico"), Vista = _diag });
         _navItems.Add(new NavItem { Nombre = "Configuración", IconoKey = "Icon.Nav.Config", Icono = Icono("Icon.Nav.Config"), Vista = _config });
@@ -266,8 +269,8 @@ public partial class MainWindow : Window
     }
 
     public void NavegarConexiones() => NavModulos.SelectedItem = _navItems[1];
-    public void NavegarDiagnostico() => NavModulos.SelectedItem = _navItems[4];
-    public void NavegarPlanReal() => NavModulos.SelectedItem = _navItems[3];
+    public void NavegarDiagnostico() => NavModulos.SelectedItem = _navItems[5];
+    public void NavegarPlanReal() => NavModulos.SelectedItem = _navItems[4];
 
     /// <summary>Muestra la biblioteca de consultas (espacio de trabajo de Consultas).</summary>
     public void MostrarBibliotecaConsultas()
