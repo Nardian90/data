@@ -1,0 +1,17 @@
+== MISIÓN 013 — CI Windows del PR #8 (SHA aec3aa0) ==
+ci-windows (build Debug+Release + plataforma): SUCCESS — runs 52348381924 / 52348431021
+windows-wpf-ui-smoke: SUCCESS — runs 52348381938 / 52348431005 (exit 0)
+
+== Sección [16] aceptación del dashboard (aserciones y capturas REALES) ==
+ASSERT-OK:   013-AV 1: galería Dashboards visible con la plantilla del sistema y estado honesto sin conexión
+ASSERT-OK:   013-AV 1b: galería Dark (ventana completa, tamaño natural) : PNG real 1024x720
+ASSERT-OK:   013-AV 2: visor con barra de filtros globales, botones CSV por widget y estado sin conexión (sin datos ficticios)
+ASSERT-OK:   013-AV 2b: visor del dashboard sin conexión (Dark) : PNG real 1024x720
+ASSERT-OK:   013-AV 3: editor con catálogo de widgets y configuración v2 (umbrales, herencia de filtros)
+ASSERT-OK:   013-AV 3b: editor de plantilla (Dark) : PNG real 1024x720
+ASSERT-OK:   013-AV 4: guardado real: el visor reabre la copia personalizada persistida
+ASSERT-OK:   013-AV 4b: copia personalizada guardada (Dark) : PNG real 1024x720
+ASSERT-OK:   013-AV 5: galería Light muestra la copia personalizada persistida junto a la del sistema
+ASSERT-OK:   013-AV 5b: galería Light con copia personalizada : PNG real 1024x720
+
+Capturas PNG generadas: artifacts_013_galeria_dark.png, artifacts_013_visor_sinconexion_dark.png, artifacts_013_editor_dark.png, artifacts_013_copia_guardada_dark.png, artifacts_013_galeria_light.png (1024x720, resolución natural del runner)

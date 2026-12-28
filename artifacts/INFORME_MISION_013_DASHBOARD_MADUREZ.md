@@ -151,7 +151,7 @@ regla del proyecto).
 | Plataforma (unitarias+seguridad) | **213 OK · 0 FALLOS · 8 SKIP** (selftests Windows, como siempre) |
 | T1–T13 integración | **52 OK · 0 FALLOS** |
 | Build solución (Linux) Debug+Release | **0 errores** |
-| CI Windows de la rama (build + smoke) | ver §11 tras el push |
+| **CI Windows del PR (SHA `aec3aa0`)** | **build SUCCESS** (runs 52348381924/52348431021) · **smoke SUCCESS exit 0** (runs 52348381938/52348431005) con la sección [16] completa: 10 aserciones 013-AV OK y 5 capturas PNG reales |
 
 Evidencias: `artifacts/evidencias/013/`.
 
@@ -201,11 +201,13 @@ reproduce aquí ni se incorpora a ningún archivo).
 
 ## 11. Aceptación visual real (P5) — mecanismo
 
-**Integrado en el smoke (CI Windows, sección [16], capturas REALES):**
-galería Dark/Light, visor con barra de filtros y estado sin conexión,
-editor con configuración v2, guardado real de una copia personalizada,
-galería con la copia persistida. Con aserciones de presencia por UIA
-(filtros globales, botones CSV, umbrales, herencia) y verificación de PNG.
+**Integrado en el smoke (CI Windows, sección [16], EJECUTADO Y VERDE —
+evidencia `ci_windows_smoke_013.txt`):** galería Dark/Light, visor con barra
+de filtros y estado sin conexión, editor con configuración v2, guardado real
+de una copia personalizada, galería con la copia persistida. 10 aserciones
+013-AV OK (presencia UIA de filtros globales, botones CSV, umbrales,
+herencia, guardado persistido) y 5 capturas PNG reales (1024×720,
+resolución natural del runner).
 
 **Estados dependientes de datos** (dashboard con datos, filtros aplicados,
 KPI seleccionado, gráficos con series, matriz con incidencias, drill-down,
@@ -239,7 +241,8 @@ reescritura: creada desde `origin/main` `3b567d8`.)
 
 - **SHA base:** `3b567d8` (origin/main, merge del PR #7).
 - **Rama:** `feat/dashboard-functional-maturity-013`.
+- **SHA final:** `aec3aa0` (4 commits sobre `3b567d8`).
 - **PR #8:** «feat: dashboard BI functional maturity and UX improvements» —
-  dirigido a `main`, **abierto y sin fusionar** (URL en el resumen de
-  entrega; el CI del PR valida build completo, suites y smoke con la
-  sección [16]).
+  **https://github.com/Nardian90/data/pull/8** — dirigido a `main`, ABIERTO y
+  SIN FUSIONAR. CI del PR verde: build SUCCESS y smoke SUCCESS (sección [16]
+  incluida).
