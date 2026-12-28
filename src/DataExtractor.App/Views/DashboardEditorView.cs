@@ -114,6 +114,43 @@ public sealed class DashboardEditorView : UserControl
             catPanel.Children.Add(card);
         }
 
+        // Componentes del catálogo unificado (MISIÓN 014): se añaden como widgets al dashboard
+        var catTitulo2 = new TextBlock { Text = "Componentes del catálogo (KPI y Cuadres)", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4) };
+        DockPanel.SetDock(catTitulo2, Dock.Top);
+        izq.Children.Add(catTitulo2);
+        foreach (var comp in new DataExtractor.Core.Contabilidad.CatalogoComponentes().Listar().Where(c => c.Activo))
+        {
+            var card = new Border
+            {
+                Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(6),
+                Background = TryFindResource("ControlFillColorSecondaryBrush") as Brush,
+                BorderBrush = TryFindResource("ControlElevationBorderBrush") as Brush, BorderThickness = new Thickness(1),
+            };
+            var spc = new StackPanel();
+            card.Child = spc;
+            spc.Children.Add(new TextBlock { Text = comp.Nombre, FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            spc.Children.Add(new TextBlock { Text = (comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi ? "KPI" : "Cuadre") + (comp.EsSistema ? " · plantilla del sistema" : " · personalizado"), FontSize = 10, Opacity = 0.65 });
+            var b = new Button { Content = "+ Añadir al final", Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 6, 0, 0), FontSize = 10.5 };
+            b.SetValue(AutomationProperties.NameProperty, $"Añadir componente {comp.Nombre} al dashboard");
+            b.Click += (_, _) =>
+            {
+                int fila = _trabajo.Widgets.Count == 0 ? 0 : _trabajo.Widgets.Max(x => x.Fila) + 1;
+                _trabajo.Widgets.Add(new InstanciaWidget
+                {
+                    DefinicionId = "componente",
+                    ComponenteId = comp.Id,
+                    Visualizacion = WidgetTipo.Tabla,
+                    Titulo = comp.Nombre,
+                    Subtitulo = comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi ? "KPI del catálogo" : "Cuadre del catálogo",
+                    Columna = 0, Fila = fila,
+                    AnchoColumnas = comp.Tipo == DataExtractor.Core.Contabilidad.TipoComponente.Kpi ? 3 : 6, AltoFilas = 1,
+                });
+                Redibujar();
+            };
+            spc.Children.Add(b);
+            catPanel.Children.Add(card);
+        }
+
         var der = new DockPanel();
         cuerpo.Children.Add(der);
         Grid.SetColumn(der, 1);

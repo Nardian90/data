@@ -85,8 +85,12 @@ public sealed class InstanciaWidget
 {
     /// <summary>Identificador estable (GUID); no cambia al duplicar la plantilla.</summary>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    /// <summary>Referencia a una definición analítica registrada — nunca SQL.</summary>
+    /// <summary>Referencia a una definición analítica registrada — nunca SQL.
+    /// MISIÓN 014: si se fija ComponenteId, el widget renderiza un COMPONENTE del
+    /// catálogo unificado (KPI o Cuadre) y DefinicionId vale «componente».</summary>
     public string DefinicionId { get; set; } = "";
+    /// <summary>Componente del catálogo unificado que renderiza este widget (misión 014 §9).</summary>
+    public string? ComponenteId { get; set; }
     public WidgetTipo Visualizacion { get; set; } = WidgetTipo.KpiTarjeta;
     public string Titulo { get; set; } = "";
     public string? Subtitulo { get; set; }
@@ -427,6 +431,7 @@ public sealed class JsonDashboardTemplateStore : IDashboardTemplateStore
         if (p.Widgets.Count == 0) return "La plantilla no tiene widgets.";
         foreach (var w in p.Widgets)
         {
+            if (w.ComponenteId is { Length: > 0 }) continue; // widget de componente: se valida contra el catálogo al renderizar
             if (Analytics.DefinicionesAnaliticas.PorId(w.DefinicionId) is null)
                 return $"El widget «{w.Titulo}» referencia la definición no registrada «{w.DefinicionId}».";
             var caps = CatalogoWidgets.Capacidades[w.Visualizacion];
