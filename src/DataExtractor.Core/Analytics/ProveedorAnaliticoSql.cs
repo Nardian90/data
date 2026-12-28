@@ -1,0 +1,431 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using DataExtractor.Core.Data;
+using Microsoft.Data.SqlClient;
+
+namespace DataExtractor.Core.Analytics;
+
+/// <summary>
+/// MISIÓN 012 §24/§25 — proveedor de datos analíticos.
+/// Todas las agregaciones se calculan EN SQL Server (nunca se descargan los
+/// 87 142 registros para calcular un KPI); el detalle se pagina con el MISMO
+/// <see cref="ConsultaEjecutor"/> de la aplicación (una única implementación
+/// de acceso a datos, misión §22: resumen y detalle comparten el SQL real).
+/// SQL parametrizado con tipos explícitos; sin AddWithValue; cancelable.
+/// </summary>
+public sealed class ProveedorAnaliticoSql
+{
+    /// <summary>Código de subelemento mostrado cuando el registro no lo trae.</summary>
+    public const string SubelementoVacio = "(sin subelemento)";
+
+    private readonly string _connectionString;
+    private readonly int _timeout;
+    private readonly ConsultaEjecutor _ejecutor;
+
+    private const string Origen = "dbo.AsaldoCtacentro";
+    private const string Medida = "SUM(CAST([Importe] AS decimal(19,2)))";
+    private const string ColCuenta = "[Cuenta]";
+    private const string ColSub = "[Cod Subelemento]";
+
+    public ProveedorAnaliticoSql(string connectionString, int commandTimeoutSeconds = 90)
+    {
+        _connectionString = connectionString;
+        _timeout = commandTimeoutSeconds;
+        _ejecutor = new ConsultaEjecutor(connectionString, commandTimeoutSeconds);
+    }
+
+    // ───────────────────────── Serie mensual (KPI 1/2 y gráficos) ─────────────────────────
+
+    /// <summary>
+    /// Serie mensual de una definición dentro del ejercicio. Devuelve solo los meses
+    /// con filas reales: el llamador marca los ausentes (misión §26 — no se fabrican
+    /// meses con cero). Predicados de definición elegidos por <paramref name="definicionId"/>
+    /// (constantes internas, nunca texto del usuario).
+    /// </summary>
+    public async Task<ResultadoSerie> SerieMensualAsync(string definicionId, int ejercicio, CancellationToken ct)
+    {
+        var r = new ResultadoSerie { DefinicionId = definicionId, Ejercicio = ejercicio };
+        try
+        {
+            await using var cn = new SqlConnection(_connectionString);
+            await cn.OpenAsync(ct);
+
+            // (1) máximo mes con datos del ejercicio para distinguir SinRegistros de NoDisponible
+            int? mesMax = null;
+            await using (var cmd = new SqlCommand(
+                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej", cn) { CommandTimeout = _timeout })
+            {
+                cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+                var o = await cmd.ExecuteScalarAsync(ct);
+                if (o != null && o != DBNull.Value) mesMax = Convert.ToInt32(o);
+            }
+            r.MesMaximoConDatos = mesMax;
+            if (mesMax is null) return r; // ejercicio sin datos en la fuente
+
+            // (2) agregado mensual de la definición
+            var sql = $"""
+                SELECT [Mes.] AS Mes, {Medida} AS Total, COUNT(*) AS Registros
+                FROM {Origen}
+                WHERE TRY_CONVERT(int, [Año]) = @ej AND {Predicado(definicionId, includePrefixo: true)}
+                GROUP BY [Mes.];
+                """;
+            await using var cmd2 = new SqlCommand(sql, cn) { CommandTimeout = _timeout };
+            cmd2.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+            AgregarParametroPrefijo(cmd2, definicionId);
+
+            var porMes = new Dictionary<int, (decimal Valor, int N)>();
+            await using var rd = await cmd2.ExecuteReaderAsync(ct);
+            while (await rd.ReadAsync(ct))
+            {
+                var mes = rd.GetInt32(0);
+                var total = rd.GetDecimal(1);
+                porMes[mes] = (total, rd.GetInt32(2));
+            }
+
+            for (var mes = 1; mes <= 12; mes++)
+            {
+                if (porMes.TryGetValue(mes, out var d))
+                    r.Puntos.Add(new PuntoSerie { Mes = mes, Etiqueta = NombreMes(mes), Valor = d.Valor, Estado = d.Valor == 0m ? EstadoDato.Cero : EstadoDato.Valor, Registros = d.N });
+                else
+                    r.Puntos.Add(new PuntoSerie { Mes = mes, Etiqueta = NombreMes(mes), Valor = null,
+                        Estado = mes <= mesMax.Value ? EstadoDato.SinRegistros : EstadoDato.NoDisponible, Registros = 0 });
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { r.Error = ex.Message; }
+        return r;
+    }
+
+    // ───────────────────────── Matriz de control 700–731 (KPI 3) ─────────────────────────
+
+    public async Task<ResultadoMatriz> MatrizControlAsync(int ejercicio, CancellationToken ct)
+    {
+        var r = new ResultadoMatriz { DefinicionId = "control-700-731", Ejercicio = ejercicio };
+        try
+        {
+            await using var cn = new SqlConnection(_connectionString);
+            await cn.OpenAsync(ct);
+
+            int? mesMax = null;
+            await using (var cmd = new SqlCommand(
+                $"SELECT MAX([Mes.]) FROM {Origen} WHERE TRY_CONVERT(int, [Año]) = @ej", cn) { CommandTimeout = _timeout })
+            {
+                cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+                var o = await cmd.ExecuteScalarAsync(ct);
+                if (o != null && o != DBNull.Value) mesMax = Convert.ToInt32(o);
+            }
+            if (mesMax is null) return r;
+
+            var sql = $"""
+                SELECT LEFT({ColCuenta}, 3) AS Cuenta, [Mes.] AS Mes, {Medida} AS Total, COUNT(*) AS Registros
+                FROM {Origen}
+                WHERE TRY_CONVERT(int, [Año]) = @ej AND LEFT({ColCuenta}, 3) BETWEEN '700' AND '731'
+                GROUP BY LEFT({ColCuenta}, 3), [Mes.]
+                ORDER BY Cuenta, Mes;
+                """;
+            await using var cmd2 = new SqlCommand(sql, cn) { CommandTimeout = _timeout };
+            cmd2.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+
+            var cuentas = new List<string>();
+            var agr = new Dictionary<(string c, int m), (decimal v, int n)>();
+            await using var rd = await cmd2.ExecuteReaderAsync(ct);
+            while (await rd.ReadAsync(ct))
+            {
+                var cta = rd.GetString(0);
+                var mes = rd.GetInt32(1);
+                var total = rd.GetDecimal(2);
+                agr[(cta, mes)] = (total, rd.GetInt32(3));
+                if (!cuentas.Contains(cta)) cuentas.Add(cta);
+            }
+
+            var incidencias = 0;
+            for (var mes = 1; mes <= 12; mes++) r.EtiquetasPeriodos.Add(NombreMes(mes));
+            foreach (var cta in cuentas)
+            {
+                for (var mes = 1; mes <= 12; mes++)
+                {
+                    EstadoDato est;
+                    decimal? val = null; int n = 0;
+                    if (agr.TryGetValue((cta, mes), out var d))
+                    {
+                        val = d.v; n = d.n;
+                        est = d.v == 0m ? EstadoDato.Cero : EstadoDato.Valor;
+                        if (est == EstadoDato.Valor) incidencias++;
+                    }
+                    else
+                    {
+                        // sin filas: mes transcurrido → SinRegistros; mes posterior al último dato → NoDisponible
+                        est = mes <= mesMax.Value ? EstadoDato.SinRegistros : EstadoDato.NoDisponible;
+                    }
+                    r.Celdas[cta + "|" + mes] = new CeldaControl { Valor = val, Estado = est, Registros = n };
+                }
+            }
+            r.Cuentas = cuentas;
+            r.Incidencias = incidencias;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { r.Error = ex.Message; }
+        return r;
+    }
+
+    // ───────────────────────── Saldo acumulado 731 (KPI 4) ─────────────────────────
+
+    public async Task<ResultadoSaldoAcumulado> SaldoAcumulado731Async(int ejercicio, int periodo, CancellationToken ct)
+    {
+        var r = new ResultadoSaldoAcumulado { DefinicionId = "saldo-731", Ejercicio = ejercicio, Periodo = periodo };
+        try
+        {
+            await using var cn = new SqlConnection(_connectionString);
+            await cn.OpenAsync(ct);
+
+            // Regla §14.C: acumulación DESDE EL INICIO hasta el corte (ejercicio, período).
+            // El corte usa el orden (año, mes) real de la fuente; los años previos entran completos.
+            await using (var cmd = new SqlCommand($"""
+                SELECT {Medida} FROM {Origen}
+                WHERE LEFT({ColCuenta}, 3) = '731'
+                  AND ( (TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte )
+                """, cn) { CommandTimeout = _timeout })
+            {
+                cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                var o = await cmd.ExecuteScalarAsync(ct);
+                r.AcumuladoDesdeInicio = o == DBNull.Value ? 0m : (decimal)o;
+            }
+
+            await using (var cmd = new SqlCommand($"""
+                SELECT {Medida} FROM {Origen}
+                WHERE LEFT({ColCuenta}, 3) = '731'
+                  AND TRY_CONVERT(int, [Año]) = @ej AND [Mes.] = @mes
+                """, cn) { CommandTimeout = _timeout })
+            {
+                cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+                cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = periodo;
+                var o = await cmd.ExecuteScalarAsync(ct);
+                r.MovimientoPeriodo = o == DBNull.Value ? null : (decimal)o;
+            }
+
+            await using (var cmd = new SqlCommand($"""
+                SELECT {ColCuenta}, {Medida}, COUNT(*) FROM {Origen}
+                WHERE LEFT({ColCuenta}, 3) = '731'
+                  AND ( (TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte )
+                GROUP BY {ColCuenta} ORDER BY {ColCuenta};
+                """, cn) { CommandTimeout = _timeout })
+            {
+                cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                await using var rd = await cmd.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct))
+                    r.Subcuentas.Add(new FilaDesglose { Codigo = rd.GetString(0), Descripcion = "", Acumulado = rd.GetDecimal(1), Registros = rd.GetInt32(2) });
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { r.Error = ex.Message; }
+        return r;
+    }
+
+    // ───────────────────────── Desgloses ─────────────────────────
+
+    /// <summary>Desglose por subcuenta de una agrupadora de 3 dígitos dentro del ejercicio.</summary>
+    public async Task<List<FilaDesglose>> DesglosePorCuentaAsync(string prefijo, int ejercicio, int? periodo, CancellationToken ct)
+    {
+        var sql = $"""
+            SELECT {ColCuenta}, MAX([Expr1]), {Medida}, COUNT(*) FROM {Origen}
+            WHERE LEFT({ColCuenta}, 3) = @pref AND TRY_CONVERT(int, [Año]) = @ej
+              AND (@mes IS NULL OR [Mes.] = @mes)
+            GROUP BY {ColCuenta} ORDER BY {ColCuenta};
+            """;
+        return await DesgloseGenericoAsync(sql, cmd =>
+        {
+            cmd.Parameters.Add("@pref", System.Data.SqlDbType.VarChar, 3).Value = prefijo;
+            cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+            cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = (object?)periodo ?? DBNull.Value;
+        }, ct);
+    }
+
+    /// <summary>Desglose por subelemento (prefijo 2+ dígitos, p. ej. '50' para salarios) dentro del ejercicio.</summary>
+    public async Task<List<FilaDesglose>> DesglosePorSubelementoAsync(string prefijo, int ejercicio, int? periodo, CancellationToken ct)
+    {
+        var sql = $"""
+            SELECT {ColSub}, MAX([Desc Subelemento]), {Medida}, COUNT(*) FROM {Origen}
+            WHERE {ColSub} LIKE @pref + '%' AND TRY_CONVERT(int, [Año]) = @ej
+              AND (@mes IS NULL OR [Mes.] = @mes)
+            GROUP BY {ColSub} ORDER BY {ColSub};
+            """;
+        return await DesgloseGenericoAsync(sql, cmd =>
+        {
+            cmd.Parameters.Add("@pref", System.Data.SqlDbType.VarChar, 10).Value = prefijo;
+            cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+            cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = (object?)periodo ?? DBNull.Value;
+        }, ct);
+    }
+
+    /// <summary>Desglose de las cuentas nominales 800–900 por agrupadora (KPI adicional).</summary>
+    public async Task<List<FilaDesglose>> DesgloseNominalesAsync(int ejercicio, int? periodo, CancellationToken ct)
+    {
+        var sql = $"""
+            SELECT LEFT({ColCuenta}, 3), MAX([Expr1]), {Medida}, COUNT(*) FROM {Origen}
+            WHERE LEFT({ColCuenta}, 3) BETWEEN '800' AND '900' AND TRY_CONVERT(int, [Año]) = @ej
+              AND (@mes IS NULL OR [Mes.] = @mes)
+            GROUP BY LEFT({ColCuenta}, 3) ORDER BY LEFT({ColCuenta}, 3);
+            """;
+        return await DesgloseGenericoAsync(sql, cmd =>
+        {
+            cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+            cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = (object?)periodo ?? DBNull.Value;
+        }, ct);
+    }
+
+    private async Task<List<FilaDesglose>> DesgloseGenericoAsync(string sql, Action<SqlCommand> bind, CancellationToken ct)
+    {
+        var filas = new List<FilaDesglose>();
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        await using var cmd = new SqlCommand(sql, cn) { CommandTimeout = _timeout };
+        bind(cmd);
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct))
+        {
+            var cod = rd.IsDBNull(0) ? SubelementoVacio : rd.GetString(0).Trim();
+            var desc = rd.IsDBNull(1) ? "" : rd.GetString(1);
+            filas.Add(new FilaDesglose { Codigo = cod, Descripcion = desc, Acumulado = rd.GetDecimal(2), Registros = rd.GetInt32(3) });
+        }
+        return filas;
+    }
+
+    // ───────────────────────── Detalle (drill-down paginado) ─────────────────────────
+
+    /// <summary>
+    /// Detalle paginado de registros de AsaldoCtacentro según el contexto del widget.
+    /// Reutiliza <see cref="ConsultaEjecutor"/> (misma superficie que las 8 consultas):
+    /// filtros idénticos para SELECT y COUNT, paginación y exportación coherentes.
+    /// </summary>
+    public Task<ConsultaResultado> DetalleAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo, int pagina, int porPagina, CancellationToken ct)
+    {
+        var pred = new List<string>();
+        var pars = new Dictionary<string, object?>();
+        if (prefijoCuenta is { Length: > 0 })
+        {
+            pred.Add($"{ColCuenta} LIKE @cta + '%'");
+            pars["@cta"] = prefijoCuenta;
+        }
+        if (prefijoSubelemento is { Length: > 0 })
+        {
+            pred.Add($"{ColSub} LIKE @sub + '%'");
+            pars["@sub"] = prefijoSubelemento;
+        }
+        if (ejercicio is int ej)
+        {
+            pred.Add("TRY_CONVERT(int, [Año]) = @ej");
+            pars["@ej"] = ej;
+        }
+        if (periodo is int mes)
+        {
+            pred.Add("[Mes.] = @mes");
+            pars["@mes"] = mes;
+        }
+        var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
+        var select = $@"
+SELECT {ColCuenta} AS [Cuenta], ISNULL([descripcion], '') AS [Descripcion],
+       ISNULL({ColSub}, '') AS [CodSubelemento], ISNULL([Desc Subelemento], '') AS [DescSubelemento],
+       ISNULL([C Costo], '') AS [CentroCosto], ISNULL([Partida], '') AS [Partida], [Moneda],
+       CAST([Importe] AS decimal(19,2)) AS [Importe], TRY_CONVERT(int, [Año]) AS [Ejercicio], [Mes.] AS [Mes]
+FROM {Origen}
+";
+        const string orden = "ORDER BY [Cuenta], [Ejercicio], [Mes], [CodSubelemento], [CentroCosto], [Importe]\r\nOFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
+        var sqlSelect = select + where + "\r\n" + orden;
+        var sqlCount = $"SELECT COUNT_BIG(*) FROM {Origen}\r\n{where};";
+        return _ejecutor.EjecutarAsync(sqlSelect, sqlCount, new ConsultaFiltros
+        {
+            Parametros = pars,
+            Pagina = pagina,
+            PorPagina = porPagina,
+        }, ct);
+    }
+
+    // ───────────────────────── Catálogos (misión §10, poblados desde SQL Server) ─────────────────────────
+
+    public async Task<List<int>> CatalogoEjerciciosAsync(CancellationToken ct)
+    {
+        var lista = new List<int>();
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        await using var cmd = new SqlCommand($"SELECT DISTINCT TRY_CONVERT(int, [Año]) AS Ej FROM {Origen} WHERE TRY_CONVERT(int, [Año]) IS NOT NULL ORDER BY Ej DESC", cn) { CommandTimeout = _timeout };
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct)) lista.Add(rd.GetInt32(0));
+        return lista;
+    }
+
+    public async Task<List<string>> CatalogoCuentasAsync(string prefijo, int limite, CancellationToken ct)
+    {
+        var lista = new List<string>();
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        await using var cmd = new SqlCommand("SELECT TOP (@lim) clave FROM dbo.con_cuenta WHERE clave LIKE @pref + '%' ORDER BY clave", cn) { CommandTimeout = _timeout };
+        cmd.Parameters.Add("@lim", System.Data.SqlDbType.Int).Value = limite;
+        cmd.Parameters.Add("@pref", System.Data.SqlDbType.VarChar, 12).Value = prefijo ?? "";
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct)) lista.Add(rd.GetString(0));
+        return lista;
+    }
+
+    public async Task<List<(string Codigo, string Descripcion)>> CatalogoSubelementosAsync(string prefijo, int limite, CancellationToken ct)
+    {
+        var lista = new List<(string, string)>();
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        await using var cmd = new SqlCommand($"""
+            SELECT TOP (@lim) {ColSub}, MAX([Desc Subelemento]) FROM {Origen}
+            WHERE {ColSub} LIKE @pref + '%'
+            GROUP BY {ColSub} ORDER BY {ColSub};
+            """, cn) { CommandTimeout = _timeout };
+        cmd.Parameters.Add("@lim", System.Data.SqlDbType.Int).Value = limite;
+        cmd.Parameters.Add("@pref", System.Data.SqlDbType.VarChar, 10).Value = prefijo ?? "";
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct))
+            lista.Add((rd.IsDBNull(0) ? "" : rd.GetString(0), rd.IsDBNull(1) ? "" : rd.GetString(1)));
+        return lista;
+    }
+
+    /// <summary>Catálogo genérico de valores distintos de una columna baja-cardinalidad para los filtros de las 8 consultas.</summary>
+    public async Task<List<string>> CatalogoDistintoAsync(string vista, string columna, int limite, CancellationToken ct)
+    {
+        // El par (vista, columna) lo fija el CÓDIGO (whitelist), nunca el usuario.
+        var permitidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "dbo.AsaldoCtacentro|Moneda", "dbo.Afzas80000|MONEDA", "dbo.Afzas80000|Estado Dcto",
+            "dbo.Aventas|ALMAC", "dbo.AactaConcProducc|CodAlm", "dbo.AInvGastoCCosto|Almacen",
+            "dbo.AInvGastoCCosto|Cod CC", "dbo.ADisponta|NombAlm", "dbo.Acompras|NombAlmacen",
+            "dbo.AnonTodoADconCuenta|Nomina", "dbo.AnonTodoADconCuenta|Cuenta",
+        };
+        if (!permitidas.Contains(vista + "|" + columna)) throw new ArgumentException("Catálogo no autorizado.");
+        var lista = new List<string>();
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        await using var cmd = new SqlCommand($"SELECT DISTINCT [{columna}] FROM {vista} WHERE [{columna}] IS NOT NULL ORDER BY 1", cn) { CommandTimeout = _timeout };
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct) && lista.Count < limite) lista.Add(rd.GetString(0));
+        return lista;
+    }
+
+    // ───────────────────────── Helpers ─────────────────────────
+
+    private static string Predicado(string definicionId, bool includePrefixo) => definicionId switch
+    {
+        "ventas-900" => $"LEFT({ColCuenta}, 3) = '900'",
+        "nominales-800-900" => $"LEFT({ColCuenta}, 3) BETWEEN '800' AND '900'",
+        "salarios-50" => includePrefixo ? $"{ColSub} LIKE '50%'" : "1 = 1",
+        _ => throw new ArgumentException("Definición sin serie mensual: " + definicionId),
+    };
+
+    private static void AgregarParametroPrefijo(SqlCommand cmd, string definicionId)
+    {
+        // Reservado para definiciones cuyo prefijo sea parametrizable; hoy son constantes de regla aprobada.
+    }
+
+    public static string NombreMes(int mes) => mes switch
+    {
+        1 => "Enero", 2 => "Febrero", 3 => "Marzo", 4 => "Abril", 5 => "Mayo", 6 => "Junio",
+        7 => "Julio", 8 => "Agosto", 9 => "Septiembre", 10 => "Octubre", 11 => "Noviembre", 12 => "Diciembre",
+        _ => "?" + mes,
+    };
+}

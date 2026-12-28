@@ -22,6 +22,7 @@ public sealed class AppState
     public string? PasswordActiva { get; set; }
     private IValesProvider? _repo;
     private ConsultaEjecutor? _consultaEjecutor;
+    private string? _cadenaActiva;
     public EngineInfo? Motor { get; private set; }
 
     public void SetMotor(EngineInfo m) => Motor = m;
@@ -64,6 +65,7 @@ public sealed class AppState
         PerfilActivo = null;
         _repo = null;
         _consultaEjecutor = null;
+        _cadenaActiva = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -84,6 +86,7 @@ public sealed class AppState
         var cs = ConnectionProfileStore.BuildConnectionString(p, plainPassword);
         _repo = new ValesRepository(cs, p.CommandTimeoutSeconds);
         _consultaEjecutor = new ConsultaEjecutor(cs, p.CommandTimeoutSeconds);
+        _cadenaActiva = cs;
         EstadoCambio?.Invoke();
     }
 
@@ -93,10 +96,15 @@ public sealed class AppState
     /// <summary>Ejecutor de consultas SQL genéricas, solo modo Real (fail-closed).</summary>
     public IConsultaEjecutor? ConsultaEjecutor => Modo == ModoApp.Demo ? null : _consultaEjecutor;
 
+    /// <summary>MISIÓN 012: cadena de conexión activa para la capa analítica (proveedor SQL).
+    /// Solo modo Real (fail-closed); nunca se muestra en la UI ni se registra en logs.</summary>
+    public string? CadenaConexionActiva => Modo == ModoApp.Demo ? null : _cadenaActiva;
+
     public void Desactivar()
     {
         _repo = null;
         _consultaEjecutor = null;
+        _cadenaActiva = null;
         Motor = null;
         EstadoCambio?.Invoke();
     }
@@ -113,6 +121,7 @@ public sealed class AppState
             PasswordActiva = plainPassword;
             _repo = repo;
             _consultaEjecutor = new ConsultaEjecutor(cs, p.CommandTimeoutSeconds);
+            _cadenaActiva = cs;
             Motor = motor;
             EstadoCambio?.Invoke();
             return (true, motor.Version);

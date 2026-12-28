@@ -852,9 +852,265 @@ if (Todo("rendimiento"))
     }
 }
 
+// ═══════════════════ FASE: KPI (MISIÓN 012 §32) ═══════════════════
+if (Todo("kpi"))
+{
+    Section("FASE KPI — definiciones analíticas contrastadas con SQL directo (misión §32)");
+    var prov = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs(), 90);
+
+    async Task<Dictionary<string, object?>> UnValorAsync(string sql, Dictionary<string, object?>? pars = null)
+    {
+        await using var c = new SqlConnection(Cs());
+        await c.OpenAsync();
+        using var cmd = new SqlCommand(sql, c) { CommandTimeout = 90 };
+        if (pars != null) foreach (var kv in pars)
+            {
+                var prm = kv.Value switch { int i => cmd.Parameters.Add(kv.Key, System.Data.SqlDbType.Int), DateTime dt => cmd.Parameters.Add(kv.Key, System.Data.SqlDbType.DateTime), _ => cmd.Parameters.Add(kv.Key, System.Data.SqlDbType.VarChar, 100) };
+                prm.Value = kv.Value ?? DBNull.Value;
+            }
+        await using var rd = await cmd.ExecuteReaderAsync();
+        var fila = new Dictionary<string, object?>();
+        if (await rd.ReadAsync()) for (int i = 0; i < rd.FieldCount; i++) fila[rd.GetName(i)] = rd.IsDBNull(i) ? null : rd.GetValue(i);
+        return fila;
+    }
+
+    // 1) Serie mensual de VENTAS 900 y SALARIOS 50* por ejercicio contra SQL directo
+    foreach (var (idDef, sqlRef) in new (string, string)[]
+    {
+        ("ventas-900", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND LEFT([Cuenta],3)='900' GROUP BY [Mes.]"),
+        ("salarios-50", "SELECT [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND [Cod Subelemento] LIKE '50%' GROUP BY [Mes.]"),
+    })
+    {
+        foreach (var ejercicio in new[] { 2026, 2025, 2019 })
+        {
+            var serie = await prov.SerieMensualAsync(idDef, ejercicio, CancellationToken.None);
+            if (serie.Error != null) { Fail($"{idDef} {ejercicio}: {serie.Error}"); continue; }
+            var refRows = await DirectoAsync(Cs(), sqlRef, new() { ["@ej"] = ejercicio });
+            var refMeses = refRows.ToDictionary(r => Convert.ToInt32(r["Mes"]), r => r["Total"] is DBNull or null ? (decimal?)null : Convert.ToDecimal(r["Total"]));
+            decimal sumaPuntos = 0, sumaRef = 0; int mesesValor = 0, sinReg = 0, noDisp = 0; bool celdaExacta = true;
+            foreach (var p in serie.Puntos)
+            {
+                if (p.Estado == DataExtractor.Core.Analytics.EstadoDato.Valor || p.Estado == DataExtractor.Core.Analytics.EstadoDato.Cero)
+                {
+                    sumaPuntos += p.Valor ?? 0m; mesesValor++;
+                    if (!refMeses.TryGetValue(p.Mes, out var rv) || rv != p.Valor) celdaExacta = false;
+                }
+                else if (p.Estado == DataExtractor.Core.Analytics.EstadoDato.SinRegistros) sinReg++;
+                else if (p.Estado == DataExtractor.Core.Analytics.EstadoDato.NoDisponible) noDisp++;
+            }
+            foreach (var rv in refMeses.Values) sumaRef += rv ?? 0m;
+            if (celdaExacta && mesesValor == refMeses.Count && sumaPuntos == sumaRef)
+                Ok($"{idDef} {ejercicio}: {mesesValor} meses con datos, {sinReg} sin registros, {noDisp} sin información — agregados exactos vs SQL directo");
+            else Fail($"{idDef} {ejercicio}: discrepancia (celdaExacta={celdaExacta}, meses={mesesValor} vs {refMeses.Count}, suma={sumaPuntos} vs {sumaRef})");
+        }
+    }
+
+    // 2) Distinción cero real vs NULL vs sin registros vs no disponible (misión §32)
+    {
+        var serie = await prov.SerieMensualAsync("ventas-900", 2026, CancellationToken.None);
+        var hayCero = serie.Puntos.Any(p => p.Estado == DataExtractor.Core.Analytics.EstadoDato.Cero);
+        var haySinReg = serie.Puntos.Any(p => p.Estado == DataExtractor.Core.Analytics.EstadoDato.SinRegistros);
+        var hayNoDisp = serie.Puntos.Any(p => p.Estado == DataExtractor.Core.Analytics.EstadoDato.NoDisponible);
+        if (serie.Puntos.Count == 12 && (haySinReg || hayNoDisp))
+            Ok($"estados diferenciados en 12 meses (cero real={hayCero}, sin registros={haySinReg}, sin información={hayNoDisp})");
+        else Fail($"estados no diferenciados: 12={serie.Puntos.Count}, cero={hayCero}, sinReg={haySinReg}, noDisp={hayNoDisp}");
+    }
+
+    // 3) Matriz de control 700–731 vs SQL directo (incidencias exactas)
+    foreach (var ejercicio in new[] { 2026, 2025 })
+    {
+        var m = await prov.MatrizControlAsync(ejercicio, CancellationToken.None);
+        if (m.Error != null) { Fail($"matriz {ejercicio}: {m.Error}"); continue; }
+        var refRows = await DirectoAsync(Cs(),
+            "SELECT LEFT([Cuenta],3) Cuenta, [Mes.] Mes, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=@ej AND LEFT([Cuenta],3) BETWEEN '700' AND '731' GROUP BY LEFT([Cuenta],3), [Mes.]",
+            new() { ["@ej"] = ejercicio });
+        int refInc = refRows.Count(r => Convert.ToDecimal(r["Total"]) != 0m);
+        bool exacto = true;
+        foreach (var r in refRows)
+        {
+            var clave = Convert.ToString(r["Cuenta"]) + "|" + Convert.ToInt32(r["Mes"]);
+            if (!m.Celdas.TryGetValue(clave, out var cel) || cel.Valor != Convert.ToDecimal(r["Total"])) { exacto = false; break; }
+        }
+        var celdasSinDatos = m.Celdas.Values.Count(c => c.Estado is DataExtractor.Core.Analytics.EstadoDato.SinRegistros or DataExtractor.Core.Analytics.EstadoDato.NoDisponible);
+        if (exacto && m.Incidencias == refInc && m.Cuentas.Count > 0)
+            Ok($"matriz 700–731 {ejercicio}: {m.Cuentas.Count} cuentas × 12 meses, {m.Incidencias} incidencias (= SQL directo), {celdasSinDatos} celdas sin datos");
+        else Fail($"matriz {ejercicio}: incidencias {m.Incidencias} vs {refInc}, exacto={exacto}");
+    }
+
+    // 4) Saldo acumulado 731 vs SQL directo (acumulación desde el inicio, sin reinicio anual)
+    {
+        var s = await prov.SaldoAcumulado731Async(2026, 9, CancellationToken.None);
+        var refVal = await UnValorAsync(
+            "SELECT SUM(CAST([Importe] AS decimal(19,2))) A FROM dbo.AsaldoCtacentro WHERE LEFT([Cuenta],3)='731' AND (TRY_CONVERT(int,[Año])*12+[Mes.]) <= 2026*12+9");
+        var esperado = refVal["A"] is DBNull or null ? 0m : Convert.ToDecimal(refVal["A"]);
+        if (s.Error is null && s.AcumuladoDesdeInicio == esperado && s.Subcuentas.Count > 0 && s.MovimientoPeriodo is not null)
+            Ok($"saldo 731 acumulado hasta 2026/09 = {s.AcumuladoDesdeInicio} (= SQL directo), {s.Subcuentas.Count} subcuentas, movimiento del período {s.MovimientoPeriodo}");
+        else Fail($"saldo 731: {s.Error ?? $"acumulado {s.AcumuladoDesdeInicio} vs {esperado}, subctas {s.Subcuentas.Count}"}");
+    }
+
+    // 5) Nominales 800–900 vs SQL directo + desglose salarios por subelemento
+    {
+        var nom = await prov.DesgloseNominalesAsync(2026, null, CancellationToken.None);
+        var refRows = await DirectoAsync(Cs(),
+            "SELECT LEFT([Cuenta],3) Cuenta, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND LEFT([Cuenta],3) BETWEEN '800' AND '900' GROUP BY LEFT([Cuenta],3)", null);
+        bool exacto = nom.Count == refRows.Count && nom.All(f => refRows.Any(r => Convert.ToString(r["Cuenta"]) == f.Codigo && Convert.ToDecimal(r["Total"]) == f.Acumulado));
+        if (exacto && nom.Count > 0) Ok($"nominales 800–900 2026: {nom.Count} agrupadoras exactas vs SQL directo");
+        else Fail($"nominales 800–900: {nom.Count} filas vs {refRows.Count} de referencia");
+
+        var sal = await prov.DesglosePorSubelementoAsync("50", 2026, null, CancellationToken.None);
+        var refSal = await DirectoAsync(Cs(),
+            "SELECT [Cod Subelemento] Cod, SUM(CAST([Importe] AS decimal(19,2))) Total FROM dbo.AsaldoCtacentro WHERE TRY_CONVERT(int,[Año])=2026 AND [Cod Subelemento] LIKE '50%' GROUP BY [Cod Subelemento]", null);
+        bool exactoSal = sal.Count == refSal.Count && sal.All(f => refSal.Any(r => Convert.ToString(r["Cod"])?.Trim() == f.Codigo && Convert.ToDecimal(r["Total"]) == f.Acumulado));
+        var codigos = string.Join(",", sal.Select(f => f.Codigo));
+        if (exactoSal && sal.Count >= 4 && sal.Any(f => f.Codigo == "50500")) Ok($"salarios 50* 2026: {sal.Count} subelementos exactos vs SQL directo [{codigos}] (incluye 50500, el ejemplo de la regla)");
+        else Fail($"salarios 50*: {sal.Count} vs {refSal.Count} (50500 presente: {sal.Any(f => f.Codigo == "50500")})");
+    }
+
+    // 6) Drill-down paginado (misión §22/§33): mismo contexto de filtros, COUNT = SELECT
+    {
+        var d = await prov.DetalleAsync("900", null, 2026, null, 1, 50, CancellationToken.None);
+        var refN = await UnValorAsync("SELECT COUNT_BIG(*) N FROM dbo.AsaldoCtacentro WHERE [Cuenta] LIKE '900%' AND TRY_CONVERT(int,[Año])=2026");
+        if (d.Exito && d.TotalFilas == Convert.ToInt64(refN["N"]) && d.Filas.Count == Math.Min(50, d.TotalFilas))
+            Ok($"drill-down ventas 900 2026: COUNT {d.TotalFilas} = SQL directo, página 1 con {d.Filas.Count} filas, {d.Columnas.Count} columnas");
+        else Fail($"drill-down: total {d.TotalFilas} vs {refN["N"]}, error={d.Error}");
+    }
+}
+
+// ═══════════════════ FASE: CATÁLOGOS (MISIÓN 012 §30) ═══════════════════
+if (Todo("catalogos"))
+{
+    Section("FASE CATÁLOGOS — poblados desde SQL Server (misión §10)");
+    var prov = new DataExtractor.Core.Analytics.ProveedorAnaliticoSql(Cs(), 90);
+
+    var ejercicios = await prov.CatalogoEjerciciosAsync(CancellationToken.None);
+    if (ejercicios.Count >= 8 && ejercicios[0] == 2026 && ejercicios[^1] == 2019) Ok($"catálogo de ejercicios: {ejercicios.Count} valores reales ({ejercicios[0]}…{ejercicios[^1]})");
+    else Fail($"catálogo de ejercicios inesperado: {string.Join(',', ejercicios)}");
+
+    var cuentas900 = await prov.CatalogoCuentasAsync("900", 50, CancellationToken.None);
+    if (cuentas900.Count > 0 && cuentas900.All(c => c.StartsWith("900", StringComparison.Ordinal))) Ok($"catálogo de cuentas por prefijo 900: {cuentas900.Count} claves del catálogo oficial con_cuenta");
+    else Fail("catálogo de cuentas 900 vacío o con prefijo erróneo");
+
+    var subs = await prov.CatalogoSubelementosAsync("50", 50, CancellationToken.None);
+    if (subs.Count >= 4 && subs.Any(s => s.Codigo == "50500")) Ok($"catálogo de subelementos 50*: {subs.Count} códigos reales, incluye 50500");
+    else Fail($"catálogo de subelementos 50*: {subs.Count} códigos");
+
+    var monedas = await prov.CatalogoDistintoAsync("dbo.AsaldoCtacentro", "Moneda", 20, CancellationToken.None);
+    if (monedas.Count == 1 && monedas[0] == "CUP") Ok("catálogo Moneda (AsaldoCtacentro): 1 valor real (CUP)");
+    else Fail($"catálogo Moneda: [{string.Join(',', monedas)}]");
+
+    try { await prov.CatalogoDistintoAsync("dbo.TablaInexistente", "Col", 10, CancellationToken.None); Fail("catálogo no autorizado fue aceptado"); }
+    catch (ArgumentException) { Ok("catálogo rechaza pares vista/columna fuera de la whitelist (no SQL arbitrario)"); }
+
+    var ct = new CancellationTokenSource(50).Token;
+    try { await prov.SerieMensualAsync("ventas-900", 2026, ct); Fail("cancelación no propagada"); }
+    catch (OperationCanceledException) { Ok("catálogo/agregado cancelable (OperationCanceledException)"); }
+}
+
+// ═══════════════════ FASE: PLANTILLAS (MISIÓN 012 §31) ═══════════════════
+if (Todo("plantillas"))
+{
+    Section("FASE PLANTILLAS — sistema de plantillas y persistencia (misión §31)");
+    var dir = Path.Combine(Path.GetTempPath(), "dataextractor-test-dashboards-" + Guid.NewGuid().ToString("N")[..8]);
+    var store = new DataExtractor.Core.Dashboards.JsonDashboardTemplateStore(dir);
+
+    // 1) Cargar plantilla del sistema
+    var sys = store.Cargar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable);
+    if (sys is { EsSistema: true, Widgets.Count: 8 } && sys.EjercicioPorDefecto == 2026)
+        Ok($"plantilla del sistema cargada: {sys.Nombre} con {sys.Widgets.Count} widgets, ejercicio {sys.EjercicioPorDefecto}");
+    else Fail("no se cargó la plantilla del sistema con 8 widgets");
+
+    // 2) Protección del sistema: guardar una copia manipulada con el id del sistema debe lanzar
+    if (sys != null)
+    {
+        try
+        {
+            var hack = sys.Clonar(sys.Id, sys.Nombre, sys.Categoria);
+            hack.EsSistema = true;
+            store.Guardar(hack);
+            Fail("se guardó una plantilla del sistema (protección rota)");
+        }
+        catch (InvalidOperationException) { Ok("plantilla del sistema protegida contra modificación (id y flag)"); }
+    }
+
+    // 3) Duplicar → personalizada (la original no cambia)
+    var original = store.Cargar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable)!;
+    var copia = original.Clonar(Guid.NewGuid().ToString("N"), "Mi seguimiento", "Personal");
+    store.Guardar(copia);
+    var recargada = store.Cargar(copia.Id);
+    var sistemaRecargado = store.Cargar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable)!;
+    if (recargada is { EsSistema: false } && recargada.Widgets.Count == 8 && recargada.Id != sistemaRecargado.Id
+        && sistemaRecargado.Nombre == "Seguimiento Contable Versat")
+        Ok("duplicar → guardar → recargar: la copia persiste y la original queda intacta");
+    else Fail("duplicado/recarga incorrecto");
+
+    // 4) Renombrar y guardar (cerrar y volver a abrir)
+    recargada!.Nombre = "Mi seguimiento (ren)";
+    recargada.Widgets[0].Titulo = "Ventas propias";
+    recargada.Widgets[0].AnchoColumnas = 6;
+    store.Guardar(recargada);
+    var recargada2 = store.Cargar(recargada.Id)!;
+    if (recargada2.Nombre == "Mi seguimiento (ren)" && recargada2.Widgets[0].Titulo == "Ventas propias" && recargada2.Widgets[0].AnchoColumnas == 6)
+        Ok("renombrar/reconfigurar widget → guardar → recargar conserva los cambios");
+    else Fail("cambios de plantilla no persistieron");
+
+    // 5) Añadir, ocultar, eliminar widgets
+    recargada2.Widgets.Add(new DataExtractor.Core.Dashboards.InstanciaWidget
+    { DefinicionId = "nominales-800-900", Visualizacion = DataExtractor.Core.Dashboards.WidgetTipo.Tabla, Titulo = "Nueva tabla", Columna = 0, Fila = 6, AnchoColumnas = 6, Visible = false });
+    recargada2.Widgets[1].Visible = false;
+    store.Guardar(recargada2);
+    var recargada3 = store.Cargar(recargada.Id)!;
+    if (recargada3.Widgets.Count == 9 && recargada3.Widgets[1].Visible == false && recargada3.Widgets[8].Visible == false)
+        Ok("añadir/ocultar widgets persiste (9 widgets, 2 ocultos)");
+    else Fail("añadir/ocultar widgets no persistió");
+
+    // 6) JSON inválido → recuperación (archivo se aísla, galería sigue)
+    File.WriteAllText(Path.Combine(dir, "roto.json"), "{esto no es json");
+    var lista = store.Listar();
+    if (lista.Any(p => p.Id == recargada.Id) && !lista.Any(p => p.Nombre == "{roto}"))
+        Ok($"archivo JSON dañado aislado: la galería sigue con {lista.Count} plantillas");
+    else Fail("archivo dañado rompió la galería");
+
+    // 7) Validación de referencias y cuadrícula
+    try
+    {
+        var mala = original.Clonar("m1", "Mala", "X");
+        mala.Widgets[0].DefinicionId = "definicion-inventada";
+        store.Guardar(mala);
+        Fail("se aceptó un widget con definición no registrada");
+    }
+    catch (InvalidOperationException ex) { Ok("validación rechaza definiciones no registradas: " + ex.Message); }
+
+    try
+    {
+        var mala2 = original.Clonar("m2", "Mala2", "X");
+        mala2.Widgets[0].AnchoColumnas = 99;
+        store.Guardar(mala2);
+        Fail("se aceptó un ancho fuera de la cuadrícula");
+    }
+    catch (InvalidOperationException) { Ok("validación rechaza tamaños fuera de la cuadrícula de 12 columnas"); }
+
+    // 8) Exportar/Importar (controlada: sin SQL ni credenciales en el JSON)
+    var json = store.Exportar(recargada3);
+    var (importada, errImp) = store.Importar(json);
+    if (importada != null && errImp == null && importada.Widgets.Count == recargada3.Widgets.Count && !json.Contains("SELECT", StringComparison.OrdinalIgnoreCase) && !json.Contains("Password", StringComparison.OrdinalIgnoreCase))
+        Ok($"exportación/importación: {importada.Widgets.Count} widgets, JSON sin SQL ni credenciales");
+    else Fail("importación falló o JSON contiene SQL/credenciales: " + errImp);
+
+    var (_, errMal) = store.Importar("{\"esquema\":99,\"plantilla\":{\"Id\":\"x\"}}");
+    if (errMal != null) Ok("importación rechaza esquema desconocido: " + errMal);
+    else Fail("se importó un esquema futuro sin error");
+
+    // 9) Eliminar personalizada (el sistema no se puede borrar)
+    if (store.Eliminar(recargada.Id) && !store.Eliminar(DataExtractor.Core.Dashboards.PlantillasSistema.IdSeguimientoContable) && store.Cargar(recargada.Id) is null)
+        Ok("eliminar plantilla personalizada OK; la del sistema no se puede eliminar");
+    else Fail("eliminación de plantillas incorrecta");
+
+    try { Directory.Delete(dir, true); } catch { }
+}
+
 // ═══════════════════ RESUMEN ═══════════════════
 Console.WriteLine("\n════════════════════════════════════════════");
-Console.WriteLine($"RESULTADO MISIÓN 011 [{fase}]: {passed} OK · {failed} FALLOS");
+Console.WriteLine($"RESULTADO MISIÓN 012 [{fase}]: {passed} OK · {failed} FALLOS");
 return failed == 0 ? 0 : 1;
 
 public static class StrExt
