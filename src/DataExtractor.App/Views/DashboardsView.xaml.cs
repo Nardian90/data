@@ -117,6 +117,12 @@ public partial class DashboardsView : UserControl
         });
         _galeriaEstado = new TextBlock { FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0), Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
         cab.Children.Add(_galeriaEstado);
+        var filaBotonesGaleria = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        var btnCatalogoGaleria = new Button { Content = "Catálogo de componentes", Padding = new Thickness(10, 4, 10, 4), FontSize = 11, ToolTip = "KPI y Cuadres configurables (misión 014)" };
+        btnCatalogoGaleria.SetValue(AutomationProperties.NameProperty, "Abrir catálogo de componentes");
+        btnCatalogoGaleria.Click += (_, _) => AbrirCatalogoComponentes();
+        filaBotonesGaleria.Children.Add(btnCatalogoGaleria);
+        cab.Children.Add(filaBotonesGaleria);
         dock.Children.Add(cab);
 
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -1124,7 +1130,7 @@ public partial class DashboardsView : UserControl
 
     private void VolverADesdeDetalle()
     {
-        if (_plantillaActiva is null) return;
+        if (_vista is null || _plantillaActiva is null) { CargarGaleria(); return; }
         // regreso sin reconsultar: el contexto (filtros + resultados) se conserva en memoria
         Raiz.Children.Clear();
         Raiz.Children.Add(_vista);
