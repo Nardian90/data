@@ -1,0 +1,57 @@
+
+═══ FASE ESTRUCTURA — objetos y columnas reales vs definiciones (A. validación estructural) ═══
+  [FALLA]   saldocuentacentro: dbo.AsaldoCtacentro (VIEW) — columnas DECLARADAS que NO existen: CentroCosto, Periodo
+  [FALLA]   saldocuentacentro: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   saldocuentacentro: el WHERE filtra por [CentroCosto] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   saldocuentacentro: el WHERE filtra por [Periodo] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   saldocuentacentro: el WHERE filtra por [CentroCosto] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   saldocuentacentro: el WHERE filtra por [Periodo] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   saldocuentacentro: el WHERE filtra por [CentroCosto] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   saldocuentacentro: el WHERE filtra por [Periodo] que no existe en dbo.AsaldoCtacentro
+  [FALLA]   actaconcproducc: dbo.AactaConcProducc (VIEW) — columnas DECLARADAS que NO existen: Centro, Importe, Estado
+  [FALLA]   actaconcproducc: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   actaconcproducc: el WHERE filtra por [Centro] que no existe en dbo.AactaConcProducc
+  [FALLA]   actaconcproducc: el WHERE filtra por [Estado] que no existe en dbo.AactaConcProducc
+  [FALLA]   actaconcproducc: el WHERE filtra por [Centro] que no existe en dbo.AactaConcProducc
+  [FALLA]   actaconcproducc: el WHERE filtra por [Estado] que no existe en dbo.AactaConcProducc
+  [FALLA]   invgastoccosto: dbo.AInvGastoCCosto (VIEW) — columnas DECLARADAS que NO existen: Centro, CC, Producto, Importe
+  [FALLA]   invgastoccosto: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   invgastoccosto: el WHERE filtra por [Centro] que no existe en dbo.AInvGastoCCosto
+  [FALLA]   invgastoccosto: el WHERE filtra por [Centro] que no existe en dbo.AInvGastoCCosto
+  [FALLA]   afzas80000: dbo.Afzas80000 (VIEW) — columnas DECLARADAS que NO existen: Fecha, Centro
+  [FALLA]   afzas80000: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   afzas80000: el WHERE filtra por [Fecha] que no existe en dbo.Afzas80000
+  [FALLA]   afzas80000: el WHERE filtra por [Centro] que no existe en dbo.Afzas80000
+  [FALLA]   afzas80000: el WHERE filtra por [Fecha] que no existe en dbo.Afzas80000
+  [FALLA]   afzas80000: el WHERE filtra por [Fecha] que no existe en dbo.Afzas80000
+  [FALLA]   afzas80000: el WHERE filtra por [Centro] que no existe en dbo.Afzas80000
+  [FALLA]   afzas80000: el WHERE filtra por [Fecha] que no existe en dbo.Afzas80000
+  [FALLA]   ventas: dbo.Aventas (VIEW) — columnas DECLARADAS que NO existen: NumeroVenta, Cliente, Producto, Importe, Almacen
+  [FALLA]   ventas: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   ventas: el WHERE filtra por [Almacen] que no existe en dbo.Aventas
+  [FALLA]   ventas: el WHERE filtra por [Almacen] que no existe en dbo.Aventas
+  [FALLA]   disponibilidad: dbo.ADisponta (VIEW) — columnas DECLARADAS que NO existen: Recurso, Almacen, CantidadDisponible, Fecha
+  [FALLA]   disponibilidad: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   disponibilidad: el WHERE filtra por [Almacen] que no existe en dbo.ADisponta
+  [FALLA]   disponibilidad: el WHERE filtra por [Fecha] que no existe en dbo.ADisponta
+  [FALLA]   disponibilidad: el WHERE filtra por [Almacen] que no existe en dbo.ADisponta
+  [FALLA]   disponibilidad: el WHERE filtra por [Fecha] que no existe en dbo.ADisponta
+  [FALLA]   disponibilidad: el WHERE filtra por [Fecha] que no existe en dbo.ADisponta
+  [FALLA]   disponibilidad: el WHERE filtra por [Fecha] que no existe en dbo.ADisponta
+  [FALLA]   compras: dbo.Acompras (VIEW) — columnas DECLARADAS que NO existen: NumeroCompra, Proveedor, Producto, Importe, Almacen
+  [FALLA]   compras: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   compras: el WHERE filtra por [Almacen] que no existe en dbo.Acompras
+  [FALLA]   compras: el WHERE filtra por [Almacen] que no existe en dbo.Acompras
+  [FALLA]   nontodoadeudocuenta: dbo.AnonTodoADconCuenta (VIEW) — columnas DECLARADAS que NO existen: Adeudo, Fecha, Centro, Estado
+  [FALLA]   nontodoadeudocuenta: TipoOrigen declarado «Tabla» ≠ tipo real del objeto (VIEW)
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Fecha] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Centro] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Estado] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Fecha] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Fecha] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Centro] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Estado] que no existe en dbo.AnonTodoADconCuenta
+  [FALLA]   nontodoadeudocuenta: el WHERE filtra por [Fecha] que no existe en dbo.AnonTodoADconCuenta
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [estructura]: 0 OK · 52 FALLOS

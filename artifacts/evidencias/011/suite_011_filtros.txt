@@ -1,0 +1,111 @@
+
+═══ FASE FILTROS — filtros individuales, combinados y límites (§7) ═══
+  [OK]      saldocuentacentro sin filtros: 87142 filas (referencia)
+  [OK]      saldocuentacentro filtro Cuenta = valor existente: DataExtractor 4 = COUNT directo 4
+  [OK]      saldocuentacentro filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro CentroCosto = valor existente: DataExtractor 20 = COUNT directo 20
+  [OK]      saldocuentacentro filtro CentroCosto valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro CentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro Moneda = valor existente: DataExtractor 87142 = COUNT directo 87142
+  [OK]      saldocuentacentro filtro Moneda valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Moneda caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtro Ano = valor existente: DataExtractor 10770 = COUNT directo 10770
+  [OK]      saldocuentacentro filtro Ano valor inexistente: 0 filas, sin error
+  [OK]      saldocuentacentro filtro Ano caracteres especiales: sin error (0 filas)
+  [OK]      saldocuentacentro filtros combinados (3 parámetros): 2 filas ≤ sin filtro (87142)
+  [OK]      actaconcproducc sin filtros: 19677 filas (referencia)
+  [OK]      actaconcproducc filtro Acta = valor existente: DataExtractor 25 = COUNT directo 25
+  [OK]      actaconcproducc filtro Acta valor inexistente: 0 filas, sin error
+  [OK]      actaconcproducc filtro Acta caracteres especiales: sin error (0 filas)
+  [OK]      actaconcproducc filtro Fecha 1 día: DataExtractor 120 = referencia CAST(Fecha AS date) 120 (límite superior exclusivo correcto)
+  [OK]      actaconcproducc filtro Fecha 2 días: 120 = referencia 120 (el último día entra completo)
+  [OK]      actaconcproducc filtro CodAlmacen = valor existente: DataExtractor 18310 = COUNT directo 18310
+  [OK]      actaconcproducc filtro CodAlmacen valor inexistente: 0 filas, sin error
+  [OK]      actaconcproducc filtro CodAlmacen caracteres especiales: sin error (0 filas)
+  [OK]      actaconcproducc filtros combinados (4 parámetros): 1 filas ≤ sin filtro (19677)
+  [OK]      invgastoccosto sin filtros: 106354 filas (referencia)
+  [OK]      invgastoccosto filtro Fecha 1 día: DataExtractor 55 = referencia CAST(Fecha AS date) 55 (límite superior exclusivo correcto)
+  [OK]      invgastoccosto filtro Fecha 2 días: 105 = referencia 105 (el último día entra completo)
+  [OK]      invgastoccosto filtro CodCentroCosto = valor existente: DataExtractor 7110 = COUNT directo 7110
+  [OK]      invgastoccosto filtro CodCentroCosto valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro CodCentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtro Producto = valor existente: DataExtractor 6 = COUNT directo 6
+  [OK]      invgastoccosto filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtro Almacen = valor existente: DataExtractor 4269 = COUNT directo 4269
+  [OK]      invgastoccosto filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      invgastoccosto filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      invgastoccosto filtros combinados (5 parámetros): 2 filas ≤ sin filtro (106354)
+  [OK]      afzas80000 sin filtros: 11116 filas (referencia)
+  [OK]      afzas80000 filtro Cuenta = valor existente: DataExtractor 1824 = COUNT directo 1824
+  [OK]      afzas80000 filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtro Fecha 1 día: DataExtractor 3 = referencia CAST(fechaprocesam AS date) 3 (límite superior exclusivo correcto)
+  [OK]      afzas80000 filtro Fecha 2 días: 6 = referencia 6 (el último día entra completo)
+  [OK]      afzas80000 filtro Moneda = valor existente: DataExtractor 11116 = COUNT directo 11116
+  [OK]      afzas80000 filtro Moneda valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Moneda caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtro Estado = valor existente: DataExtractor 2765 = COUNT directo 2765
+  [OK]      afzas80000 filtro Estado valor inexistente: 0 filas, sin error
+  [OK]      afzas80000 filtro Estado caracteres especiales: sin error (0 filas)
+  [OK]      afzas80000 filtros combinados (5 parámetros): 1 filas ≤ sin filtro (11116)
+  [OK]      ventas sin filtros: 21593 filas (referencia)
+  [OK]      ventas filtro Fecha 1 día: DataExtractor 1 = referencia CAST(Fecha AS date) 1 (límite superior exclusivo correcto)
+  [OK]      ventas filtro Fecha 2 días: 1 = referencia 1 (el último día entra completo)
+  [OK]      ventas filtro NumeroVenta = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      ventas filtro NumeroVenta valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro NumeroVenta caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Cliente = valor existente: DataExtractor 81 = COUNT directo 81
+  [OK]      ventas filtro Cliente valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Cliente caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Producto = valor existente: DataExtractor 2 = COUNT directo 2
+  [OK]      ventas filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtro Almacen = valor existente: DataExtractor 18914 = COUNT directo 18914
+  [OK]      ventas filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      ventas filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      ventas filtros combinados (6 parámetros): 1 filas ≤ sin filtro (21593)
+  [OK]      disponibilidad sin filtros: 6845 filas (referencia)
+  [OK]      disponibilidad filtro Recurso = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      disponibilidad filtro Recurso valor inexistente: 0 filas, sin error
+  [OK]      disponibilidad filtro Recurso caracteres especiales: sin error (0 filas)
+  [OK]      disponibilidad filtro Almacen = valor existente: DataExtractor 237 = COUNT directo 237
+  [OK]      disponibilidad filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      disponibilidad filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      disponibilidad filtros combinados (2 parámetros): 1 filas ≤ sin filtro (6845)
+  [OK]      compras sin filtros: 8284 filas (referencia)
+  [OK]      compras filtro Fecha 1 día: DataExtractor 11 = referencia CAST(Fecha AS date) 11 (límite superior exclusivo correcto)
+  [OK]      compras filtro Fecha 2 días: 12 = referencia 12 (el último día entra completo)
+  [OK]      compras filtro NumeroCompra = valor existente: DataExtractor 103 = COUNT directo 103
+  [OK]      compras filtro NumeroCompra valor inexistente: 0 filas, sin error
+  [OK]      compras filtro NumeroCompra caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro NumeroCompra tipo incorrecto: degradación controlada (0 filas, sin excepción)
+  [OK]      compras filtro Proveedor = valor existente: DataExtractor 4 = COUNT directo 4
+  [OK]      compras filtro Proveedor valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Proveedor caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro Producto = valor existente: DataExtractor 1 = COUNT directo 1
+  [OK]      compras filtro Producto valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Producto caracteres especiales: sin error (0 filas)
+  [OK]      compras filtro Almacen = valor existente: DataExtractor 567 = COUNT directo 567
+  [OK]      compras filtro Almacen valor inexistente: 0 filas, sin error
+  [OK]      compras filtro Almacen caracteres especiales: sin error (0 filas)
+  [OK]      compras filtros combinados (6 parámetros): 1 filas ≤ sin filtro (8284)
+  [OK]      nontodoadeudocuenta sin filtros: 240175 filas (referencia)
+  [OK]      nontodoadeudocuenta filtro Cuenta = valor existente: DataExtractor 21032 = COUNT directo 21032
+  [OK]      nontodoadeudocuenta filtro Cuenta valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Cuenta caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro CentroCosto = valor existente: DataExtractor 4080 = COUNT directo 4080
+  [OK]      nontodoadeudocuenta filtro CentroCosto valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro CentroCosto caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Nomina = valor existente: DataExtractor 1091 = COUNT directo 1091
+  [OK]      nontodoadeudocuenta filtro Nomina valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Nomina caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Ano = valor existente: DataExtractor 15180 = COUNT directo 15180
+  [OK]      nontodoadeudocuenta filtro Ano valor inexistente: 0 filas, sin error
+  [OK]      nontodoadeudocuenta filtro Ano caracteres especiales: sin error (0 filas)
+  [OK]      nontodoadeudocuenta filtro Ano tipo incorrecto: degradación controlada (0 filas, sin excepción)
+  [OK]      nontodoadeudocuenta filtros combinados (4 parámetros): 26 filas ≤ sin filtro (240175)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [filtros]: 106 OK · 0 FALLOS

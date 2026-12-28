@@ -211,6 +211,13 @@ public partial class EspacioConsultaView : UserControl
             PorPagina = int.TryParse(((ComboBoxItem)CbPorPagina.SelectedItem)?.Content?.ToString(), out var n) ? n : 200,
         };
 
+        // D-011-1b (MISIÓN 011): declarar TODOS los parámetros de la definición con
+        // valor null (los fijados por el usuario se sobrescriben abajo). Sin esto,
+        // el SQL referencia @X sin declarar y SQL Server falla con el error 137
+        // «Must declare the scalar variable» en cuanto falta algún filtro.
+        foreach (var kv in _definicion.ParametrosNulos())
+            filtros.Parametros[kv.Key] = kv.Value;
+
         foreach (var kv in _controlesFiltro)
         {
             object? valor = null;

@@ -1,0 +1,12 @@
+
+═══ FASE PAGINACIÓN — recorrido completo sin duplicados ni omisiones (§7) ═══
+  [OK]      nontodoadeudocuenta: recorrido completo 240175 filas (49 páginas de 5000)
+  [INFO]    nontodoadeudocuenta: la vista contiene 14 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      nontodoadeudocuenta: multiset idéntico al directo (240175 filas)
+  [OK]      nontodoadeudocuenta: última página parcial correcta (175 filas)
+  [OK]      nontodoadeudocuenta: página fuera de rango → 0 filas, sin error
+  [OK]      nontodoadeudocuenta: cambio de tamaño de página 50/1000 correcto
+  [OK]      nontodoadeudocuenta: navegación 3→1→3 estable (200 filas idénticas)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [paginacion]: 6 OK · 0 FALLOS

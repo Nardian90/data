@@ -1,0 +1,21 @@
+
+═══ FASE EXPORTACIÓN — export en flujo + CSV fiel al original (§8) ═══
+  [OK]      saldocuentacentro: encabezados = 8 columnas correctas
+  [OK]      saldocuentacentro: CSV reledo → 87142 registros íntegros celda a celda (1.6s export en flujo, BOM UTF-8, ';')
+  [OK]      actaconcproducc: encabezados = 13 columnas correctas
+  [OK]      actaconcproducc: CSV reledo → 19677 registros íntegros celda a celda (0.5s export en flujo, BOM UTF-8, ';')
+  [OK]      invgastoccosto: encabezados = 12 columnas correctas
+  [OK]      invgastoccosto: CSV reledo → 106354 registros íntegros celda a celda (2.1s export en flujo, BOM UTF-8, ';')
+  [OK]      afzas80000: encabezados = 11 columnas correctas
+  [OK]      afzas80000: CSV reledo → 11116 registros íntegros celda a celda (0.8s export en flujo, BOM UTF-8, ';')
+  [OK]      ventas: encabezados = 11 columnas correctas
+  [OK]      ventas: CSV reledo → 21593 registros íntegros celda a celda (1.0s export en flujo, BOM UTF-8, ';')
+  [OK]      disponibilidad: encabezados = 10 columnas correctas
+  [OK]      disponibilidad: CSV reledo → 6845 registros íntegros celda a celda (0.2s export en flujo, BOM UTF-8, ';')
+  [OK]      compras: encabezados = 13 columnas correctas
+  [OK]      compras: CSV reledo → 8284 registros íntegros celda a celda (0.2s export en flujo, BOM UTF-8, ';')
+  [OK]      nontodoadeudocuenta: encabezados = 13 columnas correctas
+  [OK]      nontodoadeudocuenta: CSV reledo → 240175 registros íntegros celda a celda (4.9s export en flujo, BOM UTF-8, ';')
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [exportacion]: 16 OK · 0 FALLOS

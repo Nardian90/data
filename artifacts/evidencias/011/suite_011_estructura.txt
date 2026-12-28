@@ -1,0 +1,77 @@
+
+═══ FASE ESTRUCTURA — objetos, columnas, alias, WHERE y parámetros (A. validación estructural) ═══
+  [OK]      saldocuentacentro: dbo.AsaldoCtacentro existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      saldocuentacentro: SELECT resuelve — 3 alias sobre columnas reales
+  [OK]      saldocuentacentro: WHERE de SqlSelect usa solo columnas reales
+  [OK]      saldocuentacentro: WHERE de SqlCount usa solo columnas reales
+  [OK]      saldocuentacentro: ORDER BY (8 columnas) resuelve en reales o alias
+  [OK]      saldocuentacentro: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      saldocuentacentro: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      saldocuentacentro: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      saldocuentacentro: Columnas de la definición = salida del SELECT (8)
+  [OK]      actaconcproducc: dbo.AactaConcProducc existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      actaconcproducc: SELECT resuelve — 12 alias sobre columnas reales
+  [OK]      actaconcproducc: WHERE de SqlSelect usa solo columnas reales
+  [OK]      actaconcproducc: WHERE de SqlCount usa solo columnas reales
+  [OK]      actaconcproducc: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      actaconcproducc: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      actaconcproducc: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      actaconcproducc: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      actaconcproducc: Columnas de la definición = salida del SELECT (13)
+  [OK]      invgastoccosto: dbo.AInvGastoCCosto existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      invgastoccosto: SELECT resuelve — 8 alias sobre columnas reales
+  [OK]      invgastoccosto: WHERE de SqlSelect usa solo columnas reales
+  [OK]      invgastoccosto: WHERE de SqlCount usa solo columnas reales
+  [OK]      invgastoccosto: ORDER BY (12 columnas) resuelve en reales o alias
+  [OK]      invgastoccosto: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      invgastoccosto: los 7 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      invgastoccosto: los 5 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      invgastoccosto: Columnas de la definición = salida del SELECT (12)
+  [OK]      afzas80000: dbo.Afzas80000 existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      afzas80000: SELECT resuelve — 9 alias sobre columnas reales
+  [OK]      afzas80000: WHERE de SqlSelect usa solo columnas reales
+  [OK]      afzas80000: WHERE de SqlCount usa solo columnas reales
+  [OK]      afzas80000: ORDER BY (11 columnas) resuelve en reales o alias
+  [OK]      afzas80000: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      afzas80000: los 7 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      afzas80000: los 5 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      afzas80000: Columnas de la definición = salida del SELECT (11)
+  [OK]      ventas: dbo.Aventas existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      ventas: SELECT resuelve — 6 alias sobre columnas reales
+  [OK]      ventas: WHERE de SqlSelect usa solo columnas reales
+  [OK]      ventas: WHERE de SqlCount usa solo columnas reales
+  [OK]      ventas: ORDER BY (11 columnas) resuelve en reales o alias
+  [OK]      ventas: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      ventas: los 8 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      ventas: los 6 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      ventas: Columnas de la definición = salida del SELECT (11)
+  [OK]      disponibilidad: dbo.ADisponta existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      disponibilidad: SELECT resuelve — 7 alias sobre columnas reales
+  [OK]      disponibilidad: WHERE de SqlSelect usa solo columnas reales
+  [OK]      disponibilidad: WHERE de SqlCount usa solo columnas reales
+  [OK]      disponibilidad: ORDER BY (10 columnas) resuelve en reales o alias
+  [OK]      disponibilidad: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      disponibilidad: los 4 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      disponibilidad: los 2 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      disponibilidad: Columnas de la definición = salida del SELECT (10)
+  [OK]      compras: dbo.Acompras existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      compras: SELECT resuelve — 8 alias sobre columnas reales
+  [OK]      compras: WHERE de SqlSelect usa solo columnas reales
+  [OK]      compras: WHERE de SqlCount usa solo columnas reales
+  [OK]      compras: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      compras: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      compras: los 8 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      compras: los 6 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      compras: Columnas de la definición = salida del SELECT (13)
+  [OK]      nontodoadeudocuenta: dbo.AnonTodoADconCuenta existe y TipoOrigen «Vista» = tipo real (VIEW)
+  [OK]      nontodoadeudocuenta: SELECT resuelve — 9 alias sobre columnas reales
+  [OK]      nontodoadeudocuenta: WHERE de SqlSelect usa solo columnas reales
+  [OK]      nontodoadeudocuenta: WHERE de SqlCount usa solo columnas reales
+  [OK]      nontodoadeudocuenta: ORDER BY (13 columnas) resuelve en reales o alias
+  [OK]      nontodoadeudocuenta: orden determinista — ORDER BY cubre todas las columnas de salida
+  [OK]      nontodoadeudocuenta: los 6 parámetros de SqlSelect quedan declarados (D-011-1b)
+  [OK]      nontodoadeudocuenta: los 4 parámetros de SqlCount quedan declarados (D-011-1b)
+  [OK]      nontodoadeudocuenta: Columnas de la definición = salida del SELECT (13)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [estructura]: 72 OK · 0 FALLOS

@@ -45,3 +45,21 @@ T1 conexión/motor · T2 esquema (19 tablas) · T3 rango histórico · T4 catál
 - Requiere la base `PacoCabrera_ANALISIS` restaurada y accesible ([../docs/RESTAURACION_BASE.md](../docs/RESTAURACION_BASE.md)); sin base de datos, la suite no puede ejecutarse (no se simulan resultados).
 - La suite prueba la **capa de datos y la lógica**; la interfaz gráfica se valida aparte, abriendo la aplicación en Windows.
 - Los archivos temporales de exportación (`test_export.*`) se generan en la carpeta `bin/` (ignorada por Git) y se eliminan al terminar.
+
+## 5. Suite de validación SQL de las 8 consultas (`tests/DataExtractor.SqlValidation`)
+
+MISIÓN 011: valida las 8 consultas integradas del módulo **Consultas** contra la base real (SQL Server 2019→2022, restaurada como `PacoCabrera`), usando el MISMO código de acceso a datos que la aplicación (`ConsultaRegistro` + `ConsultaEjecutor` de Core). El «SQL directo» de referencia se ejecuta con `SqlCommand` en bruto — no existe un segundo motor de consultas.
+
+```bash
+export DATAEXTRACTOR_TEST_CS="Server=127.0.0.1,1433;Database=PacoCabrera;User Id=<ro>;Password=…;Encrypt=true;TrustServerCertificate=true"
+# opcional: login SIN permisos para la fase de errores
+export DATAEXTRACTOR_NOPERM_CS="Server=127.0.0.1,1433;Database=PacoCabrera;User Id=<noperm>;Password=…;Encrypt=true;TrustServerCertificate=true"
+
+dotnet run --project tests/DataExtractor.SqlValidation -c Release -- [fase]
+# fases: estructura | ejecucion | comparacion | filtros | paginacion [id] |
+#        exportacion | errores | rendimiento   (sin fase = todo)
+```
+
+Qué valida cada fase: **estructura** (objeto, tipo Vista/Tabla, SELECT/WHERE/ORDER BY resuelven, parámetros declarados, orden determinista) · **ejecucion** (las 8 consultan de verdad) · **comparacion** (celda a celda vs SQL directo, TotalFilas vs COUNT) · **filtros** (vacío, uno, combinados, límites de fecha con referencia `CAST(col AS date)`, inexistentes, caracteres especiales, tipos incorrectos) · **paginacion** (recorrido completo multiset contra el directo, última página parcial, fuera de rango, tamaños 50/200/1000, navegación 3→1→3) · **exportacion** (`LeerEnFlujoAsync` + CSV reledo con parser de campos multilínea) · **errores** (servidor/base/usuario/contraseña/permisos/cancelación, sin fuga de credenciales) · **rendimiento** (SQL vs app, GC, tamaño de página).
+
+Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «as-implemented» con los defectos D-011-1/D-011-2 reproducidos).

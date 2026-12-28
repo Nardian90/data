@@ -1,0 +1,21 @@
+
+═══ FASE EJECUCIÓN — ejecución real de las 8 consultas (B. ejecución real) ═══
+  [INFO]    saldocuentacentro: ERROR — Must declare the scalar variable "@Cuenta".
+  [OK]      saldocuentacentro: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    actaconcproducc: ERROR — Must declare the scalar variable "@Acta".
+  [OK]      actaconcproducc: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    invgastoccosto: ERROR — Must declare the scalar variable "@FechaIni".
+  [OK]      invgastoccosto: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    afzas80000: ERROR — Must declare the scalar variable "@Cuenta".
+  [OK]      afzas80000: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    ventas: ERROR — Must declare the scalar variable "@FechaIni".
+  [OK]      ventas: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    disponibilidad: ERROR — Must declare the scalar variable "@Recurso".
+  [OK]      disponibilidad: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    compras: ERROR — Must declare the scalar variable "@FechaIni".
+  [OK]      compras: falla como está implementado (evidencia del defecto documentado)
+  [INFO]    nontodoadeudocuenta: ERROR — Must declare the scalar variable "@Cuenta".
+  [OK]      nontodoadeudocuenta: falla como está implementado (evidencia del defecto documentado)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [ejecucion]: 8 OK · 0 FALLOS

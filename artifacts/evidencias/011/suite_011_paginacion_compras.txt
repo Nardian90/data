@@ -1,0 +1,12 @@
+
+═══ FASE PAGINACIÓN — recorrido completo sin duplicados ni omisiones (§7) ═══
+  [OK]      compras: recorrido completo 8284 filas (42 páginas de 200)
+  [INFO]    compras: la vista contiene 4 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      compras: multiset idéntico al directo (8284 filas)
+  [OK]      compras: última página parcial correcta (84 filas)
+  [OK]      compras: página fuera de rango → 0 filas, sin error
+  [OK]      compras: cambio de tamaño de página 50/1000 correcto
+  [OK]      compras: navegación 3→1→3 estable (200 filas idénticas)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [paginacion]: 6 OK · 0 FALLOS

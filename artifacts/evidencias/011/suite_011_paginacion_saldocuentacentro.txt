@@ -1,0 +1,12 @@
+
+═══ FASE PAGINACIÓN — recorrido completo sin duplicados ni omisiones (§7) ═══
+  [OK]      saldocuentacentro: recorrido completo 87142 filas (18 páginas de 5000)
+  [INFO]    saldocuentacentro: la vista contiene 1290 filas con contenido EXACTAMENTE idéntico (duplicidad en los DATOS, no en la paginación; el multiset contra el directo decide)
+  [OK]      saldocuentacentro: multiset idéntico al directo (87142 filas)
+  [OK]      saldocuentacentro: última página parcial correcta (142 filas)
+  [OK]      saldocuentacentro: página fuera de rango → 0 filas, sin error
+  [OK]      saldocuentacentro: cambio de tamaño de página 50/1000 correcto
+  [OK]      saldocuentacentro: navegación 3→1→3 estable (200 filas idénticas)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [paginacion]: 6 OK · 0 FALLOS

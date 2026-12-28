@@ -1,0 +1,13 @@
+
+═══ FASE EJECUCIÓN — ejecución real de las 8 consultas (B. ejecución real) ═══
+  [OK]      saldocuentacentro: OK — 87142 filas (página: 200), 8 columnas, 1475 ms (total 1479 ms)
+  [OK]      actaconcproducc: OK — 19677 filas (página: 200), 13 columnas, 262 ms (total 262 ms)
+  [OK]      invgastoccosto: OK — 106354 filas (página: 200), 12 columnas, 2960 ms (total 2960 ms)
+  [OK]      afzas80000: OK — 11116 filas (página: 200), 11 columnas, 1387 ms (total 1387 ms)
+  [OK]      ventas: OK — 21593 filas (página: 200), 11 columnas, 1757 ms (total 1757 ms)
+  [OK]      disponibilidad: OK — 6845 filas (página: 200), 10 columnas, 287 ms (total 287 ms)
+  [OK]      compras: OK — 8284 filas (página: 200), 13 columnas, 200 ms (total 200 ms)
+  [OK]      nontodoadeudocuenta: OK — 240175 filas (página: 200), 13 columnas, 3556 ms (total 3556 ms)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 011 [ejecucion]: 8 OK · 0 FALLOS

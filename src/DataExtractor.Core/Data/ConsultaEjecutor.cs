@@ -147,6 +147,13 @@ public sealed class ConsultaEjecutor : IConsultaEjecutor
         var sqlCompleto = sqlSelect; // sin paginación: todas las filas (sin @Skip/@Take)
         long n = 0;
 
+        // D-011-2 (MISIÓN 011): el SQL de las definiciones lleva «OFFSET @Skip ROWS
+        // FETCH NEXT @Take ROWS ONLY». Para leer TODAS las filas hay que declarar
+        // ambos parámetros (si no, SQL Server falla con el error 137 «Must declare
+        // the scalar variable "@Skip"»); se fijan 0/int.MaxValue = sin límite.
+        filtros.Parametros["@Skip"] = 0;
+        filtros.Parametros["@Take"] = int.MaxValue;
+
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync(ct);
         await using var cmd = new SqlCommand(sqlCompleto, conn) { CommandTimeout = 0 };
