@@ -450,7 +450,7 @@ public static class Win32Geom {
 
     # ══════════ [6] Controles base derivados del XAML (Fase E1) ══════════
     Write-Output "=== [6] aserciones de controles (search + confirmación en árbol) ==="
-    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Plan vs Real', 'Diagnóstico', 'Configuración')
+    $navs = @('Inicio', 'Conexiones', 'Consultas', 'Dashboards', 'Plan vs Real', 'Diagnóstico', 'Configuración') # 012: + Dashboards
     foreach ($n in $navs) {
         $r = Run-Tool winapp @('ui', 'search', $n, '-a', $procId)
         Save-Evidence "artifacts_uia_search.txt" $r.out

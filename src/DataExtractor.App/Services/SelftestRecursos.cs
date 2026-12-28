@@ -89,7 +89,8 @@ public static class SelftestRecursos
             Check("construye:MainWindow", main is Window && main.Title.Contains("DataExtractor"));
             Check("main:ventana-estandar", main.WindowStyle == WindowStyle.SingleBorderWindow,
                   $"WindowStyle={main.WindowStyle}");
-            Check("main:navegacion-presente", main.NavModulos is { Items.Count: 6 });
+            // MISIÓN 012: 7 módulos — se añadió «Dashboards» tras «Consultas».
+            Check("main:navegacion-presente", main.NavModulos is { Items.Count: 7 });
             Check("main:indicador-demo-discreto-oculto-en-real",
                   main.EstadoDemo.Visibility == Visibility.Collapsed);
 
