@@ -57,9 +57,24 @@ export DATAEXTRACTOR_NOPERM_CS="Server=127.0.0.1,1433;Database=PacoCabrera;User 
 
 dotnet run --project tests/DataExtractor.SqlValidation -c Release -- [fase]
 # fases: estructura | ejecucion | comparacion | filtros | paginacion [id] |
-#        exportacion | errores | rendimiento   (sin fase = todo)
+#        exportacion | errores | rendimiento | kpi | catalogos | plantillas
+#        (sin fase = todo)
 ```
 
 Qué valida cada fase: **estructura** (objeto, tipo Vista/Tabla, SELECT/WHERE/ORDER BY resuelven, parámetros declarados, orden determinista) · **ejecucion** (las 8 consultan de verdad) · **comparacion** (celda a celda vs SQL directo, TotalFilas vs COUNT) · **filtros** (vacío, uno, combinados, límites de fecha con referencia `CAST(col AS date)`, inexistentes, caracteres especiales, tipos incorrectos) · **paginacion** (recorrido completo multiset contra el directo, última página parcial, fuera de rango, tamaños 50/200/1000, navegación 3→1→3) · **exportacion** (`LeerEnFlujoAsync` + CSV reledo con parser de campos multilínea) · **errores** (servidor/base/usuario/contraseña/permisos/cancelación, sin fuga de credenciales) · **rendimiento** (SQL vs app, GC, tamaño de página).
 
 Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «as-implemented» con los defectos D-011-1/D-011-2 reproducidos).
+
+## 6. Fases de la MISIÓN 012 (`kpi`, `catalogos`, `plantillas`)
+
+- `kpi` — los agregados del proveedor analítico (ventas 900, salarios 50*,
+  matriz 700–731, saldo 731, nominales 800–900, drill-down) contrastados
+  **celda a celda** con SQL directo en varios ejercicios, incluida la
+  distinción cero real / sin registros / sin información disponible.
+- `catalogos` — catálogos poblados desde SQL Server (ejercicios, cuentas por
+  prefijo desde `con_cuenta`, subelementos, valores distintos), whitelist de
+  seguridad y cancelación.
+- `plantillas` — sistema de plantillas: carga, protección del sistema,
+  duplicar, renombrar, añadir/ocultar widgets, JSON dañado, validación de
+  referencias y cuadrícula, exportación/importación sin SQL ni credenciales,
+  eliminación. Usa un directorio temporal aislado (no toca el perfil real).

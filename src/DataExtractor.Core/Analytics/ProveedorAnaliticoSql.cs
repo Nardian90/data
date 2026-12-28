@@ -29,6 +29,16 @@ public sealed class ProveedorAnaliticoSql
     private const string ColCuenta = "[Cuenta]";
     private const string ColSub = "[Cod Subelemento]";
 
+    // SQL del detalle (compartido por versión paginada y de flujo — misión §22: sin duplicación)
+    private const string DetalleSelect = @"
+SELECT [Cuenta] AS [Cuenta], ISNULL([descripcion], '') AS [Descripcion],
+       ISNULL([Cod Subelemento], '') AS [CodSubelemento], ISNULL([Desc Subelemento], '') AS [DescSubelemento],
+       ISNULL([C Costo], '') AS [CentroCosto], ISNULL([Partida], '') AS [Partida], [Moneda],
+       CAST([Importe] AS decimal(19,2)) AS [Importe], TRY_CONVERT(int, [Año]) AS [Ejercicio], [Mes.] AS [Mes]
+FROM dbo.AsaldoCtacentro
+";
+    private const string DetalleOrden = "ORDER BY [Cuenta], [Ejercicio], [Mes], [CodSubelemento], [CentroCosto], [Importe]";
+
     public ProveedorAnaliticoSql(string connectionString, int commandTimeoutSeconds = 90)
     {
         _connectionString = connectionString;
@@ -299,7 +309,7 @@ public sealed class ProveedorAnaliticoSql
     /// Reutiliza <see cref="ConsultaEjecutor"/> (misma superficie que las 8 consultas):
     /// filtros idénticos para SELECT y COUNT, paginación y exportación coherentes.
     /// </summary>
-    public Task<ConsultaResultado> DetalleAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo, int pagina, int porPagina, CancellationToken ct)
+    public Task<ConsultaResultado> DetalleAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo, int pagina, int porPagina, CancellationToken ct, int? corteEjercicio = null, int? cortePeriodo = null)
     {
         var pred = new List<string>();
         var pars = new Dictionary<string, object?>();
@@ -323,16 +333,15 @@ public sealed class ProveedorAnaliticoSql
             pred.Add("[Mes.] = @mes");
             pars["@mes"] = mes;
         }
+        if (corteEjercicio is int cj && cortePeriodo is int cm)
+        {
+            // Detalle del saldo acumulado (cuenta 731): todos los movimientos que forman
+            // el saldo hasta el corte seleccionado (regla §14.C, acumulación desde el inicio).
+            pred.Add("(TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte");
+            pars["@corte"] = cj * 12 + cm;
+        }
         var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
-        var select = $@"
-SELECT {ColCuenta} AS [Cuenta], ISNULL([descripcion], '') AS [Descripcion],
-       ISNULL({ColSub}, '') AS [CodSubelemento], ISNULL([Desc Subelemento], '') AS [DescSubelemento],
-       ISNULL([C Costo], '') AS [CentroCosto], ISNULL([Partida], '') AS [Partida], [Moneda],
-       CAST([Importe] AS decimal(19,2)) AS [Importe], TRY_CONVERT(int, [Año]) AS [Ejercicio], [Mes.] AS [Mes]
-FROM {Origen}
-";
-        const string orden = "ORDER BY [Cuenta], [Ejercicio], [Mes], [CodSubelemento], [CentroCosto], [Importe]\r\nOFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
-        var sqlSelect = select + where + "\r\n" + orden;
+        var sqlSelect = DetalleSelect + where + "\r\n" + DetalleOrden + "\r\nOFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
         var sqlCount = $"SELECT COUNT_BIG(*) FROM {Origen}\r\n{where};";
         return _ejecutor.EjecutarAsync(sqlSelect, sqlCount, new ConsultaFiltros
         {
@@ -340,6 +349,25 @@ FROM {Origen}
             Pagina = pagina,
             PorPagina = porPagina,
         }, ct);
+    }
+
+    /// <summary>Versión en flujo del detalle (exportación): mismos filtros y mismo SQL que DetalleAsync.</summary>
+    public Task<long> DetalleEnFlujoAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo,
+        Action<Dictionary<string, object?>> alRecibirFila, CancellationToken ct, int? corteEjercicio = null, int? cortePeriodo = null)
+    {
+        var pred = new List<string>();
+        var pars = new Dictionary<string, object?>();
+        if (prefijoCuenta is { Length: > 0 }) { pred.Add($"{ColCuenta} LIKE @cta + '%'"); pars["@cta"] = prefijoCuenta; }
+        if (prefijoSubelemento is { Length: > 0 }) { pred.Add($"{ColSub} LIKE @sub + '%'"); pars["@sub"] = prefijoSubelemento; }
+        if (ejercicio is int ej) { pred.Add("TRY_CONVERT(int, [Año]) = @ej"); pars["@ej"] = ej; }
+        if (periodo is int mes) { pred.Add("[Mes.] = @mes"); pars["@mes"] = mes; }
+        if (corteEjercicio is int cj && cortePeriodo is int cm)
+        {
+            pred.Add("(TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte");
+            pars["@corte"] = cj * 12 + cm;
+        }
+        var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
+        return _ejecutor.LeerEnFlujoAsync(DetalleSelect + where + "\r\n" + DetalleOrden, new ConsultaFiltros { Parametros = pars }, alRecibirFila, null, ct);
     }
 
     // ───────────────────────── Catálogos (misión §10, poblados desde SQL Server) ─────────────────────────

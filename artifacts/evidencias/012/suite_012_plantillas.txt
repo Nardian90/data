@@ -1,0 +1,16 @@
+
+═══ FASE PLANTILLAS — sistema de plantillas y persistencia (misión §31) ═══
+  [OK]      plantilla del sistema cargada: Seguimiento Contable Versat con 8 widgets, ejercicio 2026
+  [OK]      plantilla del sistema protegida contra modificación (id y flag)
+  [OK]      duplicar → guardar → recargar: la copia persiste y la original queda intacta
+  [OK]      renombrar/reconfigurar widget → guardar → recargar conserva los cambios
+  [OK]      añadir/ocultar widgets persiste (9 widgets, 2 ocultos)
+  [OK]      archivo JSON dañado aislado: la galería sigue con 2 plantillas
+  [OK]      validación rechaza definiciones no registradas: El widget «Ventas — cuenta 900» referencia la definición no registrada «definicion-inventada».
+  [OK]      validación rechaza tamaños fuera de la cuadrícula de 12 columnas
+  [OK]      exportación/importación: 9 widgets, JSON sin SQL ni credenciales
+  [OK]      importación rechaza esquema desconocido: La plantilla necesita id y nombre.
+  [OK]      eliminar plantilla personalizada OK; la del sistema no se puede eliminar
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 012 [plantillas]: 11 OK · 0 FALLOS

@@ -1,0 +1,11 @@
+
+═══ FASE CATÁLOGOS — poblados desde SQL Server (misión §10) ═══
+  [OK]      catálogo de ejercicios: 8 valores reales (2026…2019)
+  [OK]      catálogo de cuentas por prefijo 900: 7 claves del catálogo oficial con_cuenta
+  [OK]      catálogo de subelementos 50*: 5 códigos reales, incluye 50500
+  [OK]      catálogo Moneda (AsaldoCtacentro): 1 valor real (CUP)
+  [OK]      catálogo rechaza pares vista/columna fuera de la whitelist (no SQL arbitrario)
+  [OK]      catálogo/agregado cancelable (OperationCanceledException)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 012 [catalogos]: 6 OK · 0 FALLOS
