@@ -78,3 +78,21 @@ Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «a
   duplicar, renombrar, añadir/ocultar widgets, JSON dañado, validación de
   referencias y cuadrícula, exportación/importación sin SQL ni credenciales,
   eliminación. Usa un directorio temporal aislado (no toca el perfil real).
+
+## 7. Fases de la MISIÓN 013 (`filtrosdash`, `busqueda`, `configuracion`, `exportacionwidget`)
+
+- `filtrosdash` — filtros dimensionales globales (centro de costo, moneda)
+  contrastados con SQL directo en todas las consultas del proveedor;
+  filtro vacío ≡ sin filtro; multi-selección IN parametrizada; drill-down
+  conserva el contexto; cancelación.
+- `busqueda` — búsqueda incremental SQL: prefijo, límite con total real,
+  sin duplicados, sin resultados, por código y por descripción,
+  subelementos, cancelación. (El debounce es UI: se valida por compilación y
+  el contrato SQL por esta fase.)
+- `configuracion` — esquema v2 de plantillas: persistencia de umbrales,
+  herencia y contexto; migración v1→v2 con una plantilla legada literal;
+  validaciones; clonado; sistema intacto.
+- `exportacionwidget` — contrato CSV RFC 4180 de widgets: BOM, CRLF,
+  contexto, cabeceras, decimales invariantes (aislados de la cultura es-ES),
+  celdas exactas vs SQL, escape de comillas/separador/saltos, re-lectura
+  sin pérdida.

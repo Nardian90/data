@@ -158,3 +158,64 @@ Ambigüedades detectadas y **no resuelvas inventando** (quedan documentadas):
 | Subelemento por prefijo | `DISTINCT [Cod Subelemento]` `LIKE @p + '%'` TOP 50 | Media |
 | Centro de costo | `DISTINCT [C Costo]` | Baja (59) |
 | Moneda | `DISTINCT Moneda` | Baja (1: `CUP`) |
+
+---
+
+## 6. MISIÓN 013 — filtros globales del dashboard y compatibilidad por definición
+
+> Actualización con la maduración P1 de la MISIÓN 013. Todo lo medido contra
+> la base real `PacoCabrera` el 2026-12-29 con `dataextractor_ro`.
+
+### 6.1 Filtros globales disponibles y su aplicación
+
+| Filtro global | Control | Origen de valores | Nivel de aplicación |
+|---|---|---|---|
+| Ejercicio | ComboBox (8 valores reales 2019–2026) | `DISTINCT [Año]` | SQL en todas las definiciones nominales; **corte** (no filtro) en la 731 |
+| Período | ComboBox (Enero–Diciembre, nombres de la fuente) | constante calendar de la fuente | Presentación (KPI del período) y corte; la matriz muestra los 12 |
+| Centro de costo | Multi-selección con búsqueda incremental, debounce 300 ms y cancelación | `BuscarCentrosCostoAsync` (código O descripción; 59 valores) | SQL (`[C Costo] IN (@ccN…)`) en todas las definiciones |
+| Moneda | ComboBox deshabilitado con su único valor `CUP` | `DISTINCT Moneda` | SQL (`[Moneda] = @moneda`); sin efecto real mientras la fuente tenga una sola moneda |
+
+Aplicación por pasos (misión 013 §4.2): los cambios dejan el estado «modificado»
+y solo consultan al pulsar **Aplicar filtros**; **Descartar cambios** restaura el
+último estado aplicado. Chips de filtros activos con limpieza individual.
+
+### 6.2 Filtros NO ofrecidos como globales (decisión documentada, ADR-004)
+
+| Filtro candidato | Motivo de exclusión |
+|---|---|
+| Cuenta / Subcuenta | Cada definición del dashboard fija su prefijo de cuenta por REGLA APROBADA (900, 731, 700–731, 800–900): un filtro global de cuenta contradiría la regla o la vaciaría. El detalle por subcuenta existe en el drill-down (desglose → registros). |
+| Subelemento | El prefijo `50` ES la regla de la definición de salarios; afinar por código es una función del drill-down, no un filtro global. |
+| Centro contable | No existe como dimensión distinta en `AsaldoCtacentro` (solo `[C Costo]`): no se inventa. |
+
+### 6.3 Compatibilidad declarada por definición (nunca ignorar en silencio)
+
+| Definición | ejercicio | período | centrocosto | moneda |
+|---|---|---|---|---|
+| ventas-900 | filtro SQL | presentación | filtro SQL | filtro SQL |
+| salarios-50 | filtro SQL | presentación | filtro SQL | filtro SQL |
+| control-700-731 | filtro SQL | — (muestra 12) | filtro SQL | filtro SQL |
+| saldo-731 | **corte** (acumula desde inicio) | corte | filtro SQL | filtro SQL |
+| nominales-800-900 | filtro SQL | presentación | filtro SQL | filtro SQL |
+
+Los widgets que NO heredan los filtros globales muestran el chip «filtros
+propios» en su cabecera (centros de costo específicos configurados en el editor).
+
+### 6.4 Búsqueda incremental (misión 013 §4.3)
+
+| Búsqueda | Consulta SQL | Cardinalidad real | Medido |
+|---|---|---|---|
+| Cuenta | `con_cuenta.clave LIKE @q + '%'` (+ COUNT total) | 2080 | 1 ms ('9' → 20 de 110) |
+| Centro de costo | `[C Costo] LIKE @q + '%' OR [Desc C Costo] LIKE '%' + @q + '%'` | 59 | ~1 s (catálogo completo 500) |
+| Subelemento | `[Cod Subelemento] LIKE @q + '%'` con descripción | 161 | ~0,5 s |
+
+Debounce 300 ms en la UI; la solicitud anterior se cancela al seguir
+escribiendo; los resultados se limitan y se indica «n de N coincidencias»
+cuando la página está truncada. Suite: fase `busqueda` (7 OK).
+
+### 6.5 Hallazgo de datos (documentado, no «corregido»)
+
+En 2026, **todas las filas de la cuenta 900 llevan `[C Costo] NULL** (22/22),
+mientras que 50\*, 700–731 y 800–900 lo llevan poblado al 100 %. Consecuencia
+técnica: al aplicar un filtro de centro de costo, la serie de ventas-900 queda
+vacía (aplicación correcta del filtro, sin ceros fabricados). Interpretación
+contable: pendiente del responsable (ADR-004).

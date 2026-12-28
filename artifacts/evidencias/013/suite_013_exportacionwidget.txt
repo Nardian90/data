@@ -1,0 +1,16 @@
+
+════════════════════════════════════════════
+
+═══ FASE EXPORTACIÓN WIDGET — CSV RFC 4180 con contexto (misión 013 §6) ═══
+  [OK]      serie a CSV: BOM UTF-8, CRLF (RFC 4180), contexto completo y cabecera estable
+  [OK]      decimales invariantes en CSV (valor enero: «-17162888.36»)
+  [OK]      serie sin meses ausentes en este ejercicio (todos con datos)
+  [OK]      matriz a CSV: 70/70 celdas exactas vs SQL directo
+  [OK]      desglose a CSV: 10 agrupadoras exactas vs SQL directo
+  [OK]      saldo a CSV: contexto acumulado + desglose de subcuentas
+  [OK]      escape RFC 4180: separador, comillas dobladas y saltos de línea dentro de campos
+  [OK]      detalle a CSV: 22 filas re-leídas sin pérdida (cabecera + filas exactas)
+  [OK]      formato decimal invariante incluso con cultura es-ES del proceso (sin separador de miles, punto decimal)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 013 [exportacionwidget]: 9 OK · 0 FALLOS

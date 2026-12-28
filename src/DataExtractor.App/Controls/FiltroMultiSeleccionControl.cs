@@ -84,18 +84,14 @@ public sealed class FiltroMultiSeleccionControl : ContentControl
         panel.Children.Add(scroll);
 
         _busqueda.Buscar = BuscarInternoAsync;
+        // modo embebido: la búsqueda filtra las casillas visibles (que son los resultados);
+        // el propio popup de resultados de la caja queda desactivado para no cerrar este panel
+        _busqueda.PopupResultados = false;
         _busqueda.SeleccionAceptada += display =>
         {
+            // aceptar con Enter sobre un resultado también alterna su casilla si es visible
             var codigo = CodigoDe(display);
-            if (_casillas.TryGetValue(codigo, out var cb))
-                cb.IsChecked = cb.IsChecked != true; // alterna sin duplicar selección
-            else if (_todos.Any(v => v.Codigo == codigo))
-            {
-                // el valor existe pero no está en la página visible: se marca directamente
-                if (_seleccion.Contains(codigo)) _seleccion.Remove(codigo); else _seleccion.Add(codigo);
-                ActualizarBoton();
-                SeleccionCambio?.Invoke();
-            }
+            if (_casillas.TryGetValue(codigo, out var cb)) cb.IsChecked = cb.IsChecked != true;
             _busqueda.Limpiar();
         };
     }

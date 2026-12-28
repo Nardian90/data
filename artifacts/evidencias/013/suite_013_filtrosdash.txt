@@ -1,0 +1,17 @@
+
+════════════════════════════════════════════
+
+═══ FASE FILTROS DASHBOARD — filtros dimensionales globales vs SQL directo (misión 013 §4) ═══
+  [OK]      serie salarios-50 con filtro centro '01200': 10 meses exactos vs SQL directo
+  [OK]      filtro aplicado con rigor: la cuenta 900 tiene [C Costo] NULL en la fuente y su serie queda vacía con el centro seleccionado (sin ceros fabricados)
+  [OK]      filtro vacío ≡ sin filtro (mismo resultado)
+  [OK]      matriz 700–731 con filtro moneda CUP: 22 incidencias = SQL directo
+  [OK]      saldo 731 con filtro centro hasta 2026/09 = 0.00 (= SQL directo)
+  [OK]      desglose 50* con filtro centro: 4 subelementos = SQL directo
+  [OK]      drill-down conserva filtros: COUNT 0 = SQL directo con el mismo predicado
+  [OK]      SELECT del detalle respeta los filtros (página ≤ COUNT con mismos predicados)
+  [OK]      multi-selección de centros (01000, 01100): serie exacta vs SQL directo
+  [OK]      filtros dimensionales cancelables (OperationCanceledException)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 013 [filtrosdash]: 10 OK · 0 FALLOS

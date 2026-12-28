@@ -1,0 +1,14 @@
+
+════════════════════════════════════════════
+
+═══ FASE CONFIGURACIÓN — esquema v2: umbrales, herencia de filtros y migración v1→v2 ═══
+  [OK]      configuración v2 persiste: umbrales, herencia de filtros, centros específicos y contexto de exportación
+  [OK]      el envoltorio JSON persiste esquema 2 (PascalCase por defecto del serializador)
+  [OK]      migración v1→v2: UmbralAlerta→UmbralMax=500, herencia=true, contexto=true (compatible con plantillas de la 012)
+  [OK]      validación rechaza umbral mínimo mayor que máximo
+  [OK]      validación exige centros específicos cuando el widget no hereda los globales
+  [OK]      Clonar copia la configuración v2 completa (umbrales, centros, contexto)
+  [OK]      plantilla del sistema intacta tras todas las operaciones de configuración
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 013 [configuracion]: 7 OK · 0 FALLOS

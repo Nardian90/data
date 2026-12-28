@@ -40,6 +40,11 @@ public sealed class BusquedaIncrementalBox : ContentControl
     /// <summary>Número máximo de resultados por página de búsqueda (evita cargar miles).</summary>
     public int Limite { get; set; } = 50;
 
+    /// <summary>Modo embebido (p. ej. dentro del popup de un filtro multi-selección):
+    /// no abre su propio popup de resultados — el contenedor decide cómo mostrarlos
+    /// (evita que un popup anidado cierre al contenedor).</summary>
+    public bool PopupResultados { get; set; } = true;
+
     public event Action<string>? SeleccionAceptada;
 
     public string Texto => _txt.Text;
@@ -125,7 +130,7 @@ public sealed class BusquedaIncrementalBox : ContentControl
         var ct = _cts.Token;
 
         _estado.Text = "Buscando…";
-        _popup.IsOpen = true;
+        if (PopupResultados) _popup.IsOpen = true;
         try
         {
             var (valores, total) = await buscar(q, Limite, ct);
