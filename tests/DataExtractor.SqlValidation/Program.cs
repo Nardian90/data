@@ -25,6 +25,18 @@ using System.Text;
 using DataExtractor.Core.Data;
 using Microsoft.Data.SqlClient;
 
+
+// ── guard del proyecto: sin cadena de conexión, aborta con instrucciones (código 2) ──
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DATAEXTRACTOR_TEST_CS")))
+{
+    Console.Error.WriteLine(
+        "Falta la variable de entorno DATAEXTRACTOR_TEST_CS con la cadena de conexión a la base restaurada.\n" +
+        "Ejemplo:\n" +
+        "  DATAEXTRACTOR_TEST_CS=\"Server=127.0.0.1,1433;Database=PacoCabrera;User Id=dataextractor_ro;Password=…;Encrypt=true;TrustServerCertificate=true\"\n" +
+        "Vea tests/README.md §5.");
+    return 2;
+}
+
 int passed = 0, failed = 0;
 void Ok(string msg) { passed++; Console.WriteLine($"  [OK]      {msg}"); }
 void Fail(string msg) { failed++; Console.WriteLine($"  [FALLA]   {msg}"); }
