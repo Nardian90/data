@@ -36,7 +36,8 @@
 - **Pruebas (ETAPA F, Linux):** fases nuevas `kpi` (13 OK), `catalogos`
   (6 OK) y `plantillas` (11 OK) contrastadas contra SQL directo; regresión
   íntegra: 011+012 = **333 OK · 0 FALLOS**; plataforma 213 OK; T1–T13 52 OK.
-- **UI Windows:** compila en Debug y Release (0 errores); las evidencias
-  visuales reales (capturas a 1920×1080/1366×768, Dark/Light, smoke UIA del
-  módulo nuevo) quedan pendientes de la corrida del CI Windows de la rama —
-  declaradas como pendientes, no simuladas.
+- **CI Windows de la rama (verificado tras el push):** build Debug+Release
+  **SUCCESS** (run 52320209422) y smoke WPF **SUCCESS** (run 52320209431):
+  selftest de recursos con navegación de 7 módulos (57 checks · 0 fallas) y
+  verificación UIA de «Dashboards» en el árbol. Las **capturas específicas
+  del dashboard** quedan para la 013 (declarado, no simulado).

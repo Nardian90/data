@@ -1,0 +1,8 @@
+== MISIÓN 012 — CI Windows de la rama (SHA d4687f8) ==
+ci-windows (build Debug+Release + suite plataforma): SUCCESS — run 52320209422
+windows-wpf-ui-smoke: SUCCESS — run 52320209431 (exit 0 del smoke; el EXIT CODE: 1 corresponde al CONTROL NEGATIVO del propio mecanismo de fallo, que debe fallar)
+ASSERT-OK:   publish OK: DataExtractor.exe 62.7 MB, SHA-256=7F4E24163326E3B474B13328DDAFA0FE632A654846BDB721F2C8F3D4D22FD631
+=== [2b] selftest de recursos WPF (--selftest-resources, STA real) ===
+ASSERT-OK:   U17 REAL: recursos WPF resueltos y ventanas construidas en STA (57 checks, 0 fallas)
+=== [2d] selftest de UIA del módulo Consultas (--selftest-uia-consultas) ===
+ASSERT-OK:   nav 'Dashboards': search exit=0 y presente en el árbol

@@ -197,22 +197,25 @@ navegable ✅ · composición modificable ✅ · cambio de ejercicio ✅ · cero
 ausencia ✅.
 
 **Arquitectura y pruebas:** widgets reutilizan definiciones ✅ · sin consultas
-duplicadas ✅ · pruebas SQL en verde (333 OK) ✅ · **compila en Windows:
-pendiente de la corrida del CI de la rama** (compila 0 errores en Linux con
-el mismo `EnableWindowsTargeting`) · UI Automation del módulo nuevo y
-capturas: pendientes del CI Windows.
+duplicadas ✅ · pruebas SQL en verde (333 OK) ✅ · **aplicación Windows
+compila: CI Windows EN VERDE (Debug y Release, run 52320209422)** ·
+**UI Automation continúa funcionando: smoke EN VERDE (run 52320209431)** —
+incluye el selftest de recursos con la navegación de 7 módulos
+(U17: 57 checks · 0 fallas) y la verificación UIA del módulo nuevo
+(nav 'Dashboards': search exit=0 y presente en el árbol). Evidencia:
+`artifacts/evidencias/012/ci_windows_smoke_012.txt`.
 
 **Trazabilidad:** roadmap ✅ · historial ✅ · README ✅ · ADR ✅ · este informe ✅ ·
 commits publicados: al hacer push de esta misión.
 
 ## 12. Limitaciones declaradas
 
-1. **Evidencias visuales de Windows** (capturas reales a 1920×1080 y
-   1366×768, Dark/Light, smoke UIA del módulo Dashboards): este entorno es
-   Linux; no se simulan. El workflow `windows-wpf-ui-smoke.yml` corre en el
-   push de la rama y su resultado es la evidencia pendiente. El smoke actual
-   no incluye aún ejercicios específicos del módulo nuevo (recomendación de
-   la 013).
+1. **Capturas reales específicas del módulo Dashboards** (galería, KPI,
+   gráficos, matriz, detalle, editor, duplicada…, Dark/Light, 1920×1080 y
+   1366×768): el smoke de Windows del CI es **verde** y ya valida el módulo
+   por UIA (presencia y accesibilidad en el árbol), pero sus secciones de
+   captura aún no incluyen ejercicios propios del dashboard — este entorno es
+   Linux y no se simulan capturas. Recomendación principal de la 013.
 2. La exportación está disponible en el **detalle**; exportar la matriz o
    los gráficos desde el widget queda para la 013 (el contrato CSV ya está
    fijado).
@@ -227,9 +230,9 @@ commits publicados: al hacer push de esta misión.
 
 ## 13. Próxima misión recomendada (013)
 
-1. Correr y verificar el CI Windows de la rama; ampliar el smoke con el
-   módulo Dashboards (galería → abrir → editar → detalle) y generar las
-   capturas reales pendientes.
+1. CI Windows de la rama: **ya verde** (build + smoke + UIA del módulo).
+   Ampliar el smoke con capturas del módulo Dashboards (galería → abrir →
+   editar → detalle, Dark/Light, 1920×1080 y 1366×768).
 2. Exportación desde cada widget (matriz, gráficos, tabla).
 3. Búsqueda incremental para filtros de alta cardinalidad de las consultas.
 4. Umbrales visuales por widget en el editor.
