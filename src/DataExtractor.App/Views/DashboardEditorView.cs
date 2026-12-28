@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using DataExtractor.Core.Analytics;
 using DataExtractor.Core.Dashboards;
+using DataExtractor.App.Controls;
 
 namespace DataExtractor.App.Views;
 
@@ -23,6 +24,7 @@ public sealed class DashboardEditorView : UserControl
     private readonly PlantillaDashboard _trabajo;
     private readonly bool _esCopiaDeSistema;
     private readonly IDashboardTemplateStore _store;
+    private readonly ProveedorAnaliticoSql? _proveedor;
     private readonly Action<PlantillaDashboard> _alGuardar;
     private readonly Action _alDescartar;
     private readonly TextBox _txtNombre = new() { Width = 320, Padding = new Thickness(6, 3, 6, 3) };
@@ -31,11 +33,12 @@ public sealed class DashboardEditorView : UserControl
     private Grid? _preview;
 
     public DashboardEditorView(PlantillaDashboard plantilla, bool esCopiaDeSistema, IDashboardTemplateStore store,
-        Action<PlantillaDashboard> alGuardar, Action alDescartar)
+        ProveedorAnaliticoSql? proveedor, Action<PlantillaDashboard> alGuardar, Action alDescartar)
     {
         _trabajo = plantilla;
         _esCopiaDeSistema = esCopiaDeSistema;
         _store = store;
+        _proveedor = proveedor;
         _alGuardar = alGuardar;
         _alDescartar = alDescartar;
         Construir();
@@ -256,6 +259,64 @@ public sealed class DashboardEditorView : UserControl
             btnQuitar.Click += (_, _) => { _trabajo.Widgets.Remove(w); Redibujar(); };
             fila2.Children.Add(btnQuitar);
             sp.Children.Add(fila2);
+
+            // ── fila 3: configuración de presentación ampliada (MISIÓN 013 P2) ──
+            var fila3 = new WrapPanel { Margin = new Thickness(24, 4, 0, 0) };
+            var esKpiOGrafico = w.Visualizacion is WidgetTipo.KpiTarjeta or WidgetTipo.GraficoColumnas or WidgetTipo.GraficoLineas;
+
+            fila3.Children.Add(new TextBlock { Text = "Umbrales visuales (opcional):", FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            var txtMin = new TextBox { Width = 64, Padding = new Thickness(3, 1, 3, 1), FontSize = 10.5, ToolTip = "Umbral mínimo (vacío = sin límite). Presentación visual, sin significado contable." };
+            txtMin.SetValue(AutomationProperties.NameProperty, $"Umbral mínimo de {w.Titulo}");
+            txtMin.Text = w.Config.UmbralMin.HasValue ? w.Config.UmbralMin.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            var txtMax = new TextBox { Width = 64, Padding = new Thickness(3, 1, 3, 1), FontSize = 10.5, ToolTip = "Umbral máximo (vacío = sin límite)" };
+            txtMax.SetValue(AutomationProperties.NameProperty, $"Umbral máximo de {w.Titulo}");
+            txtMax.Text = w.Config.UmbralMax.HasValue ? w.Config.UmbralMax.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            var cbDentro = new CheckBox { Content = "resaltar dentro del rango", FontSize = 10, IsChecked = w.Config.UmbralDentro, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), ToolTip = "Desmarcado: resalta los valores FUERA del rango" };
+            cbDentro.SetValue(AutomationProperties.NameProperty, $"Modo de umbral de {w.Titulo}");
+            if (!esKpiOGrafico) { txtMin.IsEnabled = txtMax.IsEnabled = cbDentro.IsEnabled = false; fila3.Children.Add(new TextBlock { Text = " (solo KPI y gráficos)", FontSize = 9.5, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center }); }
+            fila3.Children.Add(txtMin);
+            fila3.Children.Add(new TextBlock { Text = "a", FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 3, 0) });
+            fila3.Children.Add(txtMax);
+            fila3.Children.Add(cbDentro);
+
+            var chkHereda = new CheckBox { Content = "Hereda filtros globales", FontSize = 10.5, IsChecked = w.Config.HeredaFiltrosGlobales, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 6, 0) };
+            chkHereda.SetValue(AutomationProperties.NameProperty, $"Heredar filtros globales en {w.Titulo}");
+            var centros = new FiltroMultiSeleccionControl { Etiqueta = "Centros específicos", VerticalAlignment = VerticalAlignment.Center, IsEnabled = !w.Config.HeredaFiltrosGlobales };
+            centros.SetValue(AutomationProperties.NameProperty, $"Centros de costo específicos de {w.Titulo}");
+            if (w.Config.CentrosCostoEspecificos != null) centros.FijarSeleccion(w.Config.CentrosCostoEspecificos);
+            centros.SeleccionCambio += () => w.Config.CentrosCostoEspecificos = centros.Seleccion.ToList();
+            chkHereda.Checked += (_, _) => { w.Config.HeredaFiltrosGlobales = true; w.Config.CentrosCostoEspecificos = null; Redibujar(); };
+            chkHereda.Unchecked += (_, _) => { w.Config.HeredaFiltrosGlobales = false; w.Config.CentrosCostoEspecificos = centros.Seleccion.ToList(); Redibujar(); };
+            if (_proveedor != null)
+            {
+                centros.CargarCatalogo = async ct => (await _proveedor.BuscarCentrosCostoAsync("", 500, ct)).Valores;
+                centros.Buscar = async (q, limite, ct) =>
+                {
+                    var pagina = await _proveedor.BuscarCentrosCostoAsync(q, limite, ct);
+                    return (pagina.Valores, pagina.TotalCoincidencias);
+                };
+            }
+            fila3.Children.Add(chkHereda);
+            fila3.Children.Add(centros);
+
+            var chkContexto = new CheckBox { Content = "Incluir contexto al exportar", FontSize = 10.5, IsChecked = w.Config.ExportarContexto, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), ToolTip = "Encabezado con plantilla, widget, ejercicio, filtros y fecha en el CSV exportado" };
+            chkContexto.SetValue(AutomationProperties.NameProperty, $"Incluir contexto de exportación en {w.Titulo}");
+            chkContexto.Checked += (_, _) => w.Config.ExportarContexto = true;
+            chkContexto.Unchecked += (_, _) => w.Config.ExportarContexto = false;
+            fila3.Children.Add(chkContexto);
+            sp.Children.Add(fila3);
+
+            // los umbrales se validan y guardan al perder el foco (formato invariable)
+            void FijarUmbral()
+            {
+                w.Config.UmbralMin = decimal.TryParse(txtMin.Text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var mn) ? mn : null;
+                w.Config.UmbralMax = decimal.TryParse(txtMax.Text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var mx) ? mx : null;
+                w.Config.UmbralDentro = cbDentro.IsChecked == true;
+            }
+            txtMin.LostFocus += (_, _) => FijarUmbral();
+            txtMax.LostFocus += (_, _) => FijarUmbral();
+            cbDentro.Checked += (_, _) => FijarUmbral();
+            cbDentro.Unchecked += (_, _) => FijarUmbral();
 
             _listaWidgets.Children.Add(item);
         }

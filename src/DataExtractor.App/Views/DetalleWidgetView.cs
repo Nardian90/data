@@ -46,8 +46,13 @@ public sealed class DetalleWidgetView : UserControl
     private readonly Button _btnExportar = new() { Content = "Exportar CSV", Padding = new Thickness(10, 3, 10, 3) };
     private CancellationTokenSource? _cts;
 
+    private readonly FiltrosAnaliticos _filtros;
+    private readonly string _plantillaNombre;
+    private readonly string _widgetTitulo;
+
     public DetalleWidgetView(string defId, int ejercicio, int periodo, int? mes, string? prefijoCuenta,
-        string? prefijoSubelemento, ProveedorAnaliticoSql prov, Action alVolver)
+        string? prefijoSubelemento, FiltrosAnaliticos? filtros, string plantillaNombre, string widgetTitulo,
+        ProveedorAnaliticoSql prov, Action alVolver)
     {
         _defId = defId;
         _ejercicio = ejercicio;
@@ -55,6 +60,9 @@ public sealed class DetalleWidgetView : UserControl
         _mes = mes;
         _prefijoCuenta = prefijoCuenta;
         _prefijoSub = prefijoSubelemento;
+        _filtros = filtros ?? new FiltrosAnaliticos();
+        _plantillaNombre = plantillaNombre;
+        _widgetTitulo = widgetTitulo;
         _prov = prov;
         _alVolver = alVolver;
         // la cuenta 731 acumula desde el inicio: su detalle se corta en el período seleccionado
@@ -126,6 +134,8 @@ public sealed class DetalleWidgetView : UserControl
         if (_prefijoCuenta is { Length: > 0 }) partes.Add("Cuentas con prefijo " + _prefijoCuenta);
         if (_prefijoSub is { Length: > 0 }) partes.Add("Subelementos con prefijo " + _prefijoSub);
         if (_corteEjercicio is int ce) partes.Add($"Movimientos acumulados hasta {ce}/{_cortePeriodo:00} (regla acumulativa)");
+        var rf = _filtros.Resumen();
+        if (rf.Length > 0) partes.Add(rf);
         _txtContexto.Text = string.Join(" · ", partes);
     }
 
@@ -143,14 +153,14 @@ public sealed class DetalleWidgetView : UserControl
             if (_desglose.Children.Count == 0 && _defId is "salarios-50" or "saldo-731" or "nominales-800-900" or "ventas-900")
             {
                 List<FilaDesglose>? filas = null;
-                if (_defId == "salarios-50" && _prefijoSub is { Length: > 0 }) filas = await _prov.DesglosePorSubelementoAsync(_prefijoSub, _ejercicio, _mes, ct);
-                else if (_defId == "saldo-731") filas = await _prov.DesglosePorCuentaAsync("731", _ejercicio, null, ct);
-                else if (_defId == "ventas-900" && _prefijoCuenta is { Length: > 0 }) filas = await _prov.DesglosePorCuentaAsync(_prefijoCuenta, _ejercicio, _mes, ct);
+                if (_defId == "salarios-50" && _prefijoSub is { Length: > 0 }) filas = await _prov.DesglosePorSubelementoAsync(_prefijoSub, _ejercicio, _mes, ct, _filtros);
+                else if (_defId == "saldo-731") filas = await _prov.DesglosePorCuentaAsync("731", _ejercicio, null, ct, _filtros);
+                else if (_defId == "ventas-900" && _prefijoCuenta is { Length: > 0 }) filas = await _prov.DesglosePorCuentaAsync(_prefijoCuenta, _ejercicio, _mes, ct, _filtros);
                 if (filas is { Count: > 0 }) ConstruirDesglose(filas);
             }
 
             _resultado = await _prov.DetalleAsync(_prefijoCuenta, _prefijoSub, _defId == "saldo-731" ? null : _ejercicio,
-                _defId == "saldo-731" ? null : _mes, _pagina, PorPagina, ct, _corteEjercicio, _cortePeriodo);
+                _defId == "saldo-731" ? null : _mes, _pagina, PorPagina, ct, _corteEjercicio, _cortePeriodo, _filtros);
             if (!_resultado.Exito)
             {
                 _txtInfo.Text = "Error: " + _resultado.Error;
@@ -221,23 +231,23 @@ public sealed class DetalleWidgetView : UserControl
         {
             _txtInfo.Text = "Exportando en flujo…";
             long total = 0;
+            var op = new OpcionesCsv();
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine(string.Join(";", _resultado.Columnas));
+            // MISIÓN 013 P3 (ADR-005): contrato RFC 4180 compartido — CRLF, escape,
+            // decimales invariantes, encabezado de contexto (plantilla/widget/filtros/fecha).
+            ExportadorCsv.EscribirEncabezadoContexto(sb, _plantillaNombre, _widgetTitulo, _ejercicio, _mes,
+                (_defId == "saldo-731" ? "corte " : "") + _filtros.Resumen(), op);
+            ExportadorCsv.EscribirFila(sb, _resultado.Columnas, op);
             await _prov.DetalleEnFlujoAsync(_prefijoCuenta, _prefijoSub, _defId == "saldo-731" ? null : _ejercicio,
                 _defId == "saldo-731" ? null : _mes, fila =>
             {
-                var valores = _resultado.Columnas.Select(c =>
-                {
-                    var v = fila.TryGetValue(c, out var val) ? val : null;
-                    var txt = v is null ? "" : v.ToString()!;
-                    if (txt.IndexOfAny(new[] { ';', '"', '\n', '\r' }) >= 0)
-                        txt = "\"" + txt.Replace("\"", "\"\"") + "\"";
-                    return txt;
-                });
-                lock (sb) sb.AppendLine(string.Join(";", valores));
+                var campos = new string[_resultado.Columnas.Count];
+                for (int i = 0; i < _resultado.Columnas.Count; i++)
+                    campos[i] = ExportadorCsv.Formatear(fila.TryGetValue(_resultado.Columnas[i], out var v) ? v : null, op.NullTexto);
+                lock (sb) ExportadorCsv.EscribirFila(sb, campos, op);
                 Interlocked.Increment(ref total);
-            }, _cts!.Token, _corteEjercicio, _cortePeriodo);
-            System.IO.File.WriteAllText(dlg.FileName, sb.ToString(), new System.Text.UTF8Encoding(true)); // BOM para Excel
+            }, _cts!.Token, _corteEjercicio, _cortePeriodo, _filtros);
+            System.IO.File.WriteAllBytes(dlg.FileName, ExportadorCsv.ABytes(sb.ToString(), op)); // UTF-8 + BOM
             _txtInfo.Text = $"Exportadas {total:N0} filas con los filtros del detalle → {System.IO.Path.GetFileName(dlg.FileName)}";
             ((MainWindow)Application.Current.MainWindow).Notificar($"Exportación completada: {total:N0} filas");
         }

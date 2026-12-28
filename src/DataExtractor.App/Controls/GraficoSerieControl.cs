@@ -37,6 +37,16 @@ public sealed class GraficoSerieControl : Control
     public static readonly DependencyProperty EtiquetasVisiblesProperty =
         DependencyProperty.Register(nameof(EtiquetasVisibles), typeof(bool), typeof(GraficoSerieControl),
             new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty UmbralMinProperty =
+        DependencyProperty.Register(nameof(UmbralMin), typeof(decimal?), typeof(GraficoSerieControl),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty UmbralMaxProperty =
+        DependencyProperty.Register(nameof(UmbralMax), typeof(decimal?), typeof(GraficoSerieControl),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty UmbralDentroProperty =
+        DependencyProperty.Register(nameof(UmbralDentro), typeof(bool), typeof(GraficoSerieControl),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty MesSeleccionadoProperty =
         DependencyProperty.Register(nameof(MesSeleccionado), typeof(int?), typeof(GraficoSerieControl),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((GraficoSerieControl)d).MesCambio()));
@@ -46,6 +56,10 @@ public sealed class GraficoSerieControl : Control
     public int Decimales { get => (int)GetValue(DecimalesProperty); set => SetValue(DecimalesProperty, value); }
     public bool EtiquetasVisibles { get => (bool)GetValue(EtiquetasVisiblesProperty); set => SetValue(EtiquetasVisiblesProperty, value); }
     public int? MesSeleccionado { get => (int?)GetValue(MesSeleccionadoProperty); set => SetValue(MesSeleccionadoProperty, value); }
+    /// <summary>Umbrales visuales (MISIÓN 013 P2): líneas discontinuas de referencia; presentación neutra.</summary>
+    public decimal? UmbralMin { get => (decimal?)GetValue(UmbralMinProperty); set => SetValue(UmbralMinProperty, value); }
+    public decimal? UmbralMax { get => (decimal?)GetValue(UmbralMaxProperty); set => SetValue(UmbralMaxProperty, value); }
+    public bool UmbralDentro { get => (bool)GetValue(UmbralDentroProperty); set => SetValue(UmbralDentroProperty, value); }
 
     /// <summary>Se dispara al confirmar la selección de un mes (doble clic o Enter/flechas+Enter).</summary>
     public event Action<int>? MesConfirmado;
@@ -122,6 +136,22 @@ public sealed class GraficoSerieControl : Control
         // línea base del cero
         if (vmin < 0 && vmax > 0)
             dc.DrawLine(new Pen(divisor, 1.4), new Point(MargenIzq, Y(0)), new Point(w - MargenDer, Y(0)));
+
+        // umbrales visuales (MISIÓN 013 P2): líneas discontinuas con su valor como etiqueta.
+        var colorUmbral = new SolidColorBrush(Color.FromRgb(196, 43, 28));
+        colorUmbral.Freeze();
+        void Umbral(decimal v)
+        {
+            var vD = (double)v;
+            if (vD < (double)vmin - pasoTick || vD > (double)vmax + pasoTick) return; // fuera de escala: no se dibuja
+            var y = Y(v);
+            var pluma = new Pen(colorUmbral, 1.2) { DashStyle = DashStyles.Dot };
+            dc.DrawLine(pluma, new Point(MargenIzq, y), new Point(w - MargenDer, y));
+            var etq = v.ToString("N" + Math.Min(Decimales, 2), CultureInfo.CurrentCulture);
+            dc.DrawText(HacerTexto(etq, 9.5, colorUmbral), new Point(w - MargenDer - etq.Length * 5.2, y - 13));
+        }
+        if (UmbralMin.HasValue) Umbral(UmbralMin.Value);
+        if (UmbralMax.HasValue) Umbral(UmbralMax.Value);
 
         // ── datos ──
         var pluma = new Pen(acento, 2.2);
