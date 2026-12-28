@@ -5,9 +5,13 @@ panel analítico para Versat.
 
 - **Rama:** `feat/wpf-fluent-net10` · **HEAD inicial:** `0704c5a` ·
   **HEAD final:** véase `git log` de este commit (docs de cierre de la 012).
-- **Veredicto: MISIÓN 012 — COMPLETADA en implementación y validación Linux;
-  evidencias visuales y smoke de UI Windows pendientes de la corrida del CI
-  Windows** (detallado en §12/§13; ningún punto marcado sin evidencia).
+- **Veredicto: MISIÓN 012 — COMPLETADA.** Todas las condiciones de cierre
+  (§40) están cumplidas y verificadas, incluida la corrida del CI Windows de
+  la rama tras el push (build y smoke SUCCESS, run 52320209422/52320209431).
+  Las capturas específicas del módulo Dashboards de §39 quedan parcialmente
+  cubiertas (el smoke valida el módulo por UIA y captura la aplicación; los
+  15 encuadres propios del dashboard se amplían en la 013) — detallado en
+  §12/§13; ningún punto marcado sin evidencia.
 
 ## 1. Estado inicial del repositorio
 
