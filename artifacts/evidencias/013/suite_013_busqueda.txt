@@ -1,0 +1,14 @@
+
+════════════════════════════════════════════
+
+═══ FASE BÚSQUEDA — búsqueda incremental SQL (debounce/cancelación son UI; contrato SQL verificado aquí) ═══
+  [OK]      cuentas prefijo '9': 20 de 110 (límite 20, sin duplicados)
+  [OK]      búsqueda vacía: primera página de 2080 cuentas del catálogo oficial
+  [OK]      búsqueda sin coincidencias: total 0 (estado 'sin resultados' justificado)
+  [OK]      búsqueda de centros por código '01000': encontrado con 1 coincidencias
+  [OK]      búsqueda de centros por descripción «OBJE»: 4 coincidencias (código O descripción)
+  [OK]      subelementos '50': 5 de 5 (incluye 50500: True)
+  [OK]      búsqueda incremental cancelable (OperationCanceledException observada antes de consultar)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 013 [busqueda]: 7 OK · 0 FALLOS

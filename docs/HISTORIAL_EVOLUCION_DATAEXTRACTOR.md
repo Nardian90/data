@@ -14,7 +14,8 @@
 | 009 | Auditoría visual de aceptación | D-009-1 (ListBox accesible) y D-009-2 (notificación sin solapes) corregidos; 12 evidencias a 1920×1080/1366×768 Dark/Light | `6672409` (informe; correcciones `5466a6f`, `987b700`) | `artifacts/INFORME_ACEPTACION_VISUAL_009.md` | ✅ Completada |
 | 010 | Estabilización | Correcciones P2 verificadas, selftests de regresión UIA obligatorios, 105 OK en CI | `df68834` | `artifacts/INFORME_MISION_010_ESTABILIZACION.md` | ✅ Completada |
 | 011 | Validación SQL real de las 8 consultas | Base Versat restaurada en SQL Server 2022 (sin root); D-011-1 (esquema real) y D-011-2 (flujo de exportación) corregidos; 8/8 consultas VALIDADAS celda a celda; suite 303 OK | `0704c5a` (HEAD de la misión; corrección de esquema `4ed1929`) | `artifacts/INFORME_MISION_011_VALIDACION_SQL.md` | ✅ Completada |
-| **012** | **Evolución BI: sistema de plantillas, filtros dinámicos y primer dashboard** | **Ver sección inferior** | `51099e3` (auditoría+Core), `cae234b` (WPF), docs final | `artifacts/INFORME_MISION_012_BI_DASHBOARDS.md` | ✅ Completada (evidencias Windows pendientes de CI — ver informe §Limitaciones) |
+| **012** | **Evolución BI: sistema de plantillas, filtros dinámicos y primer dashboard** | **Ver sección inferior** | `51099e3` (auditoría+Core), `cae234b` (WPF), docs final | `artifacts/INFORME_MISION_012_BI_DASHBOARDS.md` | ✅ Completada |
+| **013** | **Madurez funcional del dashboard BI y apertura de PR #8** | **Ver sección inferior** | rama `feat/dashboard-functional-maturity-013` desde `3b567d8` (merge del PR #7) | `artifacts/INFORME_MISION_013_DASHBOARD_MADUREZ.md` | ✅ Completada (PR #8 abierto, sin fusionar) |
 
 ## MISIÓN 012 — detalle verificable
 
@@ -41,3 +42,30 @@
   selftest de recursos con navegación de 7 módulos (57 checks · 0 fallas) y
   verificación UIA de «Dashboards» en el árbol. Las **capturas específicas
   del dashboard** quedan para la 013 (declarado, no simulado).
+
+
+## MISIÓN 013 — detalle verificable
+
+- **Base:** `origin/main` = `3b567d8` (merge del PR #7); rama independiente
+  `feat/dashboard-functional-maturity-013`. La base Versat se restauró de
+  nuevo en una instancia efímera SQL Server 2022 (SHA-256 idéntico) porque el
+  entorno cloud se recicló.
+- **P1 Filtros:** globales dimensionales (centro de costo multi-selección
+  con búsqueda incremental —debounce 300 ms, cancelación, límites con total
+  real— y moneda), aplicación por pasos con Aplicar/Descartar, chips activos
+  con limpieza individual, herencia por widget con chip honesto, drill-down
+  que conserva el contexto (ADR-004).
+- **P2 Configuración:** esquema v2 (umbrales UmbralMin/UmbralMax con modo
+  dentro/fuera, herencia de filtros, centros específicos, contexto de
+  exportación) con migración v1→v2 verificada y plantillas de la 012 intactas.
+- **P3 Exportación:** CSV contextual desde cada widget (KPI, gráficos,
+  matriz, tabla, drill-down) con contrato RFC 4180 (ADR-005): CRLF, escape,
+  BOM, decimales invariantes, contexto recortable; streaming para conjuntos
+  grandes (20 333 filas → 688 ms medidos).
+- **P5 Aceptación visual:** sección [16] del smoke CI con capturas REALES
+  en Windows de galería, visor, editor, guardado, copia personalizada y
+  temas (lo alcanzable sin SQL en el runner; lo dependiente de datos queda
+  como procedimiento reproducible documentado).
+- **Pruebas:** 4 fases nuevas (filtrosdash 10, busqueda 7, configuracion 7,
+  exportacionwidget 9 = 33 OK) + regresión completa 011+012 (333 OK) y
+  suites de plataforma/T1–T13 sin regresiones.

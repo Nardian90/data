@@ -44,8 +44,10 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
     011 corregida).
   - ✅ Filtros globales del dashboard (ejercicio/período) poblados desde la
     fuente.
-  - ⏳ Pendiente: búsqueda incremental para campos de alta cardinalidad de las
-    consultas (Cliente, NumCons, Acta), filtros dependientes demostrables y
+  - MISIÓN 013: ✅ búsqueda incremental del dashboard (cuentas, centros de
+    costo, subelementos) con debounce, cancelación y límites.
+  - ⏳ Pendiente: búsqueda incremental en los filtros de las 8 consultas
+    (Cliente, NumCons, Acta), filtros dependientes demostrables y
     autocompletado.
 - **Dependencias:** FASE 0.
 - **Riesgos:** sobrecargar la barra de filtros; mitigado con clasificación de
@@ -93,9 +95,15 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
   - ✅ Primera plantilla **Seguimiento Contable Versat** con los 4 KPI, 2
     gráficos mensuales, matriz 700–731 y tabla de nominales 800–900.
   - ✅ Drill-down desde cada widget hasta registros, conservando contexto.
-  - ⏳ Pendiente: arrastrar y soltar opcional en el editor, umbrales visuales
-    configurables desde la UI, exportación desde cualquier widget (hoy el
-    detalle exporta; los widgets exportarán en la 013).
+  - MISIÓN 013 (maduración): ✅ filtros globales dimensionales (centro de
+    costo multi-selección con búsqueda incremental, moneda) con aplicación
+    por pasos y chips activos; ✅ herencia de filtros por widget con chip
+    honesto; ✅ umbrales visuales configurables y persistentes (esquema v2);
+    ✅ exportación contextual CSV desde cada widget (ADR-005);
+    ✅ aceptación visual del módulo en el smoke CI con capturas reales.
+  - ⏳ Pendiente: arrastrar y soltar opcional en el editor; capturas con
+    DATOS reales del dashboard en CI (requieren SQL Server en el runner:
+    mecanismo manual documentado en INFORME_MISION_013 §P5).
 - **Decisiones:** [ADR-001](decisions/ADR-001-SISTEMA-PLANTILLAS-DASHBOARD.md).
 - **Dependencias:** FASE 2.
 - **Riesgos:** complejidad del editor; mitigado con capacidades declaradas
@@ -184,12 +192,12 @@ completo de plugins. Ninguno bloquea la arquitectura actual: las interfaces
 (`IDashboardTemplateStore`, catálogo de widgets, definiciones) permiten
 incorporarlos sin reescribir.
 
-## Próxima misión recomendada (013)
+## Próxima misión recomendada (014)
 
-1. Validación Windows de la UI nueva en CI (smoke, UIA, Dark/Light,
-   1920×1080 y 1366×768) con capturas reales del dashboard —
-   **requisito de cierre de la 012**.
-2. Exportación desde cada widget (matriz, gráficos, tabla) con el contrato
-   CSV ya definido.
-3. Búsqueda incremental para filtros de alta cardinalidad (FASE 1).
-4. Umbrales visuales configurables por widget (FASE 4).
+1. Capturas con datos reales del dashboard en Windows (procedimiento
+   documentado en INFORME_MISION_013 §P5) o SQL Server como servicio en CI.
+2. FASE 1 restante: búsqueda incremental en los filtros de las 8 consultas
+   (Cliente, NumCons, Acta) y filtros dependientes demostrables.
+3. Drag & drop opcional en el editor (manteniendo teclado y controles).
+4. FASE 4: primeras familias de visualización nuevas con consumidor real
+   (barras apiladas por subelemento, por ejemplo).

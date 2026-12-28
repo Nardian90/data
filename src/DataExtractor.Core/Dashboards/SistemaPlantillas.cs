@@ -103,20 +103,44 @@ public sealed class InstanciaWidget
     public ConfigVisualizacion Config { get; set; } = new();
 }
 
-/// <summary>Configuración de presentación de un widget (nunca semántica del KPI).</summary>
+/// <summary>
+/// Configuración de presentación de un widget (nunca semántica del KPI).
+/// MISIÓN 013 P2 (esquema v2): umbrales visuales min/max con modo dentro/fuera
+/// (presentación neutra: NO atribuye significado contable), herencia de filtros
+/// globales frente a selección específica de centros de costo, y contexto de
+/// exportación. Los campos nuevos tienen valores por defecto que preservan la
+/// compatibilidad de las plantillas guardadas con esquema v1.
+/// </summary>
 public sealed class ConfigVisualizacion
 {
     public int Decimales { get; set; } = 2;
     public bool Leyenda { get; set; }
     public bool Etiquetas { get; set; } = true;
-    /// <summary>Umbral opcional de alerta visual (solo widgets con capacidad); null = sin alerta.</summary>
+
+    /// <summary>Umbral visual mínimo (null = sin límite inferior). Presentación únicamente.</summary>
+    public decimal? UmbralMin { get; set; }
+    /// <summary>Umbral visual máximo (null = sin límite superior).</summary>
+    public decimal? UmbralMax { get; set; }
+    /// <summary>Modo del umbral: true = resalta valores DENTRO del rango; false = FUERA. Neutro contablemente.</summary>
+    public bool UmbralDentro { get; set; }
+
+    /// <summary>Umbral único heredado del esquema v1 (mantenido por compatibilidad; UmbralMin/Max lo sustituyen).</summary>
     public decimal? UmbralAlerta { get; set; }
+
+    /// <summary>El widget hereda los filtros globales del dashboard (true) o usa los suyos específicos.</summary>
+    public bool HeredaFiltrosGlobales { get; set; } = true;
+    /// <summary>Centros de costo específicos del widget cuando no hereda los globales.</summary>
+    public List<string>? CentrosCostoEspecificos { get; set; }
+
+    /// <summary>Incluir encabezado de contexto (plantilla, widget, ejercicio, filtros, fecha) al exportar.</summary>
+    public bool ExportarContexto { get; set; } = true;
 }
 
 /// <summary>Plantilla de dashboard (misión §5.A) y su versión de esquema JSON.</summary>
 public sealed class PlantillaDashboard
 {
-    public const int EsquemaActual = 1;
+    /// <summary>MISIÓN 013: esquema v2 — umbrales min/max, herencia de filtros y contexto de exportación.</summary>
+    public const int EsquemaActual = 2;
 
     public string Id { get; set; } = "";
     public string Nombre { get; set; } = "";
@@ -169,6 +193,12 @@ public sealed class PlantillaDashboard
                     Leyenda = w.Config.Leyenda,
                     Etiquetas = w.Config.Etiquetas,
                     UmbralAlerta = w.Config.UmbralAlerta,
+                    UmbralMin = w.Config.UmbralMin,
+                    UmbralMax = w.Config.UmbralMax,
+                    UmbralDentro = w.Config.UmbralDentro,
+                    HeredaFiltrosGlobales = w.Config.HeredaFiltrosGlobales,
+                    CentrosCostoEspecificos = w.Config.CentrosCostoEspecificos is null ? null : new List<string>(w.Config.CentrosCostoEspecificos),
+                    ExportarContexto = w.Config.ExportarContexto,
                 },
             })),
         };
@@ -369,7 +399,23 @@ public sealed class JsonDashboardTemplateStore : IDashboardTemplateStore
         }
         if (esquema < PlantillaDashboard.EsquemaActual)
         {
-            // Ejemplo futuro: if (esquema == 1) { p.NuevoCampo = valorPorDefecto; esquema = 2; }
+            // v1 → v2 (MISIÓN 013): los campos nuevos de ConfigVisualizacion tienen valores
+            // por defecto compatibles; se normalizan explícitamente y se sube la versión.
+            if (esquema == 1)
+            {
+                foreach (var w in p.Widgets)
+                {
+                    w.Config.HeredaFiltrosGlobales = true;
+                    w.Config.ExportarContexto = true;
+                    if (w.Config.UmbralAlerta.HasValue && !w.Config.UmbralMin.HasValue && !w.Config.UmbralMax.HasValue)
+                    {
+                        // el umbral único de v1 se conserva; el modo neutro por defecto es «fuera»
+                        w.Config.UmbralMax = w.Config.UmbralAlerta;
+                        w.Config.UmbralDentro = false;
+                    }
+                }
+                esquema = 2;
+            }
         }
         return p;
     }
@@ -390,6 +436,10 @@ public sealed class JsonDashboardTemplateStore : IDashboardTemplateStore
             if (w.Columna is < 0 or > 11 || w.Columna + w.AnchoColumnas > 12) return "Columna fuera de la cuadrícula de 12.";
             if (w.Fila < 0) return "Fila negativa.";
             if (w.Config.UmbralAlerta.HasValue && !caps.PermiteUmbralAlerta) return "Umbral de alerta no soportado por este widget.";
+            if (w.Config.UmbralMin.HasValue && w.Config.UmbralMax.HasValue && w.Config.UmbralMin.Value > w.Config.UmbralMax.Value)
+                return $"Umbral mínimo ({w.Config.UmbralMin}) mayor que el máximo ({w.Config.UmbralMax}) en «{w.Titulo}».";
+            if (!w.Config.HeredaFiltrosGlobales && w.Config.CentrosCostoEspecificos?.Count == 0)
+                return $"El widget «{w.Titulo}» no hereda los filtros globales pero no tiene centros de costo específicos.";
             // La visualización debe estar entre las que la definición declara (integridad del indicador).
             var def = Analytics.DefinicionesAnaliticas.PorId(w.DefinicionId)!;
             var idVis = VisualizacionId(w.Visualizacion);

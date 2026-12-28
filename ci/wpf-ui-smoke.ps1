@@ -1356,6 +1356,111 @@ public static class DispRes009 {
                         "finally 009: ventana restaurada a ($($rectFin009.Left),$($rectFin009.Top) $($rectFin009.Right - $rectFin009.Left)x$($rectFin009.Bottom - $rectFin009.Top)) pantalla=$($pantallaFin009[0])x$($pantallaFin009[1])" | Out-File artifacts_009_geometria.txt -Append -Encoding utf8
                     }
 
+                    # ══════════ [16] MISIÓN 013: aceptación visual del módulo Dashboards ══════════
+                    # El runner NO tiene SQL Server: se capturan los estados ESTRUCTURALES reales
+                    # (galería, visor sin conexión, editor, guardado, copia personalizada, temas y
+                    # resoluciones). Las capturas con DATOS requieren la base restaurada: quedan
+                    # documentadas como procedimiento reproducible (INFORME_MISION_013 §P5).
+                    try {
+                        Write-Output "=== [16] MISIÓN 013: capturas del módulo Dashboards ==="
+                        $r = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                        Save-Evidence "artifacts_013_nav_dashboards.txt" $r.out
+                        if ($r.code -eq 0) {
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
+                            Save-Evidence "artifacts_013_tree_galeria.txt" $r.out
+                            $tree013 = ConvertTo-Plain $r.out
+                            if ($tree013 -match 'Seguimiento Contable Versat' -and $tree013 -match 'Sin conexión SQL activa') {
+                                Ok "013-AV 1: galería Dashboards visible con la plantilla del sistema y estado honesto sin conexión"
+                            } else { Fail "013-AV 1: galería sin la plantilla del sistema o sin el estado sin conexión" }
+                            $r = Apartar-Raton009 500 300
+                            Start-Sleep -Milliseconds 400
+                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_013_galeria_dark.png")
+                            Save-Evidence "artifacts_013_shot_galeria_dark.txt" $r.out
+                            Assert-Png009 "$PWD\artifacts_013_galeria_dark.png" 700 500 '013-AV 1b: galería Dark (ventana completa, tamaño natural)'
+
+                            # abrir la plantilla del sistema (visor en modo sin conexión)
+                            $r = Run-Tool winapp @('ui', 'invoke', 'Abrir dashboard Seguimiento Contable Versat', '-a', $procIdD, '--type', 'Button')
+                            Save-Evidence "artifacts_013_abrir_plantilla.txt" $r.out
+                            if ($r.code -eq 0) {
+                                Start-Sleep -Seconds 3
+                                $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
+                                Save-Evidence "artifacts_013_tree_visor.txt" $r.out
+                                $treeV = ConvertTo-Plain $r.out
+                                if ($treeV -match 'Filtros globales' -and $treeV -match 'Sin conexión SQL activa' -and $treeV -match 'CSV') {
+                                    Ok "013-AV 2: visor con barra de filtros globales, botones CSV por widget y estado sin conexión (sin datos ficticios)"
+                                } else { Fail "013-AV 2: el visor no muestra filtros globales/CSV/estado sin conexión" }
+                                $r = Apartar-Raton009 500 300
+                                Start-Sleep -Milliseconds 400
+                                $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_013_visor_sinconexion_dark.png")
+                                Save-Evidence "artifacts_013_shot_visor.txt" $r.out
+                                Assert-Png009 "$PWD\artifacts_013_visor_sinconexion_dark.png" 700 500 '013-AV 2b: visor del dashboard sin conexión (Dark)'
+
+                                # editor (copia de la plantilla del sistema) — funciona sin SQL
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Editar', '-a', $procIdD, '--type', 'Button')
+                                Save-Evidence "artifacts_013_editar.txt" $r.out
+                                if ($r.code -eq 0) {
+                                    Start-Sleep -Seconds 2
+                                    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
+                                    Save-Evidence "artifacts_013_tree_editor.txt" $r.out
+                                    $treeE = ConvertTo-Plain $r.out
+                                    if ($treeE -match 'Widgets disponibles' -and $treeE -match 'Umbrales visuales' -and $treeE -match 'Hereda filtros globales' -and $treeE -match 'Guardar cambios') {
+                                        Ok "013-AV 3: editor con catálogo de widgets y configuración v2 (umbrales, herencia de filtros)"
+                                    } else { Fail "013-AV 3: el editor no muestra la configuración ampliada" }
+                                    $r = Apartar-Raton009 500 300
+                                    Start-Sleep -Milliseconds 400
+                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_013_editor_dark.png")
+                                    Save-Evidence "artifacts_013_shot_editor.txt" $r.out
+                                    Assert-Png009 "$PWD\artifacts_013_editor_dark.png" 700 500 '013-AV 3b: editor de plantilla (Dark)'
+
+                                    # guardar la copia personalizada (persistencia v2 real en el perfil)
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Guardar cambios', '-a', $procIdD, '--type', 'Button')
+                                    Save-Evidence "artifacts_013_guardar.txt" $r.out
+                                    if ($r.code -eq 0) {
+                                        Start-Sleep -Seconds 3
+                                        $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
+                                        $treeG = ConvertTo-Plain $r.out
+                                        if ($treeG -match 'copia') {
+                                            Ok "013-AV 4: guardado real: el visor reabre la copia personalizada persistida"
+                                        } else { Fail "013-AV 4: tras guardar no se abre la copia personalizada" }
+                                        $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_013_copia_guardada_dark.png")
+                                        Save-Evidence "artifacts_013_shot_guardado.txt" $r.out
+                                        Assert-Png009 "$PWD\artifacts_013_copia_guardada_dark.png" 700 500 '013-AV 4b: copia personalizada guardada (Dark)'
+
+                                        # galería con la copia + tema claro
+                                        $r = Run-Tool winapp @('ui', 'invoke', [char]0x2190 + ' Volver a la galería', '-a', $procIdD, '--type', 'Button')
+                                        Save-Evidence "artifacts_013_volver.txt" $r.out
+                                        Start-Sleep -Seconds 2
+                                        $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                                        Start-Sleep -Seconds 1
+                                        $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
+                                        Save-Evidence "artifacts_013_claro.txt" $r.out
+                                        $r = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                                        if ($r.code -eq 0) {
+                                            Start-Sleep -Seconds 2
+                                            $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
+                                            $treeL = ConvertTo-Plain $r.out
+                                            if ($treeL -match '\(copia\)') { Ok "013-AV 5: galería Light muestra la copia personalizada persistida junto a la del sistema" }
+                                            else { Fail "013-AV 5: la copia personalizada no aparece en la galería" }
+                                            $r = Apartar-Raton009 500 300
+                                            Start-Sleep -Milliseconds 400
+                                            $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_013_galeria_light.png")
+                                            Save-Evidence "artifacts_013_shot_galeria_light.txt" $r.out
+                                            Assert-Png009 "$PWD\artifacts_013_galeria_light.png" 700 500 '013-AV 5b: galería Light con copia personalizada'
+                                        } else { Fail "013-AV 5: volver a Dashboards tras cambiar tema falló (exit=$($r.code))" }
+                                        # restaurar tema oscuro
+                                        $r = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
+                                        Start-Sleep -Seconds 1
+                                        $r = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton')
+                                        Start-Sleep -Seconds 1
+                                    } else { Fail "013-AV 4: invoke 'Guardar cambios' falló (exit=$($r.code))" }
+                                } else { Fail "013-AV 3: invoke 'Editar' falló (exit=$($r.code))" }
+                            } else { Fail "013-AV 2: invoke 'Abrir dashboard...' falló (exit=$($r.code))" }
+                        } else { Fail "013-AV 1: navegación a Dashboards falló (exit=$($r.code))" }
+                    } catch {
+                        Fail "013-AV: sección de aceptación del dashboard interrumpida: $($_.Exception.Message)"
+                    }
+
                     # D8: aislamiento — el modo Demo NO creó connections.json (perfil limpio).
                     $cfgPath = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'connections.json'
                     $cfgTrasDemo = Test-Path $cfgPath

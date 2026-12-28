@@ -1,0 +1,12 @@
+== MISIÓN 013 — rendimiento del dashboard medido (2026-12-29, SQL Server 2022 efímero 1600 MB, base real) ==
+Carga completa del dashboard (5 definiciones, ~10 consultas): 4040 ms
+Recarga con filtro de centro de costo aplicado: 222–318 ms
+Búsqueda incremental cuentas '9' (20 resultados): 1 ms
+Búsqueda catálogo de centros completo (59): ~1023 ms
+Búsqueda subelementos '50': ~523 ms
+Apertura de detalle (drill-down pág 200): 508–739 ms (GC delta 23–187 KB)
+Exportación en flujo 829 filas (50* 2026): 589 ms
+Exportación en flujo 20333 filas (731 acumulada): 688 ms
+Cancelación de recarga obsoleta: OperationCanceledException observada
+Error SQL (base inexistente): mensaje controlado, sin contraseñas ni excepción al usuario
+Consultas duplicadas por actualización: 0 (una por definición+filtros, compartidas entre widgets)
