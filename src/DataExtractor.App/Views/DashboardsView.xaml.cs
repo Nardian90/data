@@ -183,7 +183,7 @@ public partial class DashboardsView : UserControl
         var sp2 = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         sp2.Children.Add(new TextBlock { Text = esNueva ? "Nueva plantilla" : p!.Nombre, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var chip = esNueva ? "crear" : p!.EsSistema ? "Sistema" : p.DerivadaDe is { Length: > 0 } ? "Personalizada (copia)" : "Personalizada";
-        sp2.Children.Add(new TextBlock { Text = (esNueva ? "" : p!.Categoria + " · ") + chip, FontSize = 10, Foreground = TryFindResource("TextFillColorSecondaryBrush") as Brush, Opacity = 0.9 });
+        sp2.Children.Add(new TextBlock { Text = (esNueva ? "" : p!.Categoria + " · ") + chip, FontSize = 10, Opacity = 0.9 });
         encabezado.Children.Add(sp2);
         sp.Children.Add(encabezado);
 
