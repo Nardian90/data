@@ -1533,18 +1533,24 @@ public static class DispRes009 {
                     try {
                         Write-Output "=== [18] MISIÓN 015: catálogo — plantillas protegidas, duplicado, baja confirmada y recuperable ==="
                         $dirComp18 = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'Componentes'
-                        $nav18 = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
-                        if ($nav18.code -eq 0) {
-                            Start-Sleep -Seconds 2
-                            $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button')
-                            Save-Evidence "artifacts_015_abrir_catalogo.txt" $r.out
-                            if ($r.code -eq 0) {
+                            # La sección [17] puede dejar el catálogo abierto (la vista Dashboards ya existe y la
+                            # navegación repetida no la recrea): se busca primero; solo se abre si no está visible.
+                            $yaAbierto18 = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
+                            $abierto18 = ($yaAbierto18.code -eq 0)
+                            if (-not $abierto18) {
+                                $null = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                                Start-Sleep -Seconds 2
+                                $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button')
+                                Save-Evidence "artifacts_015_abrir_catalogo.txt" $r.out
+                                $abierto18 = ($r.code -eq 0)
+                            }
+                            if ($abierto18) {
                                 Start-Sleep -Seconds 2
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_catalogo.txt" $r.out
                                 $tree18 = ConvertTo-Plain $r.out
-                                if ($tree18 -match 'Catálogo de componentes analíticos') { Ok "015-AV 1: catálogo de componentes abierto (sin conexión SQL: estado estructural real)" }
-                                else { Fail "015-AV 1: el catálogo no se muestra tras 'Abrir catálogo de componentes'" }
+                                if ($tree18 -match 'Catálogo de componentes analíticos') { Ok "015-AV 1: catálogo de componentes abierto (sin conexión SQL: estado estructural real; ya visible al entrar=$($yaAbierto18.code -eq 0))" }
+                                else { Fail "015-AV 1: el catálogo no se muestra" }
                                 if ($tree18 -match 'Aviso de archivos de componentes no cargados') { Fail "015-AV 1b: aviso de archivos no cargados visible con un perfil limpio (no debería haber archivos ajenos)" }
                                 else { Ok "015-AV 1b: sin aviso de archivos no cargados en un perfil limpio (el aviso solo aparece cuando hay archivos apartados)" }
 
@@ -1612,10 +1618,10 @@ public static class DispRes009 {
                                 if ($rCfg.code -eq 0) {
                                     Start-Sleep -Seconds 1
                                     $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
-                                    $nav18b = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
-                                    Start-Sleep -Seconds 2
-                                    $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button')
-                                    Start-Sleep -Seconds 2
+                            Start-Sleep -Seconds 2
+                            $r = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
+                            if ($r.code -ne 0) { $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button') }
+                            Start-Sleep -Seconds 2
                                     $r = Apartar-Raton009 500 300
                                     $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_015_catalogo_claro.png")
                                     Save-Evidence "artifacts_015_shot_claro.txt" $r.out
@@ -1640,8 +1646,7 @@ public static class DispRes009 {
                                 # tema de trabajo restaurado (Oscuro) para el resto del smoke
                                 $rCfg2 = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                                 if ($rCfg2.code -eq 0) { $null = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton'); Start-Sleep -Milliseconds 500 }
-                            } else { Fail "015-AV 1: invoke 'Abrir catálogo de componentes' falló (exit=$($r.code))" }
-                        } else { Fail "015: navegación a Dashboards falló (exit=$($nav18.code))" }
+                                                        } else { Fail "015-AV 1: el catálogo no se pudo abrir ni estaba visible (ver artifacts_015_abrir_catalogo.txt)" }
                     } catch {
                         Fail "015-AV: sección del catálogo interrumpida: $($_.Exception.Message)"
                     }
