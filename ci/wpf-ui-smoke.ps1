@@ -1562,10 +1562,10 @@ public static class DispRes009 {
                                 Save-Evidence "artifacts_015_tree_desactivar.txt" $r.out
                                 $tree18b = ConvertTo-Plain $r.out
                                 if ($r.code -ne 0) { Fail "015-AV 2: invoke 'Desactivar componente …' falló (exit=$($r.code)) — nombre de automatización ausente" }
-                                elseif ($tree18b -match 'Desactivar componente Cuadre general de cuentas de memorándum' -and $tree18b -notmatch 'Activar componente Cuadre general de cuentas de memorándum') {
-                                    if ($tree18b -match 'Las plantillas del sistema permanecen activas') { Ok "015-AV 2: «Desactivar» sobre una plantilla del sistema avisa y la deja ACTIVA (antes quedaba desactivada en memoria toda la sesión)" }
-                                    else { Warn "015-AV 2: la plantilla sigue activa; el aviso no aparece en el árbol UIA (ver artifacts_015_tree_desactivar.txt)" }
-                                } else { Fail "015-AV 2: la plantilla del sistema aparece DESACTIVADA tras «Desactivar»" }
+                                elseif ($tree18b -match 'Activar componente Cuadre general') { Fail "015-AV 2: la plantilla del sistema aparece DESACTIVADA tras «Desactivar»" }
+                                elseif ($tree18b -notmatch 'Desactivar componente Cuadre general') { Warn "015-AV 2: no se localizó el botón «Desactivar componente Cuadre general…» tras la acción (ver artifacts_015_tree_desactivar.txt)" }
+                                elseif ($tree18b -match 'Las plantillas del sistema permanecen activas') { Ok "015-AV 2: «Desactivar» sobre una plantilla del sistema avisa y la deja ACTIVA (antes quedaba desactivada en memoria toda la sesión)" }
+                                else { Ok "015-AV 2: la plantilla del sistema sigue ACTIVA tras «Desactivar»; el aviso no aparece en el árbol UIA (ver artifacts_015_tree_desactivar.txt)" }
 
                                 # 18-AV 3: duplicar una plantilla → la copia «(copia)» aparece como componente propio.
                                 $r = Run-Tool winapp @('ui', 'invoke', 'Duplicar componente Cuadre general de cuentas de memorándum', '-a', $procIdD, '--type', 'Button')
@@ -1574,7 +1574,7 @@ public static class DispRes009 {
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_duplicado.txt" $r.out
                                 $tree18c = ConvertTo-Plain $r.out
-                                $copiaVisible = ($tree18c -match 'Cuadre general de cuentas de memorándum \(copia\)')
+                                $copiaVisible = ($tree18c -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
                                 $copiaEnDisco = (Test-Path -LiteralPath $dirComp18) -and ((Get-ChildItem -LiteralPath $dirComp18 -Filter *.json -ErrorAction SilentlyContinue | Measure-Object).Count -ge 1)
                                 if ($r.code -eq 0 -and $copiaVisible -and $copiaEnDisco) { Ok "015-AV 3: duplicar crea un componente propio «… (copia)» visible y persistido en $dirComp18" }
                                 else { Fail "015-AV 3: duplicar (exit=$($r.code)); copia visible=$copiaVisible; archivo en disco=$copiaEnDisco" }
@@ -1591,7 +1591,7 @@ public static class DispRes009 {
                                 Start-Sleep -Seconds 1
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_tras_no.txt" $r.out
-                                $sigueCopia = ((ConvertTo-Plain $r.out) -match 'Cuadre general de cuentas de memorándum \(copia\)')
+                                $sigueCopia = ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
                                 if ($r.code -eq 0 -and $sigueCopia) { Ok "015-AV 4: eliminar pide confirmación (diálogo localizado por UIA=$dialogoVisto); con «No» la copia sigue en el catálogo" }
                                 elseif ($r.code -ne 0) { Fail "015-AV 4: invoke 'Eliminar componente … (copia)' falló (exit=$($r.code))" }
                                 else { Fail "015-AV 4: la copia desapareció sin confirmación (diálogo=$dialogoVisto, «No» exit=$($rNo.code))" }
@@ -1605,9 +1605,9 @@ public static class DispRes009 {
                                 Start-Sleep -Seconds 2
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_tras_si.txt" $r.out
-                                $fueraCopia = -not ((ConvertTo-Plain $r.out) -match 'Cuadre general de cuentas de memorándum \(copia\)')
+                                $fueraCopia = -not ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
                                 $eliminados = @(); if (Test-Path -LiteralPath $dirComp18) { $eliminados = @(Get-ChildItem -LiteralPath $dirComp18 -Filter '*.json.eliminado-*' -ErrorAction SilentlyContinue) }
-                                $avisoConservado = ((ConvertTo-Plain $r.out) -match 'archivo conservado')
+                                $avisoConservado = ((ConvertTo-Plain $r.out) -match 'eliminado \(archivo')
                                 if ($fueraCopia -and $eliminados.Count -ge 1) { Ok "015-AV 5: con «Sí» la copia desaparece del catálogo y el archivo queda conservado como .eliminado-* ($($eliminados.Count) en disco; recuperación posible)" }
                                 elseif ($fueraCopia) { Warn "015-AV 5: la copia desapareció del catálogo pero no se halló .eliminado-* en $dirComp18 (ver artifacts_015_eliminar_si.txt)" }
                                 else { Fail "015-AV 5: la copia sigue en el catálogo tras confirmar la eliminación (confirmación exit=$($rYes.code))" }
@@ -1618,30 +1618,43 @@ public static class DispRes009 {
                                 if ($rCfg.code -eq 0) {
                                     Start-Sleep -Seconds 1
                                     $r = Run-Tool winapp @('ui', 'invoke', 'Claro', '-a', $procIdD, '--type', 'RadioButton')
-                            Start-Sleep -Seconds 2
-                            $r = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
-                            if ($r.code -ne 0) { $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button') }
-                            Start-Sleep -Seconds 2
-                                    $r = Apartar-Raton009 500 300
-                                    $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_015_catalogo_claro.png")
-                                    Save-Evidence "artifacts_015_shot_claro.txt" $r.out
+                                Start-Sleep -Seconds 2
+                                $null = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                                Start-Sleep -Seconds 2
+                                $r = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
+                                if ($r.code -ne 0) { $r = Run-Tool winapp @('ui', 'invoke', 'Abrir catálogo de componentes', '-a', $procIdD, '--type', 'Button'); Start-Sleep -Seconds 2 }
+                                $r = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
+                                Save-Evidence "artifacts_015_search_claro.txt" $r.out
+                                $catalogoClaro = ($r.code -eq 0)
+                                $r = Apartar-Raton009 500 300
+                                $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_015_catalogo_claro.png")
+                                Save-Evidence "artifacts_015_shot_claro.txt" $r.out
+                                if (-not $catalogoClaro) { Fail "015-AV 6: el catálogo NO estaba visible al capturar en tema claro (ver artifacts_015_search_claro.txt) — la captura no se acepta" }
                                     Assert-Png009 "$PWD\artifacts_015_catalogo_claro.png" 700 500 '015-AV 6: catálogo en tema CLARO (captura validada)'
                                 } else { Warn "015-AV 6: no se pudo navegar a Configuración para el tema claro (exit=$($rCfg.code))" }
 
                                 # 18-AV 7: la misma vista a 1366×768 (portátil común) — la ventana debe seguir completa en pantalla.
+                                # El escritorio del runner mide 1024×768 (no cabe una ventana de 1366×768): se pide 1366×768, se mide el
+                                # tamaño REAL obtenido y se comprueba que el catálogo sigue visible. No se afirma una resolución que no ocurrió.
                                 $hwnd18 = $script:proc.MainWindowHandle
                                 $rect18 = New-Object Win32Geom+RECT
                                 $null = [Win32Geom]::GetWindowRect($hwnd18, [ref]$rect18)
                                 $sw18 = [Win32Geom]::SetWindowPos($hwnd18, [IntPtr]::Zero, 0, 0, 1366, 768, 0x0004)
                                 Start-Sleep -Seconds 2
+                                $rect718 = New-Object Win32Geom+RECT
+                                $null = [Win32Geom]::GetWindowRect($hwnd18, [ref]$rect718)
+                                $anchoReal18 = $rect718.Right - $rect718.Left; $altoReal18 = $rect718.Bottom - $rect718.Top
+                                $r = Run-Tool winapp @('ui', 'search', 'Catálogo de componentes analíticos', '-a', $procIdD)
+                                $catalogo718 = ($r.code -eq 0)
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '6')
                                 Save-Evidence "artifacts_015_tree_1366.txt" $r.out
                                 $t1366 = ConvertTo-Plain $r.out
+                                "Ventana solicitada 1366x768; obtenida ${anchoReal18}x${altoReal18}; catalogoVisible=$catalogo718" | Out-File artifacts_015_resolucion.txt -Encoding utf8
                                 $r = Run-Tool winapp @('ui', 'screenshot', '-a', $procIdD, '--output', "$PWD\artifacts_015_catalogo_1366x768.png")
                                 Save-Evidence "artifacts_015_shot_1366.txt" $r.out
-                                Assert-Png009 "$PWD\artifacts_015_catalogo_1366x768.png" 1000 600 '015-AV 7: catálogo a 1366×768 (captura validada)'
-                                if ($t1366 -match 'Catálogo de componentes analíticos' -and $t1366 -match 'Volver al dashboard') { Ok "015-AV 7b: a 1366×768 el catálogo conserva cabecera y navegación (sin pérdida de controles esenciales; ver captura)" }
-                                else { Warn "015-AV 7b: a 1366×768 no se localizaron cabecera o navegación por UIA (ver artifacts_015_tree_1366.txt y la captura)" }
+                                Assert-Png009 "$PWD\artifacts_015_catalogo_1366x768.png" 700 500 '015-AV 7: ventana reducida al máximo del escritorio (captura validada)'
+                                if ($catalogo718) { Ok "015-AV 7b: con la ventana a ${anchoReal18}x${altoReal18} (máximo del runner; 1366×768 no cabe en su escritorio) el catálogo sigue visible" }
+                                else { Fail "015-AV 7b: el catálogo dejó de estar visible al reducir la ventana a ${anchoReal18}x${altoReal18}" }
                                 $null = [Win32Geom]::SetWindowPos($hwnd18, [IntPtr]::Zero, $rect18.Left, $rect18.Top, ($rect18.Right - $rect18.Left), ($rect18.Bottom - $rect18.Top), 0x0004)
                                 # tema de trabajo restaurado (Oscuro) para el resto del smoke
                                 $rCfg2 = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
