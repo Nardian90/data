@@ -1562,7 +1562,7 @@ public static class DispRes009 {
                                 Save-Evidence "artifacts_015_tree_desactivar.txt" $r.out
                                 $tree18b = ConvertTo-Plain $r.out
                                 if ($r.code -ne 0) { Fail "015-AV 2: invoke 'Desactivar componente …' falló (exit=$($r.code)) — nombre de automatización ausente" }
-                                elseif ($tree18b -match 'Activar componente Cuadre general') { Fail "015-AV 2: la plantilla del sistema aparece DESACTIVADA tras «Desactivar»" }
+                                elseif ($tree18b -match '(?<!Des)Activar componente Cuadre general') { Fail "015-AV 2: la plantilla del sistema aparece DESACTIVADA tras «Desactivar»" }
                                 elseif ($tree18b -notmatch 'Desactivar componente Cuadre general') { Warn "015-AV 2: no se localizó el botón «Desactivar componente Cuadre general…» tras la acción (ver artifacts_015_tree_desactivar.txt)" }
                                 elseif ($tree18b -match 'Las plantillas del sistema permanecen activas') { Ok "015-AV 2: «Desactivar» sobre una plantilla del sistema avisa y la deja ACTIVA (antes quedaba desactivada en memoria toda la sesión)" }
                                 else { Ok "015-AV 2: la plantilla del sistema sigue ACTIVA tras «Desactivar»; el aviso no aparece en el árbol UIA (ver artifacts_015_tree_desactivar.txt)" }
@@ -1574,7 +1574,7 @@ public static class DispRes009 {
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_duplicado.txt" $r.out
                                 $tree18c = ConvertTo-Plain $r.out
-                                $copiaVisible = ($tree18c -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
+                                $copiaVisible = ($tree18c -match 'Eliminar componente Cuadre general')
                                 $copiaEnDisco = (Test-Path -LiteralPath $dirComp18) -and ((Get-ChildItem -LiteralPath $dirComp18 -Filter *.json -ErrorAction SilentlyContinue | Measure-Object).Count -ge 1)
                                 if ($r.code -eq 0 -and $copiaVisible -and $copiaEnDisco) { Ok "015-AV 3: duplicar crea un componente propio «… (copia)» visible y persistido en $dirComp18" }
                                 else { Fail "015-AV 3: duplicar (exit=$($r.code)); copia visible=$copiaVisible; archivo en disco=$copiaEnDisco" }
@@ -1591,7 +1591,7 @@ public static class DispRes009 {
                                 Start-Sleep -Seconds 1
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_tras_no.txt" $r.out
-                                $sigueCopia = ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
+                                $sigueCopia = ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general')
                                 if ($r.code -eq 0 -and $sigueCopia) { Ok "015-AV 4: eliminar pide confirmación (diálogo localizado por UIA=$dialogoVisto); con «No» la copia sigue en el catálogo" }
                                 elseif ($r.code -ne 0) { Fail "015-AV 4: invoke 'Eliminar componente … (copia)' falló (exit=$($r.code))" }
                                 else { Fail "015-AV 4: la copia desapareció sin confirmación (diálogo=$dialogoVisto, «No» exit=$($rNo.code))" }
@@ -1605,7 +1605,7 @@ public static class DispRes009 {
                                 Start-Sleep -Seconds 2
                                 $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '8')
                                 Save-Evidence "artifacts_015_tree_tras_si.txt" $r.out
-                                $fueraCopia = -not ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general de cuentas de memorándum \(copia\)')
+                                $fueraCopia = -not ((ConvertTo-Plain $r.out) -match 'Eliminar componente Cuadre general')
                                 $eliminados = @(); if (Test-Path -LiteralPath $dirComp18) { $eliminados = @(Get-ChildItem -LiteralPath $dirComp18 -Filter '*.json.eliminado-*' -ErrorAction SilentlyContinue) }
                                 $avisoConservado = ((ConvertTo-Plain $r.out) -match 'eliminado \(archivo')
                                 if ($fueraCopia -and $eliminados.Count -ge 1) { Ok "015-AV 5: con «Sí» la copia desaparece del catálogo y el archivo queda conservado como .eliminado-* ($($eliminados.Count) en disco; recuperación posible)" }

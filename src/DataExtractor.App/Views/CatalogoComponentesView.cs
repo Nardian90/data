@@ -139,7 +139,9 @@ public sealed class CatalogoComponentesView : UserControl
         titulo.Children.Add(new TextBlock
         {
             Text = (c.Tipo == TipoComponente.Kpi ? "KPI" : "Cuadre") + " · " + chipTexto + " · v" + c.Version,
-            FontSize = 10, Foreground = TryFindResource("AccentTextFillColorPrimaryBrush") as Brush, Opacity = 0.9,
+            // MISIÓN 015 (H-27): AccentTextFillColorPrimary es el color del texto SOBRE el acento (claro en tema claro):
+            // sobre el fondo normal resultaba casi invisible. TextFillColorSecondary es legible en ambos temas.
+            FontSize = 10, Foreground = TryFindResource("TextFillColorSecondaryBrush") as Brush,
         });
         fila1.Children.Add(titulo);
         sp.Children.Add(fila1);
