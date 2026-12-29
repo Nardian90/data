@@ -14,14 +14,14 @@
 
 ## 0. Resumen ejecutivo
 
-**Objetivo:** descubrir problemas reales, no confirmar que la aplicación funciona. Se encontraron y corrigieron **24 defectos** (3 de severidad P1 que afectaban a cifras mostradas), se documentó **1 cuestión sin cambiar** (H-26) y se descartó **1 hipótesis** al verificarla (H-19); además, **1 hallazgo de proceso** en el repositorio y **3 cuestiones pendientes de validación contable**.
+**Objetivo:** descubrir problemas reales, no confirmar que la aplicación funciona. Se encontraron y corrigieron **26 defectos** (3 de severidad P1 que afectaban a cifras mostradas), se documentó **1 cuestión sin cambiar** (H-26) y se descartó **1 hipótesis** al verificarla (H-19); además, **1 hallazgo de proceso** en el repositorio y **3 cuestiones pendientes de validación contable**.
 
 | Severidad | Nº | Qué afecta |
 |---|---|---|
 | **P0** | 0 | — |
 | **P1** | 3 | Cifras contables mostradas: widgets mensuales de la 012 que mezclaban el cierre de ejercicio con diciembre (H-02), selector exacto que ignoraba el corte (H-03), series que sumaban subcuentas en un selector exacto (H-04) |
 | **P2** | 15 | Jerarquía que no contaba los registros propios de una cuenta general con subcuentas (H-01), estados engañosos (0,00 fabricado, operando sin datos tratado como cero, frecuencia anual evaluada en cualquier mes), catálogo sin versionado real, escrituras no atómicas, archivos no cargados en silencio, eliminación sin confirmación ni recuperación, editor que mutaba el objeto vivo, filas sin centro de costo no seleccionables, neto de memorándum con cierre del ejercicio, widgets de componente que ignoraban sus propios filtros |
-| **P3** | 6 | Nomenclador oficial incompleto (47 rangos y 2 subcuentas omitidos, 21 descripciones truncadas, regímenes inaccesibles), comodines de LIKE, rutas por Id sin validar, tolerancia con cultura ambigua, clasificación de código vacío con excepción, listas oficiales mutables |
+| **P3** | 8 | Nomenclador oficial incompleto (47 rangos y 2 subcuentas omitidos, 21 descripciones truncadas, regímenes inaccesibles), comodines de LIKE, rutas por Id sin validar, tolerancia con cultura ambigua, clasificación de código vacío con excepción, listas oficiales mutables, etiquetas de tipo/versión ilegibles en tema claro (H-27), subtítulo del catálogo que corre por debajo de los botones en ventanas estrechas (H-28) |
 | **Documentado, sin cambio** | 1 | H-26: dos códigos que son hoja en el árbol y prefijo para el motor (§8) |
 | **Hipótesis descartada** | 1 | H-19: el patrón de doble clic en la tabla de componentes no se pudo reproducir como defecto; se endureció igualmente (`EncontrarPadre`) |
 
@@ -159,6 +159,8 @@ Formato: severidad · causa raíz · reproducción · solución · prueba de reg
 | H-21 | `Clasificar("")` lanzaba excepción | `Desconocida`; `De("")` lanza `ArgumentException` explícita | `015-H21` (2) |
 | H-22 | Las listas oficiales eran arrays mutables | Solo lectura real | `015-H22` |
 | H-23 | La tolerancia se analizaba con una sola cultura | CurrentCulture y luego Invariant; inválida → aviso, no se guarda | revisión de código |
+| H-27 | En tema claro, las etiquetas «KPI · Plantilla del sistema · v1» del catálogo y los chips de la galería de dashboards eran casi invisibles (pincel de «texto sobre acento» aplicado sobre el fondo normal; además no seguían el cambio de tema en caliente) | Las etiquetas heredan el primer plano de la ventana (sigue al tema) y solo reducen opacidad; las líneas de referencia del gráfico usan el color de acento de fondo | captura real del runner: `ci_catalogo_claro_015.png` |
+| H-28 | En ventanas estrechas (1024 px) el subtítulo de la cabecera del catálogo se dibujaba por debajo de los botones «+ KPI» / «+ Cuadre» | Orden de acoplamiento del `DockPanel`: las acciones se acoplan a la derecha antes del bloque de título, que pasa a rellenar el resto y ajustar la línea | captura real del runner (antes/después) |
 | H-19 | (hipótesis) El doble clic en la tabla de desglose podría no encontrar el `ListViewItem` | Sin defecto demostrado; se endureció con un recorrido del árbol visual/lógico (`EncontrarPadre`) | revisión de código |
 | H-26 | Dos códigos de la base son hojas del árbol pero prefijo de otros para el motor (`6991   1`, `6992   1`): el árbol muestra 0,46 y el motor −15 745,22 para `6992   1` | **Sin cambio** — documentado y sometido a validación (§8) | fase SQL D (observación) |
 
@@ -249,22 +251,33 @@ Además, pendientes por requerir Windows con la base restaurada (el runner de CI
 
 ## 9. Auditoría de la experiencia de usuario (§7)
 
-| Flujo | Cómo se auditó | Resultado |
-|---|---|---|
-| Catálogo: desactivar plantilla del sistema | Código + smoke [18] | Corregido (H-08): aviso y la plantilla sigue activa |
-| Catálogo: eliminar | Código + smoke [18] | Corregido (H-10): confirmación y archivo recuperable |
-| Catálogo: editar / cancelar | Código + prueba | Corregido (H-09) |
-| Catálogo: tolerancia no válida | Código | Corregido (H-23): aviso «Tolerancia no válida… No se guardó nada» |
-| Dashboard: widget de componente sin datos | Código + prueba | Corregido (H-07): «Sin datos» con explicación y nº de registros |
-| Dashboard: crear plantilla / añadir componente con error | Código | Corregido (H-24) |
-| Dashboard: filtros globales sobre widgets de componente | Código | Corregido (H-25), sin prueba automatizada |
-| Detalle de componente | Código | Mejorado (H-18): composición del saldo, cierres históricos opcionales, desglose por cuenta con nº de registros |
-| Nombres de automatización | Código | Botones del catálogo con nombre único («Duplicar componente X»): lectores de pantalla y smoke |
-| Temas claro/oscuro y 1366×768 | Smoke [18] (CI Windows) | Capturas en los artefactos del workflow |
+**Dónde se ejecutó cada cosa.** La revisión de flujos se hizo sobre el código en Linux; los estados sin conexión se comprobaron con la aplicación real en el runner Windows de GitHub (`windows-latest`, escritorio de 1024×768) mediante la sección **[18]** nueva de `ci/wpf-ui-smoke.ps1`. Evidencia: `artifacts/evidencias/015/ci_windows_smoke_015.txt` y las capturas `ci_catalogo_claro_015.png` / `ci_catalogo_ventana_reducida_015.png`.
 
-**Límite honesto:** la UX con datos contables reales no se pudo ejecutar en este entorno (Linux, sin escritorio Windows). El smoke de CI cubre los estados sin conexión. No se afirma nada sobre la apariencia con datos que no se haya comprobado.
+### 9.1 Flujos comprobados en la aplicación real (smoke [18], ejecución del commit final)
 
----
+| Flujo | Resultado |
+|---|---|
+| Abrir el catálogo de componentes | ✅ visible («Catálogo de componentes analíticos» localizado por UIA) |
+| Perfil limpio: aviso de archivos no cargados | ✅ no aparece (solo aparece cuando hay archivos apartados) |
+| «Desactivar» sobre una plantilla del sistema | ✅ aviso «Las plantillas del sistema permanecen activas…» y la plantilla sigue activa (antes quedaba desactivada en memoria) |
+| «Duplicar» una plantilla del sistema | ✅ aparece «… (copia)» como componente propio y se persiste en `%LOCALAPPDATA%\DataExtractor\Componentes` |
+| «Eliminar» la copia → cuadro de confirmación → **No** | ✅ el diálogo se localiza por UIA; la copia sigue en el catálogo |
+| «Eliminar» la copia → **Sí** | ✅ la copia desaparece del catálogo y el archivo queda como `.eliminado-*` (1 en disco: recuperación posible) |
+| Tema claro con el catálogo visible | ✅ captura validada (el catálogo se comprueba por UIA **antes** de capturar) |
+| Ventana al máximo del escritorio del runner | ✅ 1040×736: el catálogo sigue visible. **1366×768 no se pudo reproducir** (el escritorio del runner es 1024×768) |
+
+### 9.2 Hallazgo a partir de las capturas reales (H-27)
+
+La primera captura válida del catálogo en tema claro mostró las etiquetas «KPI · Plantilla del sistema · v1» prácticamente invisibles (mismo problema en los chips de la galería de dashboards, visible en capturas de la 013). Causa: se usaba el pincel de «texto sobre acento» sobre el fondo normal, resuelto de forma estática (no acompañaba el cambio de tema en caliente). Corregido en dos pasadas: el primer intento (cambiar a un pincel secundario) **siguía siendo ilegible** en la captura del runner; la solución definitiva hace que la etiqueta herede el primer plano de la ventana, que sí sigue al tema.
+
+### 9.3 Error propio detectado y corregido en el smoke
+
+Las dos primeras ejecuciones de la sección [18] dieron por válidas dos capturas que en realidad mostraban la vista **Configuración**: la aserción solo comprobaba que el PNG existiera. Se corrigió para que la captura solo se acepte si el catálogo está visible por UIA, y se registran el tamaño real de ventana obtenido y los nombres tal como los expone UIA (truncados). Se deja constancia porque es exactamente el tipo de falso positivo que esta auditoría debía evitar.
+
+### 9.4 Límites
+
+- **La UX con datos contables reales no se ejecutó**: el runner no tiene SQL Server y la copia de seguridad no debe subirse a GitHub. Queda pendiente en un Windows con la base restaurada: dashboards con datos, detalle de componente con composición del saldo (H-18), filtros por centro de costo con datos, y 1920×1080 / 1366×768 reales.
+- No se afirma nada sobre la apariencia con datos que no se haya comprobado.
 
 ## 10. Matriz requisito ↔ prueba ↔ resultado ↔ evidencia (§11)
 
@@ -284,7 +297,7 @@ Además, pendientes por requerir Windows con la base restaurada (el runner de CI
 | Arquitectura sin ciclos ni fugas de capa | `*.csproj`, grep | inspección | ✅ | §2 |
 | Sin secretos en Git | `.gitignore` | `git grep` | ✅ | §7 |
 | UX con datos reales en Windows | — | — | ⚠️ no ejecutada (requiere Windows + base) | §9 |
-| UX sin conexión en Windows | smoke [18] | CI Windows | ver ejecución del workflow | artefactos del workflow |
+| UX sin conexión en Windows | smoke [18] | CI Windows | ✅ 9/9 en la ejecución del commit final | `ci_windows_smoke_015.txt` |
 
 ---
 
@@ -294,7 +307,7 @@ Además, pendientes por requerir Windows con la base restaurada (el runner de CI
 |---|---|
 | Una misión, un PR; rama independiente | `audit/015-adversarial-hardening` |
 | No trabajar sobre `main`; no fusionar; no force push; no modificar PR anteriores | Cumplido; PR apilado y documentado (§1.2) |
-| Solo correcciones de defectos demostrados | 24 correcciones con causa, reproducción, solución y prueba; 1 cuestión documentada sin cambio |
+| Solo correcciones de defectos demostrados | 26 correcciones con causa, reproducción, solución y prueba; 1 cuestión documentada sin cambio |
 | No cambiar reglas contables confirmadas | Ninguna cambiada; 3 cuestiones sometidas a validación |
 | No secretos ni copias de seguridad en GitHub | Verificado (§7) |
 | Base de origen solo lectura | Usuario `dataextractor_ro`; integridad verificada |

@@ -63,7 +63,9 @@ public sealed class CatalogoComponentesView : UserControl
             Text = "Un único sistema para KPI y Cuadres: plantillas predefinidas, componentes propios, edición controlada (sin SQL arbitrario) y previsualización con datos reales.",
             FontSize = 10.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap,
         });
-        cab.Children.Add(id);
+        // MISIÓN 015 (H-28): las acciones se acoplan a la derecha ANTES del bloque de título; así el título y el
+        // subtítulo ocupan el espacio restante (con ajuste de línea) en vez de correr por debajo de los botones
+        // en ventanas estrechas (evidencia: captura real del runner a 1024 px de ancho).
         var acciones = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(acciones, Dock.Right);
         var btnKpi = new Button { Content = "+ KPI", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0) };
@@ -75,6 +77,7 @@ public sealed class CatalogoComponentesView : UserControl
         acciones.Children.Add(btnKpi);
         acciones.Children.Add(btnCuadre);
         cab.Children.Add(acciones);
+        cab.Children.Add(id); // último hijo: rellena el resto de la fila
 
         var cuerpo = new StackPanel();
         cuerpo.Children.Add(_estado);
