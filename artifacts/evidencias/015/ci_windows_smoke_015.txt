@@ -1,8 +1,7 @@
-SMOKE WPF DE CI — MISIÓN 015 — commit f3771d3 — run 52419157705 (windows-latest, escritorio 1024×768)
+SMOKE WPF DE CI — MISIÓN 015 — commit f94665a — run 52420429706 (windows-latest, escritorio 1024×768)
 Workflows: ci-windows = success · windows-wpf-ui-smoke = success
---- resumen
-131
-0
+--- resumen del smoke
+ASSERT-OK: 131 · ASSERT-FAIL: 0 · ASSERT-WARN: 0
 --- sección [18]
 === [18] MISIÓN 015: catálogo — plantillas protegidas, duplicado, baja confirmada y recuperable ===
 ASSERT-OK:   015-AV 1: catálogo de componentes abierto (sin conexión SQL: estado estructural real; ya visible al entrar=True)
@@ -16,4 +15,3 @@ ASSERT-OK:   015-AV 7: ventana reducida al máximo del escritorio (captura valid
 ASSERT-OK:   015-AV 7b: con la ventana a 1040x736 (máximo del runner; 1366×768 no cabe en su escritorio) el catálogo sigue visible
 --- resolución real de la ventana
 ﻿Ventana solicitada 1366x768; obtenida 1040x736; catalogoVisible=True
---- controles negativos (deben figurar como fallo deliberado)
