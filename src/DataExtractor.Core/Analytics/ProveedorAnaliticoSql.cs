@@ -192,16 +192,19 @@ FROM dbo.AsaldoCtacentro
             await using var cn = new SqlConnection(_connectionString);
             await cn.OpenAsync(ct);
 
-            // Regla §14.C: acumulación DESDE EL INICIO hasta el corte (ejercicio, período).
-            // El corte usa el orden (año, mes) real de la fuente; los años previos entran completos.
+            // REGLA 5.1 (MISIÓN 015.1): saldo real al corte = cierres de ejercicios anteriores (desde el inicio
+            // histórico efectivo) + ordinarios del ejercicio consultado hasta el período. Los ordinarios de años
+            // anteriores NO entran (la versión anterior los incluía: observación de revisión P2 del PR #10).
+            var inicio = await InicioEfectivoAsync(cn, ct);
             await using (var cmd = new SqlCommand($"""
                 SELECT {Medida} FROM {Origen}
                 WHERE LEFT({ColCuenta}, 3) = '731'
                   AND {HastaCorteRegla51}{PredicadoFiltros(filtros)}
                 """, cn) { CommandTimeout = _timeout })
             {
-                cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                cmd.Parameters.Add("@inicio", System.Data.SqlDbType.Int).Value = inicio;
                 cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+                cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = periodo;
                 EnlazarFiltros(cmd, filtros);
                 var o = await cmd.ExecuteScalarAsync(ct);
                 r.AcumuladoDesdeInicio = o == DBNull.Value ? 0m : (decimal)o;
@@ -227,8 +230,9 @@ FROM dbo.AsaldoCtacentro
                 GROUP BY {ColCuenta} ORDER BY {ColCuenta};
                 """, cn) { CommandTimeout = _timeout })
             {
-                cmd.Parameters.Add("@corte", System.Data.SqlDbType.Int).Value = ejercicio * 12 + periodo;
+                cmd.Parameters.Add("@inicio", System.Data.SqlDbType.Int).Value = inicio;
                 cmd.Parameters.Add("@ej", System.Data.SqlDbType.Int).Value = ejercicio;
+                cmd.Parameters.Add("@mes", System.Data.SqlDbType.Int).Value = periodo;
                 EnlazarFiltros(cmd, filtros);
                 await using var rd = await cmd.ExecuteReaderAsync(ct);
                 while (await rd.ReadAsync(ct))
@@ -319,7 +323,7 @@ FROM dbo.AsaldoCtacentro
     /// Reutiliza <see cref="ConsultaEjecutor"/> (misma superficie que las 8 consultas):
     /// filtros idénticos para SELECT y COUNT, paginación y exportación coherentes.
     /// </summary>
-    public Task<ConsultaResultado> DetalleAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo, int pagina, int porPagina, CancellationToken ct, int? corteEjercicio = null, int? cortePeriodo = null, FiltrosAnaliticos? filtros = null)
+    public async Task<ConsultaResultado> DetalleAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo, int pagina, int porPagina, CancellationToken ct, int? corteEjercicio = null, int? cortePeriodo = null, FiltrosAnaliticos? filtros = null)
     {
         var pred = new List<string>();
         var pars = new Dictionary<string, object?>();
@@ -345,17 +349,18 @@ FROM dbo.AsaldoCtacentro
         }
         if (corteEjercicio is int cj && cortePeriodo is int cm)
         {
-            // Detalle del saldo acumulado (cuenta 731): todos los movimientos que forman
-            // el saldo hasta el corte seleccionado (regla §14.C, acumulación desde el inicio).
+            // Detalle del saldo acumulado (cuenta 731): exactamente los registros que forman el saldo al corte
+            // según la REGLA 5.1 (cierres de ejercicios anteriores + ordinarios del ejercicio hasta el período).
             pred.Add(HastaCorteRegla51);
-            pars["@corte"] = cj * 12 + cm;
+            pars["@inicio"] = await InicioEfectivoAsync(ct);
             pars["@ej"] = cj;
+            pars["@mes"] = cm;
         }
         AgregarFiltrosDetalle(pred, pars, filtros);
         var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
         var sqlSelect = DetalleSelect + where + "\r\n" + DetalleOrden + "\r\nOFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
         var sqlCount = $"SELECT COUNT_BIG(*) FROM {Origen}\r\n{where};";
-        return _ejecutor.EjecutarAsync(sqlSelect, sqlCount, new ConsultaFiltros
+        return await _ejecutor.EjecutarAsync(sqlSelect, sqlCount, new ConsultaFiltros
         {
             Parametros = pars,
             Pagina = pagina,
@@ -364,7 +369,7 @@ FROM dbo.AsaldoCtacentro
     }
 
     /// <summary>Versión en flujo del detalle (exportación): mismos filtros y mismo SQL que DetalleAsync.</summary>
-    public Task<long> DetalleEnFlujoAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo,
+    public async Task<long> DetalleEnFlujoAsync(string? prefijoCuenta, string? prefijoSubelemento, int? ejercicio, int? periodo,
         Action<Dictionary<string, object?>> alRecibirFila, CancellationToken ct, int? corteEjercicio = null, int? cortePeriodo = null, FiltrosAnaliticos? filtros = null)
     {
         var pred = new List<string>();
@@ -376,12 +381,13 @@ FROM dbo.AsaldoCtacentro
         if (corteEjercicio is int cj && cortePeriodo is int cm)
         {
             pred.Add(HastaCorteRegla51);
-            pars["@corte"] = cj * 12 + cm;
+            pars["@inicio"] = await InicioEfectivoAsync(ct);
             pars["@ej"] = cj;
+            pars["@mes"] = cm;
         }
         AgregarFiltrosDetalle(pred, pars, filtros);
         var where = pred.Count == 0 ? "" : "WHERE " + string.Join(" AND ", pred);
-        return _ejecutor.LeerEnFlujoAsync(DetalleSelect + where + "\r\n" + DetalleOrden, new ConsultaFiltros { Parametros = pars }, alRecibirFila, null, ct);
+        return await _ejecutor.LeerEnFlujoAsync(DetalleSelect + where + "\r\n" + DetalleOrden, new ConsultaFiltros { Parametros = pars }, alRecibirFila, null, ct);
     }
 
     // ───────────────────────── Catálogos (misión §10, poblados desde SQL Server) ─────────────────────────
@@ -556,11 +562,42 @@ FROM dbo.AsaldoCtacentro
     /// diciembre (p. ej. ventas-900 de 2022 mostraba diciembre = +160 211 024,85 en lugar de −15 720 073,22).</summary>
     private const string NoCierre = "[Mes] <> 'Cierre de Ejercicio'";
 
-    /// <summary>Cláusula «hasta el corte» según la regla 5.1 confirmada (cierres de ejercicios ANTERIORES +
-    /// movimientos ordinarios hasta el corte); sustituye a la suma de todas las filas ≤ corte, que mezclaba
-    /// los cierres con los movimientos (MISIÓN 015). Requiere los parámetros @ej y @corte.</summary>
+    /// <summary>Cláusula «hasta el corte» de la REGLA 5.1 confirmada (MISIÓN 015.1, observación de revisión P2):
+    ///   ([Cierre de Ejercicio] de ejercicios ANTERIORES, desde el inicio histórico efectivo @inicio hasta antes de @ej)
+    ///   OR (ordinarios SOLO del ejercicio consultado @ej, hasta el mes de corte @mes).
+    /// La versión anterior dejaba entrar los movimientos ORDINARIOS de ejercicios anteriores (cualquier año ≤ corte),
+    /// que la regla no contempla: el saldo se reconstruye con los cierres anteriores, no releyendo los años pasados.
+    /// Requiere los parámetros @inicio, @ej y @mes.</summary>
     private const string HastaCorteRegla51 =
-        "((([Mes] = 'Cierre de Ejercicio') AND (TRY_CONVERT(int, [Año]) < @ej)) OR (" + NoCierre + " AND ((TRY_CONVERT(int, [Año]) * 12 + [Mes.]) <= @corte)))";
+        "((([Mes] = 'Cierre de Ejercicio') AND (TRY_CONVERT(int, [Año]) >= @inicio) AND (TRY_CONVERT(int, [Año]) < @ej))" +
+        " OR ((" + NoCierre + ") AND (TRY_CONVERT(int, [Año]) = @ej) AND ([Mes.] <= @mes)))";
+
+    /// <summary>Inicio histórico CONFIGURADO de la entidad (MISIÓN 015.1). Null: el que detecten los datos.</summary>
+    public int? InicioHistoricoConfigurado { get; set; }
+    private int? _inicioDetectado;
+
+    /// <summary>Inicio histórico efectivo para la regla 5.1: el configurado y, si no existe, el primer ejercicio
+    /// de los DATOS (detectado UNA vez por instancia, SIN filtros dimensionales: un filtro de centro o moneda no
+    /// puede alterar el inicio histórico de la entidad). Sin años fijos. Reutiliza una conexión ya abierta.</summary>
+    private async Task<int> InicioEfectivoAsync(SqlConnection cn, CancellationToken ct)
+    {
+        if (InicioHistoricoConfigurado is { } configurado) return configurado;
+        if (_inicioDetectado is { } detectado) return detectado;
+        await using var cmd = new SqlCommand($"SELECT MIN(TRY_CONVERT(int, [Año])) FROM {Origen}", cn) { CommandTimeout = _timeout };
+        var o = await cmd.ExecuteScalarAsync(ct);
+        _inicioDetectado = o is null or DBNull ? 0 : Convert.ToInt32(o);
+        return _inicioDetectado.Value;
+    }
+
+    /// <summary>Lo mismo para llamadores sin conexión abierta: solo abre una si hace falta detectar el inicio.</summary>
+    private async Task<int> InicioEfectivoAsync(CancellationToken ct)
+    {
+        if (InicioHistoricoConfigurado is { } configurado) return configurado;
+        if (_inicioDetectado is { } detectado) return detectado;
+        await using var cn = new SqlConnection(_connectionString);
+        await cn.OpenAsync(ct);
+        return await InicioEfectivoAsync(cn, ct);
+    }
 
     /// <summary>Predicado SQL adicional por filtros dimensionales (vacío si no hay).</summary>
     private static string PredicadoFiltros(FiltrosAnaliticos? f)

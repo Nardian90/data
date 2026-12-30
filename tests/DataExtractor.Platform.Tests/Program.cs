@@ -2486,7 +2486,7 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
         Nombre = "cuadre exacto 900", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
         Expresion = new() { new() { Signo = 1, Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "9000010", TodasLasSubcuentas = false } } },
     };
-    var rExacto = ev015.EvaluarCuadre(compExacto, dm, 2026, 1);
+    var rExacto = ev015.EvaluarCuadre(compExacto, dm, 2026, 1, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
     Check("015-H03 selector exacto a enero = −100,50 (antes sumaba todo el año incluido el cierre y daba 0 → «Cumple»)",
         rExacto.Obtenido == -100.50m && rExacto.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple, $"obtenido={rExacto.Obtenido}");
     var rExactoReal = ev015.EvaluarCuadre(new() { Nombre = "x", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
@@ -2514,7 +2514,7 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
     };
     Check("015-H05 cuadre anual en un mes ≠ 12 → NoAplicable (antes se evaluaba igual)",
         ev015.EvaluarCuadre(compAnual, dm, 2025, 6).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable
-        && ev015.EvaluarCuadreIndividual(new() { Nombre = "i", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, ModoCuentaIndividual = true, RangoDesde = "710", RangoHasta = "799", Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio }, dm, 2025, 6).All(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable));
+        && ev015.EvaluarCuadreIndividual(new() { Nombre = "i", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, ModoCuentaIndividual = true, RangoDesde = "710", RangoHasta = "799", Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio }, dm, 2025, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado).All(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable));
     Check("015-H05 cuadre anual en diciembre se evalúa",
         ev015.EvaluarCuadre(compAnual, dm, 2025, 12).Estado != DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable);
 
@@ -2605,11 +2605,11 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
     var eNo = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine(empNoEst);
     var eSeg = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine(empSeg);
     Check("015-H20 régimen General: 800 = Devoluciones y Rebajas en Ventas; 616 no existe en Patrimonio Neto estatal",
-        eGen.DescripcionRango("800") == "Devoluciones y Rebajas en Ventas" && eGen.DescripcionRango("616") is null && eGen.DescripcionRango("613") == "Revalorizacion de Activos Fijos Tangibles");
+        eGen.DescripcionRango("800") == "Devoluciones y Rebajas en Ventas" && eGen.DescripcionRango("616") is null && eGen.DescripcionRango("613") == "Revalorización de Activos Fijos Tangibles");
     Check("015-H20 régimen Entidades no estatales: 616 = Otras Operaciones de Capital (Capital Contable); 800 sigue el régimen general",
         eNo.DescripcionRango("616") == "Otras Operaciones de Capital" && eNo.DescripcionRango("800") == "Devoluciones y Rebajas en Ventas" && eNo.DescripcionRango("690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
     Check("015-H20 régimen Empresas de seguro: 800 = Devoluciones de Primas; 916 = Liberación de Otras Provisiones…; 613 del Capital Contable",
-        eSeg.DescripcionRango("800") == "Devoluciones de Primas" && eSeg.DescripcionRango("916")!.StartsWith("Liberacion de Otras Provisiones") && eSeg.DescripcionRango("690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
+        eSeg.DescripcionRango("800") == "Devoluciones de Primas" && eSeg.DescripcionRango("916")!.StartsWith("Liberación de Otras Provisiones") && eSeg.DescripcionRango("690") == "Pago a Cuentas de las Utilidades Sociedades Mercantiles");
     Check("015-H20 el régimen no altera la naturaleza ni el tipo de cálculo (900 acreedora nominal en los tres)",
         eGen.NaturalezaPorRango("900") == eSeg.NaturalezaPorRango("900") && eGen.Clasificar("900").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal && eSeg.Clasificar("900").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal);
     var dirEmp = Path.Combine(Path.GetTempPath(), "dataextractor-015-emp-" + Guid.NewGuid().ToString("N"));
@@ -2688,6 +2688,157 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
         Check("015 plantillas: Eliminar con Id malicioso devuelve false", !store.Eliminar("../../x"));
     }
     finally { try { Directory.Delete(dirTpl, true); } catch { } }
+
+    // ══════════ MISIÓN 015.1 §6 — controles preventivos para períodos abiertos ══════════
+    // Principio: un saldo distinto de cero en un período ABIERTO no es un incumplimiento definitivo. Los importes,
+    // signos y registros son idénticos en los tres estados del período; solo cambia el dictamen comunicado.
+    var ClasifPeriodo = DataExtractor.Core.Contabilidad.PeriodoContable.Clasificar;
+    Check("015.1-§6 matriz Cerrado: |diferencia| ≤ tolerancia → Cumple; > tolerancia → Incumple (definitivos)",
+        ClasifPeriodo(0m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple && ClasifPeriodo(5m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple && ClasifPeriodo(-5m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple
+        && ClasifPeriodo(5.01m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple && ClasifPeriodo(-1357.08m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple);
+    Check("015.1-§6 matriz Abierto: ≤ tolerancia → CumpleProvisional; > tolerancia → DesviacionProvisional; nunca Cumple/Incumple",
+        ClasifPeriodo(0m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional && ClasifPeriodo(5m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional
+        && ClasifPeriodo(5.01m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional && ClasifPeriodo(2006131.25m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional
+        && ClasifPeriodo(-1357.08m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional);
+    Check("015.1-§6 matriz Sin definir: sin dictamen definitivo sea cual sea la diferencia",
+        ClasifPeriodo(0m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido) == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion && ClasifPeriodo(5.01m, 5m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido) == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion
+        && ClasifPeriodo(-1357.08m, 0m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido) == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion);
+    Check("015.1-§6 etiquetas: período Abierto/Cerrado/Sin definir y dictámenes con la palabra «provisional» o «sin definir»",
+        DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto) == "Abierto" && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado) == "Cerrado" && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido) == "Sin definir"
+        && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional).Contains("provisional") && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional).Contains("provisional")
+        && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion).Contains("sin definir") && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple) == "Cumple" && DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple) == "Incumple");
+
+    // Datos propios de estos escenarios (sin cierres de memorándum: el valor de una cuenta de memorándum dentro de una
+    // expresión sigue la regla del motor para su tipo — observación registrada para el responsable, no se cambia).
+    var dp = new DataExtractor.Core.Contabilidad.DatosContables
+    {
+        InicioHistorico = 2019,
+        Movimientos = new List<DataExtractor.Core.Contabilidad.MovimientoContable>
+        {
+            M("0370010", 2026, 11, 30m), M("0990010", 2026, 11, -28m),
+            M("7000050", 2021, 12, 50m, cierre: true), M("7000060", 2022, 3, 5m),
+        },
+    };
+    var cuadrePeriodo = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "cuadre con estado del período 015.1", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, Tolerancia = 1m,
+        Expresion = new()
+        {
+            new() { Signo = 1, Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "0370010", TodasLasSubcuentas = true } },
+            new() { Signo = 1, Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "0990010", TodasLasSubcuentas = true } },
+        },
+    };
+    var cuadrePeriodoTol5 = cuadrePeriodo.Clonar("tol5"); cuadrePeriodoTol5.Tolerancia = 5m;
+    // dp a 2026/11: 0370010 = 30,00 ; 0990010 = −28,00 → diferencia 2,00
+    var rAbierto = ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    var rAbiertoTol = ev015.EvaluarCuadre(cuadrePeriodoTol5, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    var rCerrado = ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    var rCerradoTol = ev015.EvaluarCuadre(cuadrePeriodoTol5, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    var rSinEstado = ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+    var rSinEstadoTol = ev015.EvaluarCuadre(cuadrePeriodoTol5, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+    Check("015.1-§6 escenario 1: abierto + diferencia (2,00) > tolerancia (1,00) → DESVIACIÓN PROVISIONAL con el importe completo",
+        rAbierto.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional && rAbierto.Diferencia == 2m && rAbierto.Obtenido == 2m && rAbierto.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto,
+        $"estado={rAbierto.Estado} diferencia={rAbierto.Diferencia} obtenido={rAbierto.Obtenido} detalle={string.Join(";", rAbierto.Detalle.Select(d => d.Cuenta + "=" + d.Valor + "/" + d.Registros))}");
+    Check("015.1-§6 escenario 2: abierto + diferencia (2,00) ≤ tolerancia (5,00) → dentro de tolerancia PROVISIONAL",
+        rAbiertoTol.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional && rAbiertoTol.Diferencia == 2m && rAbiertoTol.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    Check("015.1-§6 escenario 3: cerrado + diferencia > tolerancia → INCUMPLE definitivo",
+        rCerrado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple && rCerrado.Diferencia == 2m && rCerrado.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    Check("015.1-§6 escenario 4: cerrado + diferencia ≤ tolerancia → CUMPLE definitivo",
+        rCerradoTol.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple && rCerradoTol.Diferencia == 2m && rCerradoTol.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    Check("015.1-§6 escenario 5: estado sin definir → sin dictamen (nunca Cumple ni Incumple), importes visibles",
+        rSinEstado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion && rSinEstadoTol.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion
+        && rSinEstado.Diferencia == 2m && rSinEstadoTol.Diferencia == 2m && rSinEstado.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+    Check("015.1-§6 escenario 5b: por defecto (sin estado indicado) el evaluador NO emite dictamen definitivo",
+        ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion);
+    var cuadreSinDatosPeriodo = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "cuadre sin datos 015.1", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre,
+        Expresion = new() { new() { Selector = new DataExtractor.Core.Contabilidad.SelectorCuenta { Prefijo = "0340010" } } },
+    };
+    Check("015.1-§6 escenario 6: DatosInsuficientes se mantiene en los tres estados (no se fabrica un dictamen sin datos)",
+        ev015.EvaluarCuadre(cuadreSinDatosPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes
+        && ev015.EvaluarCuadre(cuadreSinDatosPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes
+        && ev015.EvaluarCuadre(cuadreSinDatosPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes);
+    var cuadreAnualPeriodo = cuadrePeriodo.Clonar("anual"); cuadreAnualPeriodo.Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio;
+    Check("015.1-§6 escenario 7: cuadre anual en mes ≠ 12 → NoAplicable en los tres estados; en diciembre se evalúa",
+        ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable
+        && ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable
+        && ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido).Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable
+        && ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado).Estado != DataExtractor.Core.Contabilidad.EstadoCuadre.NoAplicable);
+    static string Huella(DataExtractor.Core.Contabilidad.ResultadoCuadre r) =>
+        $"{r.Obtenido}|{r.Esperado}|{r.Diferencia}|{r.Error}|{string.Join(";", r.Detalle.Select(d => $"{d.Cuenta}:{d.Valor}:{d.Registros}:{d.Saldo?.CierresAnteriores}:{d.Saldo?.OrdinariosDelEjercicio}"))}";
+    Check("015.1-§6 cambiar el estado del período nunca altera importes, signos ni registros (solo el dictamen)",
+        Huella(rAbierto) == Huella(rCerrado) && Huella(rAbierto) == Huella(rSinEstado) && Huella(rAbiertoTol) == Huella(rCerradoTol) && Huella(rAbiertoTol) == Huella(rSinEstadoTol));
+    var cuadreIndividualPeriodo = new DataExtractor.Core.Contabilidad.ComponenteAnalitico
+    {
+        Nombre = "individual 700 015.1", Tipo = DataExtractor.Core.Contabilidad.TipoComponente.Cuadre, ModoCuentaIndividual = true,
+        RangoDesde = "700", RangoHasta = "709", Tolerancia = 0m,
+    };
+    var indAbierto = ev015.EvaluarCuadreIndividual(cuadreIndividualPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto).Single();
+    var indCerrado = ev015.EvaluarCuadreIndividual(cuadreIndividualPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado).Single();
+    var indSinEstado = ev015.EvaluarCuadreIndividual(cuadreIndividualPeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido).Single();
+    Check("015.1-§6 modo individual (700 a 2026/11 = cierre 2021 de 50,00 sin ordinarios): mismo saldo en los tres estados; dictamen provisional / incumple / sin dictamen",
+        indAbierto.Cuenta == "700" && indAbierto.Resultado.Obtenido == 50m && indCerrado.Resultado.Obtenido == 50m && indSinEstado.Resultado.Obtenido == 50m
+        && indAbierto.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional && indCerrado.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple && indSinEstado.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion);
+
+    // ── Configuración local del estado del período: persistente, por entidad, sin credenciales, nunca destructiva ──
+    var dirCfg = Path.Combine(Path.GetTempPath(), "dataextractor-0151-cfg-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var rutaCfg = Path.Combine(dirCfg, "contabilidad.json");
+        var storeCfg = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
+        Check("015.1-config: sin archivo → todo «sin definir», sin error, sin inicio configurado y sin crear el archivo",
+            storeCfg.UltimoError is null && storeCfg.EstadoEjercicio("A|B|C", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido && storeCfg.InicioHistorico("A|B|C") is null && !File.Exists(rutaCfg));
+        storeCfg.FijarEstadoEjercicio("A|B|C", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        storeCfg.FijarEstadoEjercicio("A|B|C", 2025, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        storeCfg.FijarInicioHistorico("A|B|C", 2019);
+        storeCfg.FijarEstadoEjercicio("X|Y|Z", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        var storeCfg2 = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
+        Check("015.1-config: persistencia por entidad y ejercicio (almacén recreado desde disco); ejercicios ausentes = sin definir",
+            storeCfg2.UltimoError is null && storeCfg2.EstadoEjercicio("A|B|C", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto && storeCfg2.EstadoEjercicio("A|B|C", 2025) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado
+            && storeCfg2.EstadoEjercicio("A|B|C", 2024) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido && storeCfg2.InicioHistorico("A|B|C") == 2019
+            && storeCfg2.EstadoEjercicio("X|Y|Z", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado && storeCfg2.EstadoEjercicio("X|Y|Z", 2025) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            && storeCfg2.InicioHistorico("X|Y|Z") is null);
+        storeCfg2.FijarEstadoEjercicio("A|B|C", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+        var storeCfg3 = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
+        Check("015.1-config: volver a «sin definir» retira la entrada y no altera las demás ni el inicio histórico",
+            storeCfg3.EstadoEjercicio("A|B|C", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido && storeCfg3.EstadoEjercicio("A|B|C", 2025) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado && storeCfg3.InicioHistorico("A|B|C") == 2019);
+        var perfilCfg = new DataExtractor.Core.Models.ConnectionProfile { Name = "Entidad", Server = "SRV", Database = "PacoCabrera", SqlUser = "usuario_secreto", EncryptedPassword = "blob_secreto" };
+        var claveCfg = DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(perfilCfg);
+        storeCfg3.FijarEstadoEjercicio(claveCfg, 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        var textoCfg = File.ReadAllText(rutaCfg);
+        Check("015.1-config: la entidad se identifica por nombre|servidor|base — nunca por usuario o contraseña, que no aparecen en el archivo",
+            claveCfg == "Entidad|SRV|PacoCabrera" && !claveCfg.Contains("usuario_secreto") && !claveCfg.Contains("blob_secreto")
+            && !textoCfg.Contains("usuario_secreto") && !textoCfg.Contains("blob_secreto") && textoCfg.Contains("\"Esquema\": 1"));
+        File.WriteAllText(rutaCfg, "{\"Esquema\":99,\"Entidades\":{\"A\":{\"InicioHistorico\":2001}}}");
+        var storeFuturo = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
+        Check("015.1-config: esquema posterior no soportado → UltimoError, configuración vacía y archivo original intacto",
+            storeFuturo.UltimoError is not null && storeFuturo.EstadoEjercicio("A|B|C", 2025) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido && File.ReadAllText(rutaCfg).Contains("\"Esquema\":99"));
+        storeFuturo.FijarEstadoEjercicio("A|B|C", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        var conservados = Directory.GetFiles(dirCfg, "contabilidad.json.conservado-*");
+        Check("015.1-config: la primera escritura tras un archivo no cargable conserva una copia exacta antes de sustituirlo",
+            conservados.Length == 1 && File.ReadAllText(conservados[0]).Contains("\"Esquema\":99") && storeFuturo.EstadoEjercicio("A|B|C", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        File.WriteAllText(rutaCfg, "{ esto no es json");
+        var storeRoto = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
+        Check("015.1-config: archivo ilegible → UltimoError, sin excepción, sin sobrescribir nada hasta que el usuario decida",
+            storeRoto.UltimoError is not null && File.ReadAllText(rutaCfg) == "{ esto no es json" && storeRoto.EstadoEjercicio("A|B|C", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+        var rutaAnidada = Path.Combine(dirCfg, "sub", "anidado", "contabilidad.json");
+        var storeNuevo = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaAnidada);
+        storeNuevo.FijarEstadoEjercicio("k", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        Check("015.1-config: la escritura atómica crea directorios y el archivo se relee correctamente",
+            new DataExtractor.Core.Services.ConfiguracionContableStore(rutaAnidada).EstadoEjercicio("k", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto && Directory.GetFiles(Path.GetDirectoryName(rutaAnidada)!).Length == 1);
+    }
+    finally { try { Directory.Delete(dirCfg, true); } catch { } }
+
+    // ── Regla 5.1 en el proveedor SQL: cierres [inicio, ej) ∪ ordinarios (ej, mes ≤ corte); sin años fijos ──
+    var campoRegla = typeof(DataExtractor.Core.Analytics.ProveedorAnaliticoSql).GetField("HastaCorteRegla51", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+    var textoRegla = campoRegla?.GetRawConstantValue() as string;
+    Check("015.1-§3 predicado SQL de la regla 5.1: cierres de [@inicio, @ej) OR ordinarios de @ej hasta @mes, parametrizado y sin años literales",
+        textoRegla is not null && textoRegla.Contains(">= @inicio") && textoRegla.Contains("< @ej") && textoRegla.Contains("= @ej") && textoRegla.Contains("<= @mes")
+        && textoRegla.Contains("'Cierre de Ejercicio'") && !System.Text.RegularExpressions.Regex.IsMatch(textoRegla, "\\b20\\d{2}\\b"), textoRegla ?? "campo no encontrado");
+    var sqlCargaTexto = DataExtractor.Core.Contabilidad.MotorContableSql.SqlCarga(DataExtractor.Core.Contabilidad.MotorContableSql.Origen, "");
+    Check("015.1-§5 la consulta agregada del modelo lleva COUNT(*) AS Registros (para informar registros descartados, no grupos)",
+        sqlCargaTexto.Contains("COUNT(*) AS Registros") && sqlCargaTexto.Contains("FROM dbo.AsaldoCtacentro") && sqlCargaTexto.Contains("GROUP BY"));
 }
 
 Console.WriteLine($"RESULTADO: {passed} OK · {failed} FALLOS · {skipped} SKIP");

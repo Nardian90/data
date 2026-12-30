@@ -61,14 +61,76 @@ public enum SeveridadCuadre
     Critica,
 }
 
-/// <summary>Estado de un cuadre (misión §6.3: distinguir SIEMPRE, incluida la ausencia de datos).</summary>
+/// <summary>Estado de un cuadre (misión §6.3: distinguir SIEMPRE, incluida la ausencia de datos).
+/// MISIÓN 015.1: un saldo distinto de cero en un período ABIERTO es una desviación provisional pendiente de
+/// cierre, no un incumplimiento definitivo; si el estado del período no se conoce, no se emite dictamen.</summary>
 public enum EstadoCuadre
 {
+    /// <summary>Período cerrado y diferencia dentro de la tolerancia (definitivo).</summary>
     Cumple,
+    /// <summary>Período cerrado y diferencia fuera de la tolerancia (definitivo).</summary>
     Incumple,
     DatosInsuficientes,
     NoAplicable,
     ErrorCalculo,
+    /// <summary>Período ABIERTO y diferencia fuera de la tolerancia: desviación provisional pendiente de cierre.</summary>
+    DesviacionProvisional,
+    /// <summary>Período ABIERTO y diferencia dentro de la tolerancia: situación provisional al corte.</summary>
+    CumpleProvisional,
+    /// <summary>Estado del período SIN DEFINIR: la condición de cierre no está verificada; no hay dictamen definitivo.</summary>
+    PendienteDeVerificacion,
+}
+
+/// <summary>Estado de cierre de un ejercicio/período contable (MISIÓN 015.1). Es explícito, configurable y
+/// persistente por entidad y ejercicio; nunca se deduce de la fecha del ordenador ni de la existencia de datos.</summary>
+public enum EstadoPeriodo
+{
+    /// <summary>Sin definir (valor por defecto): la condición de cierre no está verificada.</summary>
+    Desconocido = 0,
+    /// <summary>Período de trabajo abierto: las desviaciones son provisionales.</summary>
+    Abierto = 1,
+    /// <summary>Período cerrado: los controles se evalúan de forma definitiva.</summary>
+    Cerrado = 2,
+}
+
+public static class PeriodoContable
+{
+    public static string Etiqueta(this EstadoPeriodo e) => e switch
+    {
+        EstadoPeriodo.Abierto => "Abierto",
+        EstadoPeriodo.Cerrado => "Cerrado",
+        _ => "Sin definir",
+    };
+
+    /// <summary>Etiqueta de un estado de cuadre orientada al responsable contable.</summary>
+    public static string Etiqueta(this EstadoCuadre e) => e switch
+    {
+        EstadoCuadre.Cumple => "Cumple",
+        EstadoCuadre.Incumple => "Incumple",
+        EstadoCuadre.DatosInsuficientes => "Datos insuficientes",
+        EstadoCuadre.NoAplicable => "No aplicable",
+        EstadoCuadre.ErrorCalculo => "Error de cálculo",
+        EstadoCuadre.DesviacionProvisional => "Desviación provisional (período abierto)",
+        EstadoCuadre.CumpleProvisional => "Dentro de tolerancia (provisional, período abierto)",
+        EstadoCuadre.PendienteDeVerificacion => "Sin dictamen (estado del período sin definir)",
+        _ => e.ToString(),
+    };
+
+    /// <summary>Clasificación de una diferencia según el estado del período. NO altera importes ni signos:
+    /// solo decide la condición comunicada. Los estados de datos (insuficientes / no aplicable / error) los
+    /// decide el evaluador antes de llamar aquí.</summary>
+    public static EstadoCuadre Clasificar(decimal diferencia, decimal tolerancia, EstadoPeriodo estadoPeriodo)
+    {
+        var dentro = Math.Abs(diferencia) <= tolerancia;
+        return (estadoPeriodo, dentro) switch
+        {
+            (EstadoPeriodo.Cerrado, true) => EstadoCuadre.Cumple,
+            (EstadoPeriodo.Cerrado, false) => EstadoCuadre.Incumple,
+            (EstadoPeriodo.Abierto, true) => EstadoCuadre.CumpleProvisional,
+            (EstadoPeriodo.Abierto, false) => EstadoCuadre.DesviacionProvisional,
+            _ => EstadoCuadre.PendienteDeVerificacion,
+        };
+    }
 }
 
 /// <summary>Componente analítico unificado (KPI o Cuadre).</summary>
@@ -133,6 +195,8 @@ public sealed class ResultadoCuadre
     public decimal Esperado { get; init; }
     public decimal Obtenido { get; init; }
     public string? Error { get; init; }
+    /// <summary>Estado del período con el que se clasificó el resultado (MISIÓN 015.1). Los importes no dependen de él.</summary>
+    public EstadoPeriodo EstadoPeriodo { get; init; } = EstadoPeriodo.Desconocido;
     /// <summary>Detalle por operando/cuenta para el drill-down.</summary>
     public List<DetalleOperando> Detalle { get; init; } = new();
 }
@@ -203,7 +267,7 @@ public sealed class EvaluadorComponentes
     }
 
     /// <summary>Evalúa un cuadre AGREGADO: Σ(signo · valor del selector) = 0 dentro de la tolerancia.</summary>
-    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes)
+    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido)
     {
         if (c.Tipo != TipoComponente.Cuadre || c.Expresion is not { Count: > 0 })
             return new ResultadoCuadre { Estado = EstadoCuadre.ErrorCalculo, Error = "El componente no es un cuadre con expresión." };
@@ -227,14 +291,15 @@ public sealed class EvaluadorComponentes
                     Saldo = v,
                 });
             }
-            var estado = Math.Abs(total) <= c.Tolerancia ? EstadoCuadre.Cumple : EstadoCuadre.Incumple;
             // MISIÓN 015: si ALGÚN operando no tiene registros, la relación no puede evaluarse — antes se
             // trataba ese operando como 0 y se informaba «Cumple» o «Incumple» con un dato inexistente.
-            if (detalle.Any(d => d.Registros == 0))
-                estado = EstadoCuadre.DatosInsuficientes;
+            var estado = detalle.Any(d => d.Registros == 0)
+                ? EstadoCuadre.DatosInsuficientes
+                : PeriodoContable.Clasificar(total, c.Tolerancia, estadoPeriodo); // MISIÓN 015.1: dictamen según el estado del período
             return new ResultadoCuadre
             {
                 Estado = estado,
+                EstadoPeriodo = estadoPeriodo,
                 Diferencia = total,
                 Esperado = 0m,
                 Obtenido = total,
@@ -251,7 +316,7 @@ public sealed class EvaluadorComponentes
     /// Cada cuenta se evalúa por separado: si 731 cumple y 725 incumple, ambos
     /// resultados se devuelven separados (jamás una suma global).</summary>
     public List<(string Cuenta, ResultadoCuadre Resultado)> EvaluarCuadreIndividual(
-        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes)
+        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido)
     {
         var resultados = new List<(string, ResultadoCuadre)>();
         if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && mes < 12)
@@ -278,11 +343,13 @@ public sealed class EvaluadorComponentes
             // regla confirmada (misión §7.2): saldo de la cuenta al cierre del mes = Σ de sus subcuentas.
             // Se calcula con la regla del motor según el TIPO contable de la cuenta.
             var saldo = _motor.Saldo(datos, cuenta, ejercicio, mes);
-            var estado = Math.Abs(saldo.Valor) <= c.Tolerancia ? EstadoCuadre.Cumple : EstadoCuadre.Incumple;
-            if (saldo.RegistrosConsiderados == 0) estado = EstadoCuadre.DatosInsuficientes;
+            var estado = saldo.RegistrosConsiderados == 0
+                ? EstadoCuadre.DatosInsuficientes
+                : PeriodoContable.Clasificar(saldo.Valor, c.Tolerancia, estadoPeriodo); // MISIÓN 015.1
             resultados.Add((cuenta, new ResultadoCuadre
             {
                 Estado = estado,
+                EstadoPeriodo = estadoPeriodo,
                 Diferencia = saldo.Valor,
                 Esperado = 0m,
                 Obtenido = saldo.Valor,

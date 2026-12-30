@@ -36,6 +36,7 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
     private readonly DatosContables _datos;
     private readonly EvaluadorComponentes _ev;
     private readonly MotorSaldos _motor = new();
+    private readonly EstadoPeriodo _estadoPeriodo; // MISIÓN 015.1: condición de cierre del ejercicio (no altera importes)
     private readonly MotorContableSql _motorSql;
     private readonly Action _alVolver;
     private CancellationTokenSource? _cts;
@@ -55,8 +56,9 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
     private decimal? _cierresDetalle, _ordinariosDetalle;
 
     public DetalleComponenteView(ComponenteAnalitico componente, int ejercicio, int mes, DatosContables datos,
-        MotorContableSql motorSql, Action alVolver)
+        MotorContableSql motorSql, Action alVolver, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido)
     {
+        _estadoPeriodo = estadoPeriodo;
         _componente = componente;
         _ejercicio = ejercicio;
         _mes = mes;
@@ -131,7 +133,7 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
         raiz.Children.Add(cuerpo);
         Grid.SetRow(cuerpo, 3);
 
-        _txtContexto.Text = $"Ejercicio {_ejercicio} · período {DataExtractor.Core.Analytics.ProveedorAnaliticoSql.NombreMes(_mes)} · " + _componente.Descripcion;
+        _txtContexto.Text = $"Ejercicio {_ejercicio} · período {DataExtractor.Core.Analytics.ProveedorAnaliticoSql.NombreMes(_mes)} · estado del período: {_estadoPeriodo.Etiqueta().ToLowerInvariant()} · " + _componente.Descripcion;
         Content = raiz;
     }
 
@@ -149,15 +151,33 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
             if (string.IsNullOrEmpty(prefijo)) { _txtInfo.Text = "Sin cuenta configurada."; return; }
             // Por defecto se muestran los movimientos ordinarios del ejercicio; los cierres históricos se
             // incluyen a petición (forman parte del saldo de una cuenta real según la regla 5.1).
-            var r = await _motorSql.DetalleAsync(prefijo, _ejercicio, null, _chkCierres.IsChecked == true, _pagina, PorPagina, ct);
+            // MISIÓN 015.1: el detalle llega hasta el MES DE CORTE del widget y, para una cuenta real con cierres
+            // históricos, devuelve exactamente los registros de la regla 5.1 (cierres de ejercicios anteriores desde
+            // el inicio histórico efectivo + ordinarios del ejercicio hasta el mes): la suma reconcilia el saldo.
+            var conCierres = _chkCierres.IsChecked == true;
+            // La reconciliación con el saldo (regla 5.1) solo tiene sentido en cuentas REALES; en nominales y
+            // memorándum el cierre no forma parte del acumulado y se muestra solo como información.
+            var esReal = new DataExtractor.Core.Contabilidad.AccountingClassificationEngine().Clasificar(prefijo).Tipo
+                == DataExtractor.Core.Contabilidad.TipoCuenta.Real;
+            var r = await _motorSql.DetalleAsync(prefijo, _ejercicio, _mes, conCierres, _pagina, PorPagina, ct, _datos.InicioEfectivo, esReal);
             if (ct.IsCancellationRequested) return;
             if (!r.Exito) { _txtInfo.Text = "Error: " + r.Error; return; }
             var gv = new GridView();
-            foreach (var c in r.Columnas)
-                gv.Columns.Add(new GridViewColumn { Header = c, DisplayMemberBinding = new Binding("[" + c + "]"), Width = 110 });
+            foreach (var c in r.Columnas.Where(ColumnasDetalle.Contains))
+                gv.Columns.Add(new GridViewColumn
+                {
+                    Header = TituloColumnaDetalle(c),
+                    DisplayMemberBinding = new Binding("[" + c + "]"),
+                    Width = c == "Importe" ? 120 : c == "Descripcion" ? 230 : c == "TipoRegistro" ? 190 : 95,
+                });
             _tabla.View = gv;
             _tabla.ItemsSource = r.Filas;
-            _txtInfo.Text = $"{r.TotalFilas:N0} registros de «{prefijo}{(_chkCierres.IsChecked == true ? "" : "*")}» del ejercicio {_ejercicio}{(_chkCierres.IsChecked == true ? " + cierres de ejercicios anteriores" : "")} · página {_pagina} de {r.TotalPaginas}";
+            var mesNombre = DataExtractor.Core.Analytics.ProveedorAnaliticoSql.NombreMes(_mes);
+            _txtInfo.Text = conCierres && !esReal
+                ? $"{r.TotalFilas:N0} registros de «{prefijo}*» de {_ejercicio} hasta {mesNombre}, incluidos los cierres del ejercicio, que NO forman parte del acumulado (regla 5.2/5.3: solo movimientos ordinarios)."
+                : conCierres
+                ? $"{r.TotalFilas:N0} registros que forman el saldo de «{prefijo}*» al {mesNombre} {_ejercicio}: cierres de ejercicios anteriores (desde {_datos.InicioEfectivo}) + movimientos ordinarios de {_ejercicio} hasta {mesNombre}. Su suma equivale al saldo del motor (composición arriba)."
+                : $"{r.TotalFilas:N0} movimientos ordinarios de «{prefijo}*» de {_ejercicio} hasta {mesNombre} (sin cierres).";
             _txtPagina.Text = $" {_pagina}/{r.TotalPaginas} ";
             _btnAnterior.IsEnabled = _pagina > 1;
             _btnSiguiente.IsEnabled = _pagina < r.TotalPaginas;
@@ -165,6 +185,15 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) { _txtInfo.Text = "Error: " + ex.Message; }
     }
+
+    /// <summary>Orden y títulos de las columnas del detalle (misión 015.1: ejercicio, período y tipo de registro visibles).</summary>
+    private static readonly string[] ColumnasDetalle = { "Cuenta", "Descripcion", "Ejercicio", "Mes", "NumMes", "TipoRegistro", "Importe", "CentroCosto", "Partida", "Moneda" };
+
+    private static string TituloColumnaDetalle(string c) => c switch
+    {
+        "Descripcion" => "Descripción", "Mes" => "Período", "NumMes" => "Nº mes", "TipoRegistro" => "Tipo de registro",
+        "CentroCosto" => "Centro de costo", "Partida" => "Partida", "Moneda" => "Moneda", _ => c,
+    };
 
     private string? PrefijoPorDefecto() =>
         _componente.Tipo == TipoComponente.Kpi ? _componente.CuentaKpi?.Prefijo.Trim()
@@ -270,7 +299,7 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
         }
         else if (_componente.ModoCuentaIndividual)
         {
-            var rs = _ev.EvaluarCuadreIndividual(_componente, _datos, _ejercicio, _mes);
+            var rs = _ev.EvaluarCuadreIndividual(_componente, _datos, _ejercicio, _mes, _estadoPeriodo);
             var lv = new ListView { MaxHeight = 300 };
             lv.SetValue(AutomationProperties.NameProperty, "Evaluación individual por cuenta");
             var gv = new GridView();
@@ -292,13 +321,14 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
         }
         else
         {
-            var r = _ev.EvaluarCuadre(_componente, _datos, _ejercicio, _mes);
+            var r = _ev.EvaluarCuadre(_componente, _datos, _ejercicio, _mes, _estadoPeriodo);
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock
             {
-                Text = $"Estado {r.Estado} · esperado {r.Esperado:N2} · obtenido {r.Obtenido:N2} · diferencia {r.Diferencia:N2} · tolerancia {_componente.Tolerancia:0.##}",
+                Text = $"Estado {r.Estado.Etiqueta()} (período {_estadoPeriodo.Etiqueta().ToLowerInvariant()}) · esperado {r.Esperado:N2} · obtenido {r.Obtenido:N2} · diferencia {r.Diferencia:N2} · tolerancia {_componente.Tolerancia:0.##}",
                 FontSize = 13, FontWeight = FontWeights.SemiBold,
-                Foreground = r.Estado == EstadoCuadre.Incumple ? new SolidColorBrush(Color.FromRgb(196, 43, 28)) : null,
+                Foreground = r.Estado == EstadoCuadre.Incumple ? new SolidColorBrush(Color.FromRgb(196, 43, 28))
+                    : r.Estado == EstadoCuadre.DesviacionProvisional ? (System.Windows.Media.Brush?)TryFindResource("SystemFillColorCautionBrush") : null,
             });
             if (r.Estado == EstadoCuadre.NoAplicable && r.Error is not null)
                 sp.Children.Add(new TextBlock { Text = r.Error, FontSize = 11, Opacity = 0.8 });
@@ -347,7 +377,7 @@ public sealed class DetalleComponenteView : UserControl, IDisposable
                     }
                 else
                 {
-                    var r = _ev.EvaluarCuadre(_componente, _datos, _ejercicio, _mes);
+                    var r = _ev.EvaluarCuadre(_componente, _datos, _ejercicio, _mes, _estadoPeriodo);
                     foreach (var d in r.Detalle)
                         DataExtractor.Core.Analytics.ExportadorCsv.EscribirFila(sb, new[]
                         {

@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using DataExtractor.Core.Analytics;
+using DataExtractor.Core.Contabilidad;
 using DataExtractor.Core.Dashboards;
 using DataExtractor.Platform.Runtime;
 using DataExtractor.App.Controls;
@@ -89,8 +90,41 @@ public partial class DashboardsView : UserControl
         public List<FilaDesglose>? Desglose;
     }
 
-    private ProveedorAnaliticoSql? Proveedor =>
-        AppState.Instance.CadenaConexionActiva is { Length: > 0 } cs ? new ProveedorAnaliticoSql(cs) : null;
+    private ProveedorAnaliticoSql? Proveedor
+    {
+        get
+        {
+            if (AppState.Instance.CadenaConexionActiva is not { Length: > 0 } cs) return null;
+            var p = new ProveedorAnaliticoSql(cs);
+            // MISIÓN 015.1: el proveedor SQL aplica la regla 5.1 con el inicio histórico EFECTIVO de la entidad
+            // (el configurado; si no, el que detecten los datos dentro del propio proveedor).
+            p.InicioHistoricoConfigurado = _configContable.InicioHistorico(ClaveEntidad);
+            return p;
+        }
+    }
+
+    /// <summary>Configuración contable de la entidad (inicio histórico, estado de cierre por ejercicio). Sin credenciales.</summary>
+    private readonly DataExtractor.Core.Services.ConfiguracionContableStore _configContable = new();
+    private ComboBox? _cbEstadoPeriodo;
+    private bool _fijandoEstadoPeriodo;
+    private string ClaveEntidad => AppState.Instance.PerfilActivo is { } perfil
+        ? DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(perfil) : "";
+
+    /// <summary>Estado de cierre del ejercicio consultado (MISIÓN 015.1): explícito y persistente; por defecto «sin definir».</summary>
+    private DataExtractor.Core.Contabilidad.EstadoPeriodo EstadoPeriodoSeleccionado =>
+        _configContable.EstadoEjercicio(ClaveEntidad, EjercicioSeleccionado);
+
+    /// <summary>Alinea el selector con el estado guardado del ejercicio consultado (sin disparar la persistencia).</summary>
+    private void SincronizarSelectorEstadoPeriodo()
+    {
+        if (_cbEstadoPeriodo is null) return;
+        _fijandoEstadoPeriodo = true;
+        try { _cbEstadoPeriodo.SelectedIndex = (int)EstadoPeriodoSeleccionado; }
+        finally { _fijandoEstadoPeriodo = false; }
+    }
+
+    /// <summary>Etiqueta breve del estado de un control, coherente con el estado del período.</summary>
+    private static string EtiquetaEstado(DataExtractor.Core.Contabilidad.EstadoCuadre e) => e.Etiqueta();
 
     public DashboardsView()
     {
@@ -379,6 +413,18 @@ public partial class DashboardsView : UserControl
         _cbPeriodo.SelectedIndex = Math.Clamp(p.PeriodoPorDefecto, 1, 12) - 1;
         filaFiltros.Children.Add(new TextBlock { Text = "Período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
         filaFiltros.Children.Add(_cbPeriodo);
+
+        // MISIÓN 015.1: estado de cierre del ejercicio consultado (explícito, persistente por entidad y ejercicio).
+        // Un saldo ≠ 0 en un período ABIERTO es una desviación provisional, no un incumplimiento definitivo.
+        _cbEstadoPeriodo = new ComboBox { Width = 108, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        _cbEstadoPeriodo.SetValue(AutomationProperties.NameProperty, "Estado del período contable");
+        foreach (var e in new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado })
+            _cbEstadoPeriodo.Items.Add(e.Etiqueta());
+        _cbEstadoPeriodo.SelectedIndex = 0;
+        _cbEstadoPeriodo.ToolTip = "Condición de cierre del ejercicio consultado. «Sin definir»: los controles no emiten dictamen definitivo. No cambia ningún importe.";
+        filaFiltros.Children.Add(new TextBlock { Text = "Estado del período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
+        filaFiltros.Children.Add(_cbEstadoPeriodo);
+        _cbEstadoPeriodo.SelectionChanged += async (_, _) => await CambiarEstadoPeriodoAsync();
 
         _filtroCentros = new FiltroMultiSeleccionControl
         {
@@ -703,6 +749,7 @@ public partial class DashboardsView : UserControl
                 if (!clavesComponentes.Add(claveModelo)) continue;
                 _motorContableSql ??= new DataExtractor.Core.Contabilidad.MotorContableSql(AppState.Instance.CadenaConexionActiva!);
                 var modelo = await _motorContableSql.CargarAsync(FiltrosEfectivos(w), ct);
+                modelo.InicioHistoricoConfigurado = _configContable.InicioHistorico(ClaveEntidad); // MISIÓN 015.1: mismo inicio efectivo que el proveedor SQL
                 _modelosComponentes[claveModelo] = modelo;
                 consultas++;
                 if (modelo.RegistrosIgnorados > 0)
@@ -752,7 +799,10 @@ public partial class DashboardsView : UserControl
             var resumenFiltros = _filtrosAplicados.Resumen();
             _txtActualizado!.Text = $"Última actualización: {DateTime.Now:HH:mm:ss} · ejercicio {EjercicioSeleccionado}, período {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)}"
                 + (resumenFiltros.Length > 0 ? " · " + resumenFiltros : "")
-                + $" · {consultas} consultas SQL en {sw.Elapsed.TotalMilliseconds:0} ms (compartidas entre widgets con los mismos filtros)";
+                + $" · {consultas} consultas SQL en {sw.Elapsed.TotalMilliseconds:0} ms (compartidas entre widgets con los mismos filtros)"
+                // MISIÓN 015.1: un problema del archivo de configuración local se informa, nunca se oculta
+                + (_configContable.UltimoError is { } errCfg ? " · ⚠ " + errCfg : "");
+            SincronizarSelectorEstadoPeriodo(); // MISIÓN 015.1: el selector refleja el estado guardado del ejercicio consultado
         }
         catch (OperationCanceledException) { /* recarga sustituida por otra más reciente */ }
         catch (Exception ex)
@@ -821,35 +871,51 @@ public partial class DashboardsView : UserControl
         else if (comp.ModoCuentaIndividual)
         {
             // §7.2: cada cuenta por separado, incumplidas visibles sin saturar
-            var rs = _evaluadorComponentes.EvaluarCuadreIndividual(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado);
-            var incumplen = rs.Where(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple).ToList();
+            var estadoPeriodo = EstadoPeriodoSeleccionado;
+            var rs = _evaluadorComponentes.EvaluarCuadreIndividual(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, estadoPeriodo);
+            // MISIÓN 015.1: la condición depende del estado del período; los importes son los mismos en cualquier caso.
+            var incumplen = rs.Where(x => x.Resultado.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple or DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional).ToList();
             var sinDatos = rs.Count(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes);
+            var sinDictamen = rs.Count(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion);
+            var cumplen = rs.Count - sinDatos - incumplen.Count - sinDictamen;
+            var resumen = estadoPeriodo switch
+            {
+                DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado => $"{cumplen}/{rs.Count} cuentas cumplen · {incumplen.Count} incumplen",
+                DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto => $"{cumplen}/{rs.Count} cuentas dentro de tolerancia (provisional) · {incumplen.Count} desviaciones provisionales",
+                _ => $"{sinDictamen}/{rs.Count} cuentas sin dictamen (estado del período sin definir)",
+            };
             var tb = new TextBlock
             {
-                Text = $"{rs.Count - sinDatos - incumplen.Count}/{rs.Count} cuentas cumplen · {incumplen.Count} incumplen" + (sinDatos > 0 ? $" · {sinDatos} sin datos" : ""),
-                FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2),
-                Foreground = incumplen.Count == 0 ? (Brush?)TryFindResource("SystemFillColorSuccessBrush") : new SolidColorBrush(Color.FromRgb(196, 43, 28)),
+                Text = resumen + (sinDatos > 0 ? $" · {sinDatos} sin datos" : ""),
+                FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap,
+                Foreground = ColorEstado(estadoPeriodo, incumplen.Count == 0 && sinDictamen == 0),
             };
             sp.Children.Add(tb);
+            sp.Children.Add(new TextBlock { Text = $"Período {estadoPeriodo.Etiqueta().ToLowerInvariant()} · los importes no dependen del estado", FontSize = 10.5, Opacity = 0.65, TextWrapping = TextWrapping.Wrap });
             sp.Children.Add(new TextBlock { Text = $"Cuentas {comp.RangoDesde}–{comp.RangoHasta} evaluadas individualmente al cierre de {ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado)}", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
             if (incumplen.Count > 0)
                 sp.Children.Add(new TextBlock
                 {
-                    Text = "Incumplen: " + string.Join(", ", incumplen.Select(x => $"{x.Cuenta} ({x.Resultado.Obtenido:N2})")),
+                    Text = (estadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto ? "Desviaciones provisionales: " : "Incumplen: ") + string.Join(", ", incumplen.Select(x => $"{x.Cuenta} ({x.Resultado.Obtenido:N2})")),
                     FontSize = 10.5, Foreground = new SolidColorBrush(Color.FromRgb(196, 43, 28)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
                 });
             sp.Children.Add(new TextBlock { Text = $"Severidad {comp.Severidad} · tolerancia {comp.Tolerancia:0.##}", FontSize = 10.5, Opacity = 0.65 });
         }
         else
         {
-            var r = _evaluadorComponentes.EvaluarCuadre(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado);
-            var color = r.Estado switch
-            {
-                DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple => (Brush?)TryFindResource("SystemFillColorSuccessBrush"),
-                DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple => new SolidColorBrush(Color.FromRgb(196, 43, 28)),
-                _ => (Brush?)TryFindResource("TextFillColorSecondaryBrush"),
-            };
-            sp.Children.Add(new TextBlock { Text = r.Estado.ToString(), FontSize = 24, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), Foreground = color });
+            var r = _evaluadorComponentes.EvaluarCuadre(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, EstadoPeriodoSeleccionado);
+            var color = ColorEstado(r.EstadoPeriodo, r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple or DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional);
+            sp.Children.Add(new TextBlock { Text = EtiquetaEstado(r.Estado), FontSize = r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple or DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple ? 24 : 17, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), Foreground = color, TextWrapping = TextWrapping.Wrap });
+            if (r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional or DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional or DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion)
+                sp.Children.Add(new TextBlock
+                {
+                    Text = r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional
+                        ? $"Desviación pendiente de cierre: el período está ABIERTO y la diferencia puede corregirse antes del cierre. Al cerrarlo, el control se evalúa de forma definitiva."
+                        : r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional
+                            ? "Dentro de tolerancia al corte de un período abierto: situación provisional, no un cumplimiento definitivo."
+                            : "La condición de cierre del ejercicio no está definida (selector «Estado del período»): no se emite dictamen definitivo. Los importes y la diferencia son los calculados.",
+                    FontSize = 10.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
+                });
             if (r.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes)
                 sp.Children.Add(new TextBlock { Text = "Algún operando no tiene registros en el período: la relación no puede evaluarse (no es un cumplimiento ni un incumplimiento).", FontSize = 10.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             sp.Children.Add(new TextBlock { Text = $"esperado {r.Esperado:N2} · obtenido {r.Obtenido:N2} · diferencia {r.Diferencia:N2} (tolerancia {comp.Tolerancia:0.##})", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
@@ -861,6 +927,32 @@ public partial class DashboardsView : UserControl
         }
         sp.Children.Add(ver);
         contenido.Content = sp;
+    }
+
+    /// <summary>Color según el estado del período: cerrado = definitivo (verde/rojo); abierto = provisional (ámbar);
+    /// sin definir = neutro (sin dictamen).</summary>
+    private Brush? ColorEstado(DataExtractor.Core.Contabilidad.EstadoPeriodo periodo, bool favorable)
+    {
+        if (periodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado)
+            return favorable ? (Brush?)TryFindResource("SystemFillColorSuccessBrush") : new SolidColorBrush(Color.FromRgb(196, 43, 28));
+        if (periodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto)
+            return (Brush?)TryFindResource("SystemFillColorCautionBrush") ?? (Brush?)TryFindResource("TextFillColorSecondaryBrush");
+        return (Brush?)TryFindResource("TextFillColorSecondaryBrush");
+    }
+
+    /// <summary>Persiste el estado del ejercicio consultado y reevalúa los controles. Nunca toca importes ni datos.</summary>
+    private async Task CambiarEstadoPeriodoAsync()
+    {
+        if (_fijandoEstadoPeriodo || _cbEstadoPeriodo is null || _cbEstadoPeriodo.SelectedIndex < 0) return;
+        var estado = (DataExtractor.Core.Contabilidad.EstadoPeriodo)_cbEstadoPeriodo.SelectedIndex;
+        var ejercicio = EjercicioSeleccionado;
+        if (ClaveEntidad.Length == 0) { Notificar("No hay un perfil de conexión activo: el estado del período no se puede guardar.", "aviso"); return; }
+        try { _configContable.FijarEstadoEjercicio(ClaveEntidad, ejercicio, estado); }
+        catch (Exception ex) { Notificar("No se pudo guardar el estado del período: " + ex.Message, "error"); return; }
+        Notificar(estado == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            ? $"Ejercicio {ejercicio}: estado del período sin definir. Los controles no emiten dictamen definitivo."
+            : $"Ejercicio {ejercicio}: período {estado.Etiqueta().ToLowerInvariant()}. Los controles se reevalúan; los importes no cambian.");
+        await RefrescarAsync();
     }
 
     private void AbrirCatalogoComponentes()
@@ -908,7 +1000,7 @@ public partial class DashboardsView : UserControl
         if (!_modelosComponentes.TryGetValue(claveModelo, out var modeloDetalle) || _motorContableSql is null) { Notificar("El detalle requiere el modelo contable cargado (conexión).", "aviso"); return; }
         _detalle?.Detener();
         _detalleComponente?.Dispose();
-        _detalleComponente = new DetalleComponenteView(comp, EjercicioSeleccionado, PeriodoSeleccionado, modeloDetalle, _motorContableSql, VolverADesdeDetalle)
+        _detalleComponente = new DetalleComponenteView(comp, EjercicioSeleccionado, PeriodoSeleccionado, modeloDetalle, _motorContableSql, VolverADesdeDetalle, EstadoPeriodoSeleccionado)
         { Margin = new Thickness(0) };
         Raiz.Children.Clear();
         Raiz.Children.Add(_detalleComponente);
