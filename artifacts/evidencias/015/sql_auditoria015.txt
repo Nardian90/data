@@ -1,0 +1,26 @@
+
+════════════════════════════════════════════
+
+════════════════════════════════════════════
+
+═══ FASE AUDITORÍA 015 — validación contable independiente, jerarquía, widgets 012, filtros, inyección y catálogo ═══
+  [OK]      inicio histórico detectado de los DATOS: 2019 ≡ MIN(Año) de la vista (ejercicios 2019–2026; 87,142 registros; 15,722 agregados del modelo) — no hay año inicial universal
+  [OK]      PRUEBA A (reales, regla 5.1): 9/9 exactas en valor y componentes — 101@2022/03=20,852.30 (c 0.00 + o 20,852.30) · 101@2026/11=34,677.07 (c 0.00 + o 34,677.07) · 034@2022/12=-92,715.20 (c 0.00 + o -92,715.20) · 700@2022/03=2,251,125.76 (c 0.00 + o 2,251,125.76) …
+  [OK]      PRUEBA C (inicio histórico configurable): inicio 2019: cierres -84,503,246.04, saldo -45,214,845.79 · inicio 2022: cierres -52,124,400.00, saldo -12,835,999.75 · inicio 2027: cierres 0.00, saldo 39,288,400.25; sin configurar vuelve al inicio de los datos (2019)
+  [OK]      PRUEBA B (nominales, regla 5.3): 6/6 ≡ SQL de ordinarios, cierre EXCLUIDO, signo negativo conservado — 900@2022/12=-175,931,098.07 (con cierre sería 0.00) · 900@2026/11=-174,355,417.78 · 810@2022/12=87,658,859.41 (con cierre sería 0.00) · 950@2023/06=-2,274,001.78
+  [OBSERVACIÓN H-26] «6992   1»: el árbol lo muestra como hoja con sus registros propios; el motor (prefijo) incluye además «6992   11». Semánticas distintas para 2 códigos de la base — pendiente de validación contable.
+  [OK]      PRUEBA D (jerarquía, regla 5.5): total del árbol 0.00 ≡ Σ de la vista; 15,722 movimientos ≡ modelo (vista: 87,142 registros) · «646» padre y hoja: propios 0.00 + 6 hojas = -5,989,199.98 · «6991   1» hoja del árbol 0.00 = registros del código exacto · motor por prefijo 0.00 = SQL LIKE · «6992   1» hoja del árbol 0.46 = registros del código exacto · motor por prefijo -15,745.22 = SQL LIKE · 3 códigos que son prefijo de otros
+  [MEDICIÓN] jerarquía: 23 ms
+  [OK]      PRUEBA E (710–799 individual · 2026/11): 6/6 cuentas evaluadas por separado y ≡ SQL independiente; INCUMPLEN: 725=267,319.51, 731=2,006,131.25
+  [OK]      PRUEBA F (memorándum, regla 5.4): neto al corte 2026/11 = -1,357.08 ≡ SQL (año ABIERTO: incidencia real); 2022/12 = 0.00 (año cerrado netea 0) · desglose al corte: 034 29,219.02, 037 222,921,873.58, 089 552,240.61, 098 -552,240.61, 099 -222,952,449.68
+  [OK]      widget ventas-900 · 2022: diciembre -15,720,073.22 ≡ SQL de ordinarios (con el cierre habría sido 160,211,024.85); 12/12 meses ≡ SQL
+  [OK]      widget saldo-731 · 2026/11: acumulado desde inicio 2,006,131.25 ≡ motor (regla 5.1: cierres anteriores 0.00 + ordinarios 2,006,131.25); movimiento del mes 2,006,131.25 ≡ SQL sin cierre (8 subcuentas)
+  [OK]      widget control-700-731 · 2022: 84 celdas con datos ≡ SQL por cuenta y mes (cierre excluido; 32 incidencias)
+  [OK]      filtro por centro de costo: cuenta 183 · 2021 «sin centro» → 114 registros ≡ SQL IS NULL 15,643,606.08 (antes: ninguna fila) · matriz 700–731/2022: «01100» 15,124,546.65 ≡ SQL · mixto 15,124,546.65 = sin centro + real · sin filtro 12,973,339.09 ≡ SQL · 12,956 filas sin centro en la base; el buscador ofrece el marcador
+  [OK]      detalle por prefijo: «10» → 58 filas de 2022 ≡ SQL; «10%», «10_» y «10[» → 0 filas (los comodines no amplían la selección; toda la base tendría 474)
+  [OK]      texto con SQL en los buscadores: sin error, 0 coincidencias (un «OR 1=1» no devuelve todo) y la vista conserva sus 87,142 filas
+  [OK]      PRUEBA G (catálogo): crear v1 → guardar v2 → recargar → duplicar v1 → eliminar recuperable (.eliminado-…) · archivo de esquema futuro conservado e informado
+  [OK]      rendimiento: carga del modelo 1014 ms · jerarquía 3 ms · 5 componentes 18 ms (referencia 014: ~1,5 s · ~19 ms · 2–16 ms)
+
+════════════════════════════════════════════
+RESULTADO MISIÓN 015 [auditoria015]: 15 OK · 0 FALLOS

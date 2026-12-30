@@ -1,0 +1,17 @@
+SMOKE WPF DE CI — MISIÓN 015 — commit f94665a — run 52420429706 (windows-latest, escritorio 1024×768)
+Workflows: ci-windows = success · windows-wpf-ui-smoke = success
+--- resumen del smoke
+ASSERT-OK: 131 · ASSERT-FAIL: 0 · ASSERT-WARN: 0
+--- sección [18]
+=== [18] MISIÓN 015: catálogo — plantillas protegidas, duplicado, baja confirmada y recuperable ===
+ASSERT-OK:   015-AV 1: catálogo de componentes abierto (sin conexión SQL: estado estructural real; ya visible al entrar=True)
+ASSERT-OK:   015-AV 1b: sin aviso de archivos no cargados en un perfil limpio (el aviso solo aparece cuando hay archivos apartados)
+ASSERT-OK:   015-AV 2: «Desactivar» sobre una plantilla del sistema avisa y la deja ACTIVA (antes quedaba desactivada en memoria toda la sesión)
+ASSERT-OK:   015-AV 3: duplicar crea un componente propio «… (copia)» visible y persistido en C:\Users\runneradmin\AppData\Local\DataExtractor\Componentes
+ASSERT-OK:   015-AV 4: eliminar pide confirmación (diálogo localizado por UIA=True); con «No» la copia sigue en el catálogo
+ASSERT-OK:   015-AV 5: con «Sí» la copia desaparece del catálogo y el archivo queda conservado como .eliminado-* (1 en disco; recuperación posible)
+ASSERT-OK:   015-AV 6: catálogo en tema CLARO (captura validada) : PNG real 1024x720
+ASSERT-OK:   015-AV 7: ventana reducida al máximo del escritorio (captura validada) : PNG real 1024x720
+ASSERT-OK:   015-AV 7b: con la ventana a 1040x736 (máximo del runner; 1366×768 no cabe en su escritorio) el catálogo sigue visible
+--- resolución real de la ventana
+﻿Ventana solicitada 1366x768; obtenida 1040x736; catalogoVisible=True

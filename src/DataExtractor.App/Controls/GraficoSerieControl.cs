@@ -84,7 +84,9 @@ public sealed class GraficoSerieControl : Control
         var fondoSec = TryFindResource("TextFillColorSecondaryBrush") as Brush ?? Brushes.Gray;
         var divisor = TryFindResource("ControlElevationBorderBrush") as Brush ?? Brushes.Gray;
         var acento = TryFindResource("AccentFillColorDefaultBrush") as Brush ?? Brushes.DodgerBlue;
-        var acentoTexto = TryFindResource("AccentTextFillColorPrimaryBrush") as Brush ?? Brushes.Black;
+        // MISIÓN 015 (H-27): las líneas de referencia/hover se dibujan con el color de acento de fondo (visible
+        // sobre el fondo del gráfico en ambos temas), no con el color de texto sobre acento.
+        var acentoTexto = TryFindResource("AccentFillColorDefaultBrush") as Brush ?? acento;
         var alerta = new SolidColorBrush(Color.FromRgb(196, 43, 28)); // semántico: incidencia
 
         if (pts is null || pts.Count == 0)

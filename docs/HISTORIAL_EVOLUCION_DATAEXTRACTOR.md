@@ -92,3 +92,54 @@
   restaurar/previsualizar/añadir al dashboard), widgets de componente en el
   dashboard y drill-down hasta registros con exportación CSV. Smoke CI con
   sección [17] del catálogo.
+
+## MISIÓN 015 — Auditoría adversarial, validación contable y hardening
+
+- **Estado del repositorio (hallazgo de proceso):** `main` contiene la 013
+  (PR #8) pero **no** la 014: el PR #9 se integró en la rama
+  `feat/dashboard-functional-maturity-013`, no en `main`. La auditoría parte
+  de esa rama (SHA `6f612bd`) y su PR se apila sobre ella.
+- **Hallazgos corregidos (P1):** jerarquía que perdía los registros propios de
+  un nodo padre+hoja (cuenta 646 en la base real); widgets mensuales de la
+  012 que mezclaban el cierre de ejercicio con diciembre (ventas-900 ·
+  diciembre 2022: −15 720 073,22 correcto frente a +160 211 024,85 con el
+  cierre); selector exacto y series que ignoraban el mes de corte; neto de
+  memorándum a un corte que incluía el cierre del ejercicio y ejercicios
+  posteriores.
+- **Hallazgos corregidos (P2/P3):** catálogo sin versionado real, escrituras
+  no atómicas, archivos no cargados silenciosos, eliminación sin
+  confirmación ni recuperación, «Desactivar» sobre plantillas del sistema,
+  KPI sin datos mostrado como 0,00, operando sin datos tratado como cero,
+  frecuencia anual evaluada en cualquier mes, filas sin centro de costo no
+  seleccionables, comodines de LIKE y rutas por Id sin validar, nomenclador
+  con 8 códigos nuevos y 39 entradas de otro régimen ausentes (47 rangos), 2 subcuentas
+  omitidas y 21 descripciones truncadas (conciliación exacta en la MISIÓN 015.1 §7).
+- **Pruebas:** bloque `015-*` en Platform.Tests (59 comprobaciones sintéticas)
+  y fase `auditoria015` en SqlValidation (15 comprobaciones contra la base
+  real con SQL directo: reales 9/9, nominales 6/6, inicio histórico
+  2019/2022/2027, jerarquía ≡ Σ de la vista, 710–799 individual, memorándum
+  −1 357,08, widgets 012 ≡ SQL, filtro sin centro, LIKE, inyección, catálogo).
+- **Smoke CI:** sección [18] (plantillas protegidas, duplicar, eliminación
+  confirmada y recuperable, tema claro y 1366×768).
+
+## MISIÓN 015.1 — Cierre de auditoría, correcciones y validación preventiva
+
+- **Regla 5.1 en SQL:** `ProveedorAnaliticoSql` limita los ordinarios al ejercicio consultado y
+  los cierres a `[inicio efectivo, ejercicio)`; el inicio no cambia con los filtros
+  dimensionales (tampoco en el modelo en memoria, incluso si el filtro no devuelve filas).
+- **Detalle reconciliado:** una cuenta real muestra los cierres anteriores y los ordinarios hasta
+  el corte (ejercicio, período y tipo por registro); la suma de las páginas es el saldo del motor.
+  En nominales/memorándum los cierres se marcan y no forman parte del acumulado. El inicio se pasa
+  como parámetro (la subconsulta escalar dentro del `OR` costaba >72 s de CPU).
+- **Registros descartados** contados por `COUNT(*)` (registros, no grupos).
+- **Controles preventivos:** estado del período por entidad, ejercicio y mes (Abierto / Cerrado /
+  Sin definir), cierre anual explícito, dictámenes «Desviación provisional», «Dentro de tolerancia
+  (provisional)» y «Sin dictamen»; persistencia local atómica sin credenciales, con identificador
+  estable del perfil y conservación de archivos no cargables. Los importes no cambian con el estado.
+- **Nomenclador:** conciliación reproducible (`ci/nomenclador_conciliacion.py`): 242 rangos y 266
+  subcuentas coinciden con la Gaceta; corregidos la descripción de 280–289 y la cuenta matriz de
+  las seis subcuentas de 421–424; descripciones alineadas con el texto oficial.
+- **Pruebas:** `015.1-*` en Platform.Tests (42 comprobaciones, incluidos los 12 escenarios
+  sintéticos de estados) y pruebas I–L en `auditoria015` (regla 5.1 a tres bandas, detalle
+  reconciliado, registros descartados, estados sobre la base real).
+

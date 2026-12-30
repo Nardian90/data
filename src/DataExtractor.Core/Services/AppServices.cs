@@ -158,6 +158,11 @@ public sealed class ConnectionProfileStore
         Func<string, string, Stream>? tempWriter,
         Action<string, string, bool>? replacer)
     {
+        // MISIÓN 015.1 §6.2: identificador local estable (sin secretos) para la configuración por entidad;
+        // se genera una sola vez, en el primer guardado, y no cambia aunque se renombre el perfil.
+        foreach (var perfil in profiles)
+            if (string.IsNullOrWhiteSpace(perfil.LocalId)) perfil.LocalId = Guid.NewGuid().ToString("N");
+
         // Paso 1: serializar TODO el contenido nuevo en memoria.
         var json = JsonSerializer.Serialize(profiles, JsonOpts);
 

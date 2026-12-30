@@ -7,6 +7,7 @@
   <ItemGroup>
     <!-- REMEDIACIÓN 010: SaveCore lleva puntos de inyección de pruebas (internal) -->
     <InternalsVisibleTo Include="DataExtractor.Platform.Tests" />
+    <InternalsVisibleTo Include="DataExtractor.SqlValidation" />
     <!-- probe infantil del bloque U12 (REMEDIACIÓN 010): ensamblado "Probe" aislado -->
     <InternalsVisibleTo Include="Probe" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.1" />

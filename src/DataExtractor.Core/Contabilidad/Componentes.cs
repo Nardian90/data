@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DataExtractor.Core.Services;
 
 namespace DataExtractor.Core.Contabilidad;
 
@@ -60,14 +61,76 @@ public enum SeveridadCuadre
     Critica,
 }
 
-/// <summary>Estado de un cuadre (misión §6.3: distinguir SIEMPRE, incluida la ausencia de datos).</summary>
+/// <summary>Estado de un cuadre (misión §6.3: distinguir SIEMPRE, incluida la ausencia de datos).
+/// MISIÓN 015.1: un saldo distinto de cero en un período ABIERTO es una desviación provisional pendiente de
+/// cierre, no un incumplimiento definitivo; si el estado del período no se conoce, no se emite dictamen.</summary>
 public enum EstadoCuadre
 {
+    /// <summary>Período cerrado y diferencia dentro de la tolerancia (definitivo).</summary>
     Cumple,
+    /// <summary>Período cerrado y diferencia fuera de la tolerancia (definitivo).</summary>
     Incumple,
     DatosInsuficientes,
     NoAplicable,
     ErrorCalculo,
+    /// <summary>Período ABIERTO y diferencia fuera de la tolerancia: desviación provisional pendiente de cierre.</summary>
+    DesviacionProvisional,
+    /// <summary>Período ABIERTO y diferencia dentro de la tolerancia: situación provisional al corte.</summary>
+    CumpleProvisional,
+    /// <summary>Estado del período SIN DEFINIR: la condición de cierre no está verificada; no hay dictamen definitivo.</summary>
+    PendienteDeVerificacion,
+}
+
+/// <summary>Estado de cierre de un ejercicio/período contable (MISIÓN 015.1). Es explícito, configurable y
+/// persistente por entidad y ejercicio; nunca se deduce de la fecha del ordenador ni de la existencia de datos.</summary>
+public enum EstadoPeriodo
+{
+    /// <summary>Sin definir (valor por defecto): la condición de cierre no está verificada.</summary>
+    Desconocido = 0,
+    /// <summary>Período de trabajo abierto: las desviaciones son provisionales.</summary>
+    Abierto = 1,
+    /// <summary>Período cerrado: los controles se evalúan de forma definitiva.</summary>
+    Cerrado = 2,
+}
+
+public static class PeriodoContable
+{
+    public static string Etiqueta(this EstadoPeriodo e) => e switch
+    {
+        EstadoPeriodo.Abierto => "Abierto",
+        EstadoPeriodo.Cerrado => "Cerrado",
+        _ => "Sin definir",
+    };
+
+    /// <summary>Etiqueta de un estado de cuadre orientada al responsable contable.</summary>
+    public static string Etiqueta(this EstadoCuadre e) => e switch
+    {
+        EstadoCuadre.Cumple => "Cumple",
+        EstadoCuadre.Incumple => "Incumple",
+        EstadoCuadre.DatosInsuficientes => "Datos insuficientes",
+        EstadoCuadre.NoAplicable => "No aplicable",
+        EstadoCuadre.ErrorCalculo => "Error de cálculo",
+        EstadoCuadre.DesviacionProvisional => "Desviación provisional (período abierto)",
+        EstadoCuadre.CumpleProvisional => "Dentro de tolerancia (provisional, período abierto)",
+        EstadoCuadre.PendienteDeVerificacion => "Sin dictamen (estado del período sin definir)",
+        _ => e.ToString(),
+    };
+
+    /// <summary>Clasificación de una diferencia según el estado del período. NO altera importes ni signos:
+    /// solo decide la condición comunicada. Los estados de datos (insuficientes / no aplicable / error) los
+    /// decide el evaluador antes de llamar aquí.</summary>
+    public static EstadoCuadre Clasificar(decimal diferencia, decimal tolerancia, EstadoPeriodo estadoPeriodo)
+    {
+        var dentro = Math.Abs(diferencia) <= tolerancia;
+        return (estadoPeriodo, dentro) switch
+        {
+            (EstadoPeriodo.Cerrado, true) => EstadoCuadre.Cumple,
+            (EstadoPeriodo.Cerrado, false) => EstadoCuadre.Incumple,
+            (EstadoPeriodo.Abierto, true) => EstadoCuadre.CumpleProvisional,
+            (EstadoPeriodo.Abierto, false) => EstadoCuadre.DesviacionProvisional,
+            _ => EstadoCuadre.PendienteDeVerificacion,
+        };
+    }
 }
 
 /// <summary>Componente analítico unificado (KPI o Cuadre).</summary>
@@ -105,6 +168,11 @@ public sealed class ComponenteAnalitico
     public FrecuenciaEvaluacion Frecuencia { get; set; } = FrecuenciaEvaluacion.Mensual;
     public SeveridadCuadre Severidad { get; set; } = SeveridadCuadre.Advertencia;
 
+    /// <summary>Copia profunda que CONSERVA identidad, versión y procedencia (MISIÓN 015): el editor trabaja
+    /// sobre una copia y solo la confirma al guardar; «Cancelar» no deja rastros en el objeto vivo.</summary>
+    public ComponenteAnalitico Copiar() =>
+        JsonSerializer.Deserialize<ComponenteAnalitico>(JsonSerializer.Serialize(this, CatalogoComponentes.Json), CatalogoComponentes.Json)!;
+
     public ComponenteAnalitico Clonar(string nuevoNombre)
     {
         var copia = JsonSerializer.Deserialize<ComponenteAnalitico>(JsonSerializer.Serialize(this, CatalogoComponentes.Json), CatalogoComponentes.Json)!;
@@ -127,6 +195,8 @@ public sealed class ResultadoCuadre
     public decimal Esperado { get; init; }
     public decimal Obtenido { get; init; }
     public string? Error { get; init; }
+    /// <summary>Estado del período con el que se clasificó el resultado (MISIÓN 015.1). Los importes no dependen de él.</summary>
+    public EstadoPeriodo EstadoPeriodo { get; init; } = EstadoPeriodo.Desconocido;
     /// <summary>Detalle por operando/cuenta para el drill-down.</summary>
     public List<DetalleOperando> Detalle { get; init; } = new();
 }
@@ -150,6 +220,8 @@ public sealed class ResultadoKpi
     public decimal? VariacionPorcentual => Valor is { } v && ValorAnterior is { } a && a != 0m ? (v - a) / Math.Abs(a) * 100m : null;
     public List<(int Mes, decimal? Valor, int Registros, bool MesConDatos)>? Serie { get; init; }
     public string? Error { get; init; }
+    /// <summary>Registros originales agregados que intervienen en el valor del período (trazabilidad, MISIÓN 015).</summary>
+    public int RegistrosConsiderados { get; init; }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -179,17 +251,32 @@ public sealed class EvaluadorComponentes
         var actual = _motor.Saldo(datos, cuenta, ejercicio, mes, exacto);
         var anterior = mes > 1 ? _motor.Saldo(datos, cuenta, ejercicio, mes - 1, exacto)
                         : _motor.Saldo(datos, cuenta, ejercicio - 1, 12, exacto);
-        var serie = _motor.SerieMensual(datos, cuenta, ejercicio)
+        // MISIÓN 015: la serie respeta el mismo selector que el valor (antes ignoraba «exacto» y mezclaba
+        // el valor de la cuenta con la serie de todas sus subcuentas). Y sin registros no hay valor: no se
+        // fabrica un 0,00 para una cuenta/prefijo sin datos en la base.
+        var serie = _motor.SerieMensual(datos, cuenta, ejercicio, exacto)
             .Select(t => (t.Mes, t.Valor, t.Registros, t.MesConDatosEnLaFuente))
             .ToList();
-        return new ResultadoKpi { Valor = actual.Valor, ValorAnterior = anterior.Valor, Serie = serie };
+        return new ResultadoKpi
+        {
+            Valor = actual.RegistrosConsiderados == 0 ? null : actual.Valor,
+            ValorAnterior = anterior.RegistrosConsiderados == 0 ? null : anterior.Valor,
+            Serie = serie,
+            RegistrosConsiderados = actual.RegistrosConsiderados,
+        };
     }
 
     /// <summary>Evalúa un cuadre AGREGADO: Σ(signo · valor del selector) = 0 dentro de la tolerancia.</summary>
-    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes)
+    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido, EstadoPeriodo? estadoAnual = null)
     {
         if (c.Tipo != TipoComponente.Cuadre || c.Expresion is not { Count: > 0 })
             return new ResultadoCuadre { Estado = EstadoCuadre.ErrorCalculo, Error = "El componente no es un cuadre con expresión." };
+        // MISIÓN 015: la frecuencia configurada se aplica (antes «Al cierre del año» se evaluaba en cualquier mes).
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && mes < 12)
+            return new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre de cierre anual: se evalúa en diciembre.", Detalle = new List<DetalleOperando>() };
+        // MISIÓN 015.1 §6.1: un control ANUAL se dictamina con el estado del CIERRE ANUAL declarado para el ejercicio
+        // (nunca con el del mes de diciembre ni con el del período consultado).
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && estadoAnual is { } anual) estadoPeriodo = anual;
         try
         {
             decimal total = 0m;
@@ -207,12 +294,15 @@ public sealed class EvaluadorComponentes
                     Saldo = v,
                 });
             }
-            var estado = Math.Abs(total) <= c.Tolerancia ? EstadoCuadre.Cumple : EstadoCuadre.Incumple;
-            if (total == 0m && detalle.All(d => d.Registros == 0))
-                estado = EstadoCuadre.DatosInsuficientes; // nada que evaluar: NO es «cumple» (misión §6.3)
+            // MISIÓN 015: si ALGÚN operando no tiene registros, la relación no puede evaluarse — antes se
+            // trataba ese operando como 0 y se informaba «Cumple» o «Incumple» con un dato inexistente.
+            var estado = detalle.Any(d => d.Registros == 0)
+                ? EstadoCuadre.DatosInsuficientes
+                : PeriodoContable.Clasificar(total, c.Tolerancia, estadoPeriodo); // MISIÓN 015.1: dictamen según el estado del período
             return new ResultadoCuadre
             {
                 Estado = estado,
+                EstadoPeriodo = estadoPeriodo,
                 Diferencia = total,
                 Esperado = 0m,
                 Obtenido = total,
@@ -229,9 +319,15 @@ public sealed class EvaluadorComponentes
     /// Cada cuenta se evalúa por separado: si 731 cumple y 725 incumple, ambos
     /// resultados se devuelven separados (jamás una suma global).</summary>
     public List<(string Cuenta, ResultadoCuadre Resultado)> EvaluarCuadreIndividual(
-        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes)
+        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido, EstadoPeriodo? estadoAnual = null)
     {
         var resultados = new List<(string, ResultadoCuadre)>();
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && mes < 12)
+        {
+            resultados.Add(("", new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre de cierre anual: se evalúa en diciembre." }));
+            return resultados;
+        }
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && estadoAnual is { } anual) estadoPeriodo = anual; // MISIÓN 015.1 §6.1
         if (c.RangoDesde is null || c.RangoHasta is null)
         {
             resultados.Add(("", new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre individual sin rango configurado." }));
@@ -251,11 +347,13 @@ public sealed class EvaluadorComponentes
             // regla confirmada (misión §7.2): saldo de la cuenta al cierre del mes = Σ de sus subcuentas.
             // Se calcula con la regla del motor según el TIPO contable de la cuenta.
             var saldo = _motor.Saldo(datos, cuenta, ejercicio, mes);
-            var estado = Math.Abs(saldo.Valor) <= c.Tolerancia ? EstadoCuadre.Cumple : EstadoCuadre.Incumple;
-            if (saldo.RegistrosConsiderados == 0) estado = EstadoCuadre.DatosInsuficientes;
+            var estado = saldo.RegistrosConsiderados == 0
+                ? EstadoCuadre.DatosInsuficientes
+                : PeriodoContable.Clasificar(saldo.Valor, c.Tolerancia, estadoPeriodo); // MISIÓN 015.1
             resultados.Add((cuenta, new ResultadoCuadre
             {
                 Estado = estado,
+                EstadoPeriodo = estadoPeriodo,
                 Diferencia = saldo.Valor,
                 Esperado = 0m,
                 Obtenido = saldo.Valor,
@@ -278,12 +376,12 @@ public sealed class EvaluadorComponentes
         var prefijo = sel.Prefijo.Trim();
         if (!sel.TodasLasSubcuentas)
         {
-            // selector de cuenta EXACTA: solo sus propios registros
-            decimal t = 0m; int n = 0;
-            foreach (var m in datos.Movimientos)
-                if (m.Cuenta.Trim() == prefijo && m.Ejercicio == ejercicio)
-                { t += m.Importe; n++; }
-            return new ResultadoSaldo { Valor = t, RegistrosConsiderados = n };
+            // Selector EXACTO: la regla del motor para el TIPO de esa cuenta al mes de corte (MISIÓN 015, P1).
+            // La versión anterior sumaba todas las filas del ejercicio — incluidos el cierre de ejercicio y los
+            // meses posteriores al corte — lo que hacía que un cuadre [900] − [810] cumpliera siempre por
+            // cancelación de cierres y quebrantaba la regla 5.3 (excluir el cierre).
+            var s = _motor.Saldo(datos, prefijo, ejercicio, mes, exacto: true);
+            return new ResultadoSaldo { Valor = s.Valor, CierresAnteriores = s.CierresAnteriores, OrdinariosDelEjercicio = s.OrdinariosDelEjercicio, RegistrosConsiderados = s.RegistrosConsiderados };
         }
         var generales = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var m in datos.De(prefijo))
@@ -312,6 +410,22 @@ public sealed class CatalogoComponentes
 
     private readonly string _directorio;
     private readonly List<ComponenteAnalitico> _sistema;
+    /// <summary>Archivos ignorados por la última operación de listado/carga y el motivo (MISIÓN 015: los errores
+    /// de persistencia son visibles; antes un componente ilegible o de otro esquema desaparecía sin rastro).</summary>
+    public List<string> ArchivosIgnorados { get; } = new();
+
+    /// <summary>Identificador seguro para construir rutas (sin separadores ni «..»).</summary>
+    internal static bool IdSeguro(string? id) =>
+        !string.IsNullOrEmpty(id) && id.Length <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_');
+
+    /// <summary>Prefijo de cuenta utilizable por los selectores: letras, dígitos y espacios (los códigos de la
+    /// fuente pueden llevar espacios internos). Rechaza los metacaracteres de LIKE/SQL («%», «_», «[», comillas):
+    /// un prefijo ambiguo nunca debe ampliar silenciosamente la selección (misión §6.2 / prueba H).</summary>
+    internal static bool PrefijoSeguro(string? prefijo)
+    {
+        var t = prefijo?.Trim() ?? "";
+        return t.Length > 0 && t.Length <= 40 && t.All(c => char.IsAsciiLetterOrDigit(c) || c == ' ');
+    }
 
     public CatalogoComponentes(string? directorio = null)
     {
@@ -365,9 +479,20 @@ public sealed class CatalogoComponentes
         },
     };
 
+    /// <summary>Copia defensiva de una plantilla del sistema: quien la recibe puede marcarla, editarla o
+    /// desactivarla sin tocar el original protegido (MISIÓN 015: «Desactivar» dejaba la plantilla inactiva
+    /// en memoria durante toda la sesión aunque el aviso dijera lo contrario).</summary>
+    private ComponenteAnalitico CopiaDeSistema(ComponenteAnalitico s)
+    {
+        var copia = s.Copiar();
+        copia.EsSistema = true;
+        return copia;
+    }
+
     public List<ComponenteAnalitico> Listar()
     {
-        var lista = new List<ComponenteAnalitico>(_sistema);
+        ArchivosIgnorados.Clear();
+        var lista = new List<ComponenteAnalitico>(_sistema.Select(CopiaDeSistema));
         if (Directory.Exists(_directorio))
             foreach (var f in Directory.EnumerateFiles(_directorio, "*.json"))
             {
@@ -380,8 +505,9 @@ public sealed class CatalogoComponentes
     public ComponenteAnalitico? Cargar(string id)
     {
         var sys = _sistema.FirstOrDefault(c => c.Id == id);
-        if (sys != null) return sys;
-        if (!Directory.Exists(_directorio)) return null;
+        if (sys != null) return CopiaDeSistema(sys);
+        if (!IdSeguro(id) || !Directory.Exists(_directorio)) return null;
+        ArchivosIgnorados.Clear();
         return Directory.EnumerateFiles(_directorio, "*.json").Select(LeerSeguro).FirstOrDefault(c => c?.Id == id);
     }
 
@@ -391,23 +517,31 @@ public sealed class CatalogoComponentes
         if (error != null) throw new InvalidOperationException(error);
         if (c.EsSistema || _sistema.Any(s => s.Id == c.Id))
             throw new InvalidOperationException("Las plantillas del sistema están protegidas: duplíquela para personalizarla.");
+        if (!IdSeguro(c.Id))
+            throw new InvalidOperationException("El identificador del componente contiene caracteres no permitidos.");
         Directory.CreateDirectory(_directorio);
+        var ruta = Path.Combine(_directorio, c.Id + ".json");
+        // Versionado real (MISIÓN 015): cada guardado sobre un componente existente incrementa la versión.
+        var anterior = File.Exists(ruta) ? LeerSeguro(ruta) : null;
+        c.Version = anterior is null ? 1 : anterior.Version + 1; // una entrada nueva empieza en v1 (también las copias)
         c.UltimaModificacion = DateTimeOffset.Now.ToString("o");
         var envoltorio = new Envoltorio { Esquema = ComponenteAnalitico.EsquemaActual, Componente = c };
-        File.WriteAllText(Path.Combine(_directorio, c.Id + ".json"), JsonSerializer.Serialize(envoltorio, Json));
+        PersistenciaJsonAtomica.WriteAllTextAtomic(ruta, JsonSerializer.Serialize(envoltorio, Json));
     }
 
+    /// <summary>Elimina de forma RECUPERABLE (MISIÓN 015): el archivo se renombra a «.eliminado-<marca de
+    /// tiempo>» en lugar de borrarse; el catálogo deja de listararlo. La UI pide confirmación antes.</summary>
     public bool Eliminar(string id)
     {
-        if (_sistema.Any(s => s.Id == id)) return false;
+        if (!IdSeguro(id) || _sistema.Any(s => s.Id == id)) return false;
         var f = Path.Combine(_directorio, id + ".json");
         if (!File.Exists(f)) return false;
-        File.Delete(f);
+        File.Move(f, f + ".eliminado-" + DateTime.Now.ToString("yyyyMMddHHmmssfff"));
         return true;
     }
 
-    /// <summary>Restaura una plantilla original: devuelve la definición del sistema intacta.</summary>
-    public ComponenteAnalitico? RestaurarPlantilla(string id) => _sistema.FirstOrDefault(s => s.Id == id);
+    /// <summary>Restaura una plantilla original: devuelve la definición del sistema intacta (copia).</summary>
+    public ComponenteAnalitico? RestaurarPlantilla(string id) => _sistema.FirstOrDefault(s => s.Id == id) is { } s ? CopiaDeSistema(s) : null;
 
     /// <summary>Validación del modelo controlado (misión §6.2: sin SQL ni código arbitrario).</summary>
     internal static string? Validar(ComponenteAnalitico c)
@@ -415,6 +549,8 @@ public sealed class CatalogoComponentes
         if (string.IsNullOrWhiteSpace(c.Nombre)) return "El componente necesita nombre.";
         if (c.Tipo == TipoComponente.Kpi && (c.CuentaKpi is null || c.CuentaKpi.Prefijo.Trim().Length == 0))
             return "El KPI necesita una cuenta o prefijo.";
+        if (c.Tipo == TipoComponente.Kpi && c.CuentaKpi is not null && !PrefijoSeguro(c.CuentaKpi.Prefijo))
+            return "El prefijo del KPI solo admite letras, dígitos y espacios (sin %, _, [, comillas).";
         if (c.Tipo == TipoComponente.Cuadre)
         {
             if (c.ModoCuentaIndividual)
@@ -423,6 +559,8 @@ public sealed class CatalogoComponentes
                     return "El cuadre individual necesita rango de cuentas (desde/hasta).";
                 if (string.CompareOrdinal(c.RangoDesde, c.RangoHasta) > 0)
                     return "El rango del cuadre individual es invertido.";
+                if (!PrefijoSeguro(c.RangoDesde) || !PrefijoSeguro(c.RangoHasta))
+                    return "El rango del cuadre individual solo admite letras, dígitos y espacios.";
             }
             else if (c.Expresion is not { Count: > 0 })
                 return "El cuadre necesita al menos un operando en su expresión.";
@@ -431,6 +569,8 @@ public sealed class CatalogoComponentes
             {
                 if (op.Selector is null || op.Selector.Prefijo.Trim().Length == 0)
                     return "Cada operando necesita un prefijo de cuenta.";
+                if (!PrefijoSeguro(op.Selector.Prefijo))
+                    return "El prefijo de un operando solo admite letras, dígitos y espacios (sin %, _, [, comillas).";
                 if (op.Signo is not (1 or -1)) return "El signo del operando debe ser +1 o −1.";
             }
         }
@@ -443,26 +583,50 @@ public sealed class CatalogoComponentes
         public ComponenteAnalitico Componente { get; set; } = new();
     }
 
-    private static ComponenteAnalitico? LeerSeguro(string archivo)
+    private ComponenteAnalitico? LeerSeguro(string archivo)
     {
         try
         {
             var env = JsonSerializer.Deserialize<Envoltorio>(File.ReadAllText(archivo), Json);
-            if (env?.Componente == null) return null;
-            if (env.Esquema < 1 || env.Esquema > ComponenteAnalitico.EsquemaActual) return null;
-            if (Validar(env.Componente) != null) return null;
+            if (env?.Componente == null) { ArchivosIgnorados.Add($"{Path.GetFileName(archivo)}: sin componente"); return null; }
+            if (env.Esquema < 1 || env.Esquema > ComponenteAnalitico.EsquemaActual)
+            {
+                // Esquema de OTRA versión: no se interpreta ni se renombra (pertenece a una versión distinta).
+                ArchivosIgnorados.Add($"{Path.GetFileName(archivo)}: esquema {env.Esquema} no soportado (esta versión: {ComponenteAnalitico.EsquemaActual})");
+                return null;
+            }
+            var motivo = Validar(env.Componente);
+            if (motivo != null)
+            {
+                // Contenido legible pero inválido: se aparta como los dañados y se informa del motivo.
+                ArchivosIgnorados.Add($"{Path.GetFileName(archivo)}: {motivo}");
+                Apartar(archivo);
+                return null;
+            }
+            if (!IdSeguro(env.Componente.Id))
+            {
+                ArchivosIgnorados.Add($"{Path.GetFileName(archivo)}: identificador no permitido");
+                Apartar(archivo);
+                return null;
+            }
             env.Componente.EsSistema = false;
             return env.Componente;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            try
-            {
-                var destino = archivo + ".invalido-" + DateTime.Now.ToString("yyyyMMddHHmmss");
-                if (!File.Exists(destino)) File.Move(archivo, destino);
-            }
-            catch { }
+            ArchivosIgnorados.Add($"{Path.GetFileName(archivo)}: ilegible ({ex.GetType().Name})");
+            Apartar(archivo);
             return null;
         }
+    }
+
+    private static void Apartar(string archivo)
+    {
+        try
+        {
+            var destino = archivo + ".invalido-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
+            if (!File.Exists(destino)) File.Move(archivo, destino);
+        }
+        catch { /* sin permisos: se ignora y no se lista */ }
     }
 }

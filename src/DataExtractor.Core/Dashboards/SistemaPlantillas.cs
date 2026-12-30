@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using DataExtractor.Core.Services;
+
 namespace DataExtractor.Core.Dashboards;
 
 /// <summary>Tipo de visualización de widget (misión §6.E — familias mínimas).</summary>
@@ -316,19 +318,28 @@ public sealed class JsonDashboardTemplateStore : IDashboardTemplateStore
         if (error != null) throw new InvalidOperationException(error);
         if (plantilla.EsSistema || EsIdDeSistema(plantilla.Id))
             throw new InvalidOperationException("Las plantillas del sistema están protegidas: duplíquela para personalizarla.");
+        if (!IdSeguro(plantilla.Id))
+            throw new InvalidOperationException("El identificador de la plantilla contiene caracteres no permitidos.");
         Directory.CreateDirectory(_directorio);
         plantilla.UltimaModificacion = DateTimeOffset.Now.ToString("o");
         var sobre = Path.Combine(_directorio, plantilla.Id + ".json");
         var envoltorio = new Envoltorio { Esquema = PlantillaDashboard.EsquemaActual, Plantilla = plantilla };
-        File.WriteAllText(sobre, JsonSerializer.Serialize(envoltorio, PlantillaDashboard.OpcionesJson));
+        PersistenciaJsonAtomica.WriteAllTextAtomic(sobre, JsonSerializer.Serialize(envoltorio, PlantillaDashboard.OpcionesJson)); // MISIÓN 015: atómico
     }
 
+    /// <summary>Identificador seguro para construir rutas (sin separadores ni «..»): evita escribir o borrar
+    /// fuera del directorio de plantillas si un archivo importado trae un Id malicioso (MISIÓN 015).</summary>
+    internal static bool IdSeguro(string? id) =>
+        !string.IsNullOrEmpty(id) && id.Length <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_');
+
+    /// <summary>Elimina una plantilla personalizada de forma RECUPERABLE (MISIÓN 015): el archivo se renombra
+    /// a «.eliminado-<marca de tiempo>» en lugar de borrarse; la galería deja de listararlo.</summary>
     public bool Eliminar(string id)
     {
-        if (EsIdDeSistema(id)) return false;
+        if (!IdSeguro(id) || EsIdDeSistema(id)) return false;
         var sobre = Path.Combine(_directorio, id + ".json");
         if (!File.Exists(sobre)) return false;
-        File.Delete(sobre);
+        File.Move(sobre, sobre + ".eliminado-" + DateTime.Now.ToString("yyyyMMddHHmmssfff"));
         return true;
     }
 

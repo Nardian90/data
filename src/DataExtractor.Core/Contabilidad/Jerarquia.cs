@@ -24,6 +24,9 @@ public sealed class NodoJerarquia
     public required string CuentaGeneral { get; init; }
     public string? Descripcion { get; init; }
     public bool EsVirtual => RegistrosPropios == 0 && Hijos.Count > 0;
+    /// <summary>Código que existe como registro Y tiene descendientes (padre y hoja a la vez): sus registros
+    /// propios se suman una sola vez, en este nodo (MISIÓN 015).</summary>
+    public bool EsPadreYHoja => RegistrosPropios > 0 && Hijos.Count > 0;
     /// <summary>Registros ORIGINALES colgando exactamente de este código (no de sus hijos).</summary>
     public int RegistrosPropios { get; internal set; }
     /// <summary>Importe agregado de los registros propios (se usa solo en el nivel hoja; los padres agregan descendientes).</summary>
@@ -159,11 +162,14 @@ public sealed class ConstructorJerarquia
 /// <summary>Navegación jerárquica (misión §4.7: desde la cuenta general hasta el último nivel).</summary>
 public static class NavegacionJerarquia
 {
-    /// <summary>Importe agregado de un nodo: suma de las HOJAS de su subárbol (registros originales, una vez).</summary>
+    /// <summary>Importe agregado de un nodo: sus registros PROPIOS (si el código existe físicamente como
+    /// registro) más la agregación de sus descendientes. Cada registro original entra UNA sola vez.
+    /// MISIÓN 015 (hallazgo P1): la versión anterior devolvía solo la suma de los hijos cuando el nodo
+    /// tenía hijos, descartando los registros propios de un código que es a la vez padre y hoja
+    /// (en la base real: 646, «6991   1» y «6992   1» → 179 registros omitidos).</summary>
     public static decimal Importe(NodoJerarquia nodo)
     {
-        if (nodo.Hijos.Count == 0) return nodo.ImportePropio;
-        decimal t = 0m;
+        decimal t = nodo.ImportePropio;
         foreach (var h in nodo.Hijos) t += Importe(h);
         return t;
     }
@@ -180,8 +186,9 @@ public static class NavegacionJerarquia
     /// <summary>Cuenta el número total de registros originales representados en el árbol.</summary>
     public static int RegistrosTotales(NodoJerarquia nodo)
     {
-        if (nodo.Hijos.Count == 0) return nodo.RegistrosPropios;
-        return nodo.Hijos.Sum(RegistrosTotales);
+        int n = nodo.RegistrosPropios;
+        foreach (var h in nodo.Hijos) n += RegistrosTotales(h);
+        return n;
     }
 
     /// <summary>Ruta desde la raíz hasta el nodo (para drill-down misión §4.7/§9).</summary>

@@ -74,7 +74,24 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
   contabilización, reglas de saldos confirmadas (reales/nominales/memorándum,
   inicio histórico dinámico) y **catálogo unificado KPI/Cuadre** con expresión
   controlada tipada — ver [MOTOR_CONTABLE.md](MOTOR_CONTABLE.md).
-- **Pendiente:** relaciones entre definiciones y extensión de las 8 vistas
+- **MISIÓN 015:** ✅ auditoría adversarial y endurecimiento: nomenclador
+  corregido contra el original (242 rangos / 266 subcuentas, regímenes),
+  corrección de la jerarquía padre+hoja, de los widgets mensuales de la 012
+  (cierre de ejercicio excluido) y del selector exacto; catálogo versionado,
+  atómico y recuperable; filtro «sin centro de costo»; fase de validación
+  `auditoria015` (SQL directo vs sistema) — ver
+  `artifacts/INFORME_AUDITORIA_015.md`.
+- **MISIÓN 015.1:** ✅ cierre de la auditoría sobre el PR #10: regla 5.1 también en
+  las consultas SQL del proveedor, detalle de cuenta real reconciliado con el saldo,
+  contador de registros descartados, controles preventivos por estado del período
+  (Abierto / Cerrado / Sin definir, por entidad, ejercicio y mes, con cierre anual
+  explícito) y nomenclador conciliado uno a uno con el Anexo 1 (242 / 266) — ver
+  `artifacts/INFORME_MISION_015_1.md`.
+- **Pendiente:** validar con el responsable contable la lectura de
+  `saldo-731`, la semántica de los códigos prefijo de otros (`6991   1`,
+  `6992   1`) y el régimen del nomenclador aplicable; incorporar el resto de
+  la base con UX real (requiere Windows + SQL Server).
+- **Pendiente (anterior):** relaciones entre definiciones y extensión de las 8 vistas
   como datasets del motor.
 - **Dependencias:** FASE 0.
 - **Riesgos:** sobre-abstraer para solo 5 definiciones; se adoptó el modelo

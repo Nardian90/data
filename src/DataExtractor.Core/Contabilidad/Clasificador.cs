@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DataExtractor.Core.Services;
 
 namespace DataExtractor.Core.Contabilidad;
 
@@ -75,14 +76,38 @@ public sealed class InfoCuenta
 }
 
 /// <summary>
+/// Régimen del nomenclador oficial aplicable a la entidad (MISIÓN 015, auditoría del Anexo 1).
+/// El Anexo 1 de la Resolución 494/2016 define regímenes que COMPARTEN códigos:
+/// 30. PATRIMONIO NETO (Entidades Estatales) / 30. CAPITAL CONTABLE (resto) y
+/// 50.1–50.2 (Excepto Empresas de Seguro) / 50.3–50.4 (Empresas de Seguro).
+/// Es configuración de la capa empresarial (Capa B): la capa oficial no se toca.
+/// </summary>
+public enum RegimenNomenclador
+{
+    /// <summary>Entidades estatales: 30. PATRIMONIO NETO y 50.1–50.2 (valor por defecto; es el
+    /// comportamiento previo a la MISIÓN 015, donde siempre ganaba la primera coincidencia).</summary>
+    General,
+    /// <summary>Entidades no estatales, sociedades mercantiles, cooperativas y sector privado:
+    /// 30. CAPITAL CONTABLE y 50.1–50.2.</summary>
+    EntidadesNoEstatales,
+    /// <summary>Empresas de seguro: 30. CAPITAL CONTABLE y 50.3–50.4.</summary>
+    EmpresasDeSeguro,
+}
+
+/// <summary>
 /// Capa B — personalización empresarial (misión §3.2). Persistida como JSON
 /// versionado junto al perfil; nunca toca la capa oficial.
 /// </summary>
 public sealed class ClasificadorEmpresarial
 {
+    /// <summary>Último error de carga (archivo dañado o esquema no soportado). Visible para la UI (MISIÓN 015:
+    /// los errores no se silencian; antes el archivo dañado desaparecía sin rastro).</summary>
+    public static string? UltimoErrorDeCarga { get; private set; }
     public const int EsquemaActual = 1;
 
     public int Esquema { get; set; } = EsquemaActual;
+    /// <summary>Régimen del nomenclador oficial aplicable a la entidad (MISIÓN 015; por defecto General).</summary>
+    public RegimenNomenclador Regimen { get; set; } = RegimenNomenclador.General;
     /// <summary>Versiones del nomenclador oficial con las que esta personalización se ha usado.</summary>
     public List<string> NomencladoresUsados { get; set; } = new();
 
@@ -123,6 +148,7 @@ public sealed class ClasificadorEmpresarial
 
     public static ClasificadorEmpresarial Cargar(string ruta)
     {
+        UltimoErrorDeCarga = null;
         try
         {
             if (File.Exists(ruta))
@@ -130,12 +156,17 @@ public sealed class ClasificadorEmpresarial
                 var p = JsonSerializer.Deserialize<ClasificadorEmpresarial>(File.ReadAllText(ruta), Json);
                 if (p != null)
                 {
-                    if (p.Esquema < 1 || p.Esquema > EsquemaActual) return new ClasificadorEmpresarial();
+                    if (p.Esquema < 1 || p.Esquema > EsquemaActual)
+                    {
+                        // Esquema de OTRA versión: no se interpreta ni se borra; se usa uno vacío y se informa.
+                        UltimoErrorDeCarga = $"Clasificador empresarial ignorado: esquema {p.Esquema} no soportado por esta versión (soporta 1–{EsquemaActual}). Archivo: {Path.GetFileName(ruta)}";
+                        return new ClasificadorEmpresarial();
+                    }
                     return p;
                 }
             }
         }
-        catch (Exception) { /* archivo dañado → nueva personalización vacía (recuperación) */ }
+        catch (Exception ex) { UltimoErrorDeCarga = $"Clasificador empresarial ilegible ({Path.GetFileName(ruta)}): {ex.Message}. Se usó una personalización vacía; el archivo no se modificó."; }
         return new ClasificadorEmpresarial();
     }
 
@@ -144,7 +175,8 @@ public sealed class ClasificadorEmpresarial
         Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
         if (!NomencladoresUsados.Contains(NomencladorOficial.Version))
             NomencladoresUsados.Add(NomencladorOficial.Version);
-        File.WriteAllText(ruta, JsonSerializer.Serialize(this, Json));
+        // Escritura atómica (MISIÓN 015): nunca se deja un JSON a medias si el proceso cae a mitad de escritura.
+        PersistenciaJsonAtomica.WriteAllTextAtomic(ruta, JsonSerializer.Serialize(this, Json));
     }
 }
 
@@ -157,9 +189,9 @@ public sealed class ClasificadorEmpresarial
 public sealed class AccountingClassificationEngine
 {
     private readonly ClasificadorEmpresarial _empresarial;
-    private readonly NomencladorOficial.RangoCuenta[] _rangos;
+    private readonly IReadOnlyList<NomencladorOficial.RangoCuenta> _rangos;
 
-    public AccountingClassificationEngine(ClasificadorEmpresarial? empresarial = null, NomencladorOficial.RangoCuenta[]? rangosOficiales = null)
+    public AccountingClassificationEngine(ClasificadorEmpresarial? empresarial = null, IReadOnlyList<NomencladorOficial.RangoCuenta>? rangosOficiales = null)
     {
         _empresarial = empresarial ?? new ClasificadorEmpresarial();
         _rangos = rangosOficiales ?? NomencladorOficial.Cuentas;
@@ -244,14 +276,32 @@ public sealed class AccountingClassificationEngine
     private NomencladorOficial.RangoCuenta? RangoDe(string cuentaGeneral)
     {
         foreach (var r in _rangos)
-            if (string.CompareOrdinal(r.Inicio, cuentaGeneral) <= 0 && string.CompareOrdinal(cuentaGeneral, r.Fin) <= 0)
+            if (CompatibleConRegimen(r) && string.CompareOrdinal(r.Inicio, cuentaGeneral) <= 0 && string.CompareOrdinal(cuentaGeneral, r.Fin) <= 0)
                 return r;
         return null;
     }
 
+    /// <summary>Un rango pertenece al régimen configurado (MISIÓN 015): las clases 30 y 50 del Anexo 1
+    /// existen en dos regímenes con los mismos códigos; el resto de clases es común.</summary>
+    private bool CompatibleConRegimen(NomencladorOficial.RangoCuenta r)
+    {
+        const string capitalContable = "30. CAPITAL CONTABLE", patrimonioNeto = "30. PATRIMONIO NETO";
+        var clase = r.Clase;
+        var esSeguro = clase.Contains("(Empresas de Seguro)", StringComparison.Ordinal);
+        switch (_empresarial.Regimen)
+        {
+            case RegimenNomenclador.EntidadesNoEstatales:
+                return !esSeguro && !clase.StartsWith(patrimonioNeto, StringComparison.Ordinal);
+            case RegimenNomenclador.EmpresasDeSeguro:
+                return !(clase.StartsWith("50.", StringComparison.Ordinal) && !esSeguro) && !clase.StartsWith(patrimonioNeto, StringComparison.Ordinal);
+            default:
+                return !esSeguro && !clase.StartsWith(capitalContable, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>Clasificación de reserva por prefijo cuando el rango oficial no cubre el código
     /// (códigos empresariales propios o fuera del OCR legible).</summary>
-    private static ClasificacionCuenta ClasificacionPorDefecto(string g) => g[0] switch
+    private static ClasificacionCuenta ClasificacionPorDefecto(string g) => g.Length == 0 ? ClasificacionCuenta.Desconocida : g[0] switch
     {
         '0' => ClasificacionCuenta.Memorandum,
         '1' => ClasificacionCuenta.Activo,
@@ -269,6 +319,7 @@ public sealed class AccountingClassificationEngine
     /// <summary>Tipo (regla de cálculo) por prefijo — CONFIGURABLE (misión §3.1: 0/8/9 específicos).</summary>
     private TipoCuenta TipoPorPrefijo(string general, ClasificacionCuenta clas)
     {
+        if (general.Length == 0) return TipoCuenta.Real; // código vacío/malformado: nunca lanza (MISIÓN 015, prueba D)
         if (general == "999") return TipoCuenta.Cierre;
         var reglas = _empresarial.ReglasDePrefijo;
         return general[0] switch
