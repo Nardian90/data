@@ -427,32 +427,38 @@ public partial class DashboardsView : UserControl
 
         // MISIÓN 015.1 §6.1: estado de cierre del PERÍODO consultado (explícito, persistente por entidad, ejercicio y mes).
         // Un saldo ≠ 0 en un período ABIERTO es una desviación provisional, no un incumplimiento definitivo.
+        // Fila propia bajo los filtros globales: en pantallas estrechas (1024 px) los controles deben seguir visibles.
+        var filaEstado = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        spFiltros.Children.Add(filaEstado);
         var estadosPeriodo = new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado };
         _cbEstadoPeriodo = new ComboBox { Width = 104, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         _cbEstadoPeriodo.SetValue(AutomationProperties.NameProperty, "Estado del período contable");
+        _cbEstadoPeriodo.SetValue(AutomationProperties.AutomationIdProperty, "cmb-estado-periodo");
         foreach (var e in estadosPeriodo) _cbEstadoPeriodo.Items.Add(e.Etiqueta());
         _cbEstadoPeriodo.SelectedIndex = 0;
         _cbEstadoPeriodo.ToolTip = "Condición de cierre del ejercicio y el mes consultados (p. ej. noviembre de 2026). «Sin definir»: los controles no emiten dictamen definitivo. No cambia ningún importe.";
-        filaFiltros.Children.Add(new TextBlock { Text = "Estado del período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
-        filaFiltros.Children.Add(_cbEstadoPeriodo);
+        filaEstado.Children.Add(new TextBlock { Text = "Estado del período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
+        filaEstado.Children.Add(_cbEstadoPeriodo);
         _cbEstadoPeriodo.SelectionChanged += async (_, _) => await CambiarEstadoPeriodoAsync();
 
         // Cierre ANUAL explícito del ejercicio: para los controles con frecuencia anual. Nunca se deduce de diciembre.
         _cbCierreAnual = new ComboBox { Width = 104, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         _cbCierreAnual.SetValue(AutomationProperties.NameProperty, "Cierre anual del ejercicio");
+        _cbCierreAnual.SetValue(AutomationProperties.AutomationIdProperty, "cmb-cierre-anual");
         foreach (var e in estadosPeriodo) _cbCierreAnual.Items.Add(e.Etiqueta());
         _cbCierreAnual.SelectedIndex = 0;
         _cbCierreAnual.ToolTip = "Condición del cierre anual del ejercicio consultado (controles de frecuencia anual). «Sin definir»: sin dictamen definitivo.";
-        filaFiltros.Children.Add(new TextBlock { Text = "Cierre anual", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
-        filaFiltros.Children.Add(_cbCierreAnual);
+        filaEstado.Children.Add(new TextBlock { Text = "Cierre anual", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
+        filaEstado.Children.Add(_cbCierreAnual);
         _cbCierreAnual.SelectionChanged += async (_, _) => await CambiarCierreAnualAsync();
 
         // Aplica el estado del período consultado a TODO el ejercicio (los doce meses): «enero…diciembre cerrados».
         var btnTodoEjercicio = new Button { Content = "Todo el ejercicio", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         btnTodoEjercicio.SetValue(AutomationProperties.NameProperty, "Aplicar el estado del período a todo el ejercicio");
+        btnTodoEjercicio.SetValue(AutomationProperties.AutomationIdProperty, "btn-estado-todo-ejercicio");
         btnTodoEjercicio.ToolTip = "Declara el mismo estado para los doce meses del ejercicio consultado (no altera el cierre anual declarado).";
         btnTodoEjercicio.Click += async (_, _) => await AplicarEstadoTodoElEjercicioAsync();
-        filaFiltros.Children.Add(btnTodoEjercicio);
+        filaEstado.Children.Add(btnTodoEjercicio);
 
         _filtroCentros = new FiltroMultiSeleccionControl
         {

@@ -1666,6 +1666,8 @@ public static class DispRes009 {
                                 $nav18c = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
                                 if ($nav18c.code -eq 0) {
                                     Start-Sleep -Seconds 2
+                                    $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
+                                    Save-Evidence "artifacts_0151_tree_dashboard.txt" $r.out
                                     $r = Run-Tool winapp @('ui', 'search', 'Estado del período contable', '-a', $procIdD)
                                     Save-Evidence "artifacts_0151_buscar_estado_periodo.txt" $r.out
                                     if ($r.code -eq 0) { Ok "015.1-UI 1: el dashboard muestra el selector «Estado del período contable» (período consultado)" }
