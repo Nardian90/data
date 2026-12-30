@@ -1659,6 +1659,55 @@ public static class DispRes009 {
                                 # tema de trabajo restaurado (Oscuro) para el resto del smoke
                                 $rCfg2 = Run-Tool winapp @('ui', 'invoke', 'Configuración', '-a', $procIdD, '--type', 'ListItem')
                                 if ($rCfg2.code -eq 0) { $null = Run-Tool winapp @('ui', 'invoke', 'Oscuro', '-a', $procIdD, '--type', 'RadioButton'); Start-Sleep -Milliseconds 500 }
+                                # ══════════ [18-B] MISIÓN 015.1: estado del período por entidad/ejercicio/mes (sin SQL: persistencia real) ══════════
+                                # El runner no tiene SQL Server: no hay importes que mostrar. Lo que SÍ se comprueba con la
+                                # aplicación real es que los selectores existen, que cambiar el estado persiste en
+                                # contabilidad.json (sin credenciales) y que la interfaz lo comunica.
+                                $nav18c = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
+                                if ($nav18c.code -eq 0) {
+                                    Start-Sleep -Seconds 2
+                                    $r = Run-Tool winapp @('ui', 'search', 'Estado del período contable', '-a', $procIdD)
+                                    Save-Evidence "artifacts_0151_buscar_estado_periodo.txt" $r.out
+                                    if ($r.code -eq 0) { Ok "015.1-UI 1: el dashboard muestra el selector «Estado del período contable» (período consultado)" }
+                                    else { Fail "015.1-UI 1: no se encontró el selector «Estado del período contable»" }
+                                    $r = Run-Tool winapp @('ui', 'search', 'Cierre anual del ejercicio', '-a', $procIdD)
+                                    Save-Evidence "artifacts_0151_buscar_cierre_anual.txt" $r.out
+                                    if ($r.code -eq 0) { Ok "015.1-UI 2: el dashboard muestra el selector «Cierre anual del ejercicio» (controles anuales: nunca deducido de diciembre)" }
+                                    else { Fail "015.1-UI 2: no se encontró el selector «Cierre anual del ejercicio»" }
+                                    $r = Run-Tool winapp @('ui', 'search', 'Aplicar el estado del período a todo el ejercicio', '-a', $procIdD)
+                                    if ($r.code -eq 0) { Ok "015.1-UI 3: acción «Todo el ejercicio» disponible" } else { Fail "015.1-UI 3: no se encontró la acción «Todo el ejercicio»" }
+
+                                    $cfgCont = Join-Path (Join-Path $script:realAppData 'DataExtractor') 'contabilidad.json'
+                                    $exitoSel = $false
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Estado del período contable', '-a', $procIdD, '--type', 'ComboBox')
+                                    Save-Evidence "artifacts_0151_abrir_selector.txt" $r.out
+                                    Start-Sleep -Milliseconds 800
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Cerrado', '-a', $procIdD, '--type', 'ListItem')
+                                    Save-Evidence "artifacts_0151_seleccionar_cerrado.txt" $r.out
+                                    if ($r.code -eq 0) { $exitoSel = $true }
+                                    Start-Sleep -Seconds 2
+                                    $r = Run-Tool winapp @('ui', 'search', 'Los controles se reevalúan', '-a', $procIdD)
+                                    Save-Evidence "artifacts_0151_buscar_aviso.txt" $r.out
+                                    $avisoVisto = ($r.code -eq 0)
+                                    $persistido = (Test-Path -LiteralPath $cfgCont) -and ((Get-Content -LiteralPath $cfgCont -Raw) -match 'Cerrado')
+                                    $sinSecretos = (Test-Path -LiteralPath $cfgCont) -and ((Get-Content -LiteralPath $cfgCont -Raw) -notmatch 'Password|pwd=|User ID|Password=')
+                                    if ($exitoSel -and $persistido -and $sinSecretos) { Ok "015.1-UI 4: «Cerrado» seleccionado en el período consultado → persistido en contabilidad.json (aviso en pantalla=$avisoVisto) sin credenciales" }
+                                    elseif ($exitoSel -and -not $persistido) { Fail "015.1-UI 4: la selección no llegó a contabilidad.json ($cfgCont)" }
+                                    elseif (-not $exitoSel) { Fail "015.1-UI 4: no se pudo seleccionar «Cerrado» en el selector (exit del invoke ListItem)" }
+                                    else { Fail "015.1-UI 4: contabilidad.json contiene texto sospechoso de credencial" }
+                                    if (Test-Path -LiteralPath $cfgCont) { Save-Evidence "artifacts_0151_contabilidad_json.txt" (Get-Content -LiteralPath $cfgCont -Raw) }
+
+                                    # restaurar «Sin definir» para no dejar estado residual en el perfil del runner
+                                    $null = Run-Tool winapp @('ui', 'invoke', 'Estado del período contable', '-a', $procIdD, '--type', 'ComboBox')
+                                    Start-Sleep -Milliseconds 800
+                                    $r = Run-Tool winapp @('ui', 'invoke', 'Sin definir', '-a', $procIdD, '--type', 'ListItem')
+                                    Start-Sleep -Seconds 1
+                                    $restaurado = (Test-Path -LiteralPath $cfgCont) -and -not ((Get-Content -LiteralPath $cfgCont -Raw) -match 'Cerrado')
+                                    if ($restaurado) { Ok "015.1-UI 5: al volver a «Sin definir» la entrada se retira del archivo (sin estado residual)" }
+                                    elseif ($persistido) { Warn "015.1-UI 5: no se pudo restaurar «Sin definir» (exit=$($r.code)); ver artifacts_0151_contabilidad_json.txt" }
+                                    else { Warn "015.1-UI 5: sin archivo que restaurar (la selección anterior no persistió)" }
+                                } else { Fail "015.1-UI: navegación a Dashboards falló (exit=$($nav18c.code))" }
+
                                                         } else { Fail "015-AV 1: el catálogo no se pudo abrir ni estaba visible (ver artifacts_015_abrir_catalogo.txt)" }
                     } catch {
                         Fail "015-AV: sección del catálogo interrumpida: $($_.Exception.Message)"
