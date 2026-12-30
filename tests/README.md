@@ -138,3 +138,29 @@ Evidencia de la misión 011: `artifacts/evidencias/011/` (incluye la corrida «a
   escritura atómica), clasificador empresarial con régimen, estructura del
   nomenclador (242/266, sin duplicados, sin tokens del OCR), filtro por
   centros y escape de LIKE.
+
+## 10. MISIÓN 015.1 (cierre de auditoría)
+
+- Bloque `015.1-*` (Platform.Tests, sin SQL): matriz de dictámenes por estado del período, los 12
+  escenarios sintéticos de la misión (abierto/cerrado/sin definir dentro y fuera de tolerancia,
+  datos insuficientes, control anual fuera de su período, diciembre con ejercicio abierto,
+  ejercicio cerrado, dos entidades con estados distintos, reinicio y recuperación, archivo dañado
+  o de versión futura), invariancia de importes y registros ante el estado, almacén de
+  configuración por entidad/ejercicio/mes con cierre anual e identificador estable del perfil,
+  predicado SQL de la regla 5.1 y conciliación del nomenclador (subcuentas de 421–424, descripción
+  280–289, tres regímenes alcanzables).
+- Pruebas añadidas a la fase `auditoria015` (SqlValidation):
+  - **I** regla 5.1 a tres bandas (SQL independiente con CTE + CASE ≡ `SaldoAcumulado731Async`
+    ≡ `MotorSaldos.SaldoReal`): 6 fechas × sin filtro / moneda / centro / «sin centro», con
+    cierres, ordinarios, saldo y nº de registros; el inicio histórico no cambia con los filtros;
+  - **J** detalle reconciliado de cuentas reales (470, 520, 630, 690, 731 a tres fechas y con
+    inicio configurado): Σ cierres anteriores + Σ ordinarios = saldo del motor, total de registros
+    ≡ referencia independiente, paginación completa, tipo/año/período coherentes; nominal 900·2022
+    y detalle del widget `saldo-731`;
+  - **K** registros descartados contados por registro (origen sintético `VALUES`: 9 registros en
+    8 grupos);
+  - **L** estado del período sobre la base real (725, 731 y memorándum a 2026/11 con Abierto /
+    Cerrado / Sin definir: mismas cifras, dictamen distinto; 2022/12 declarado abierto sigue
+    provisional).
+  Las referencias se clasifican en C# o con una formulación distinta de la del método verificado.
+

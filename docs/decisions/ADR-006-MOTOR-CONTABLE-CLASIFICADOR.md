@@ -81,3 +81,26 @@ significado contable (responsabilidad del propietario).
   naturaleza ni el tipo de cálculo.
 - **No se incorporaron** las «Aclaraciones generales» del Anexo (ceros a la
   izquierda prescindibles, etc.): requieren validación del propietario.
+
+## Adenda (MISIÓN 015.1): estado del período y dictámenes provisionales
+
+**Contexto.** Los controles de cumplimiento emitían «Incumple» sobre períodos todavía abiertos,
+y el detalle de una cuenta real no mostraba los cierres históricos que componen su saldo.
+
+**Decisión.**
+1. La regla 5.1 (cierres anteriores + ordinarios del ejercicio hasta el corte) se aplica también
+   en las consultas SQL del proveedor analítico, con inicio histórico efectivo parametrizado y
+   independiente de los filtros dimensionales.
+2. El detalle de una cuenta real, con cierres históricos, devuelve exactamente los registros de la
+   regla 5.1 (reconcilia con el saldo del motor). En nominales y memorándum los cierres se
+   distinguen y nunca entran en el acumulado.
+3. El estado del período (Abierto / Cerrado / Sin definir) es una **declaración explícita** del
+   responsable, por entidad, ejercicio y mes, con cierre anual explícito; no se infiere de los
+   datos ni de la fecha. Un período abierto produce dictámenes provisionales; sin definir, sin
+   dictamen. Los importes nunca dependen del estado.
+4. La configuración vive en un archivo local atómico por entidad, sin credenciales, identificada
+   por un identificador estable del perfil; la base contable de origen no se modifica.
+
+**Consecuencias.** Los evaluadores aceptan el estado como parámetro (por defecto «sin definir»: sin
+dictamen definitivo); los llamadores que evalúan un período cerrado deben declararlo. Los KPI
+operativos no se ven afectados. Las reglas contables confirmadas (5.1–5.4) no cambian.

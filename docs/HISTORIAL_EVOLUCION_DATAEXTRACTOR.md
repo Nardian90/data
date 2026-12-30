@@ -121,3 +121,25 @@
   −1 357,08, widgets 012 ≡ SQL, filtro sin centro, LIKE, inyección, catálogo).
 - **Smoke CI:** sección [18] (plantillas protegidas, duplicar, eliminación
   confirmada y recuperable, tema claro y 1366×768).
+
+## MISIÓN 015.1 — Cierre de auditoría, correcciones y validación preventiva
+
+- **Regla 5.1 en SQL:** `ProveedorAnaliticoSql` limita los ordinarios al ejercicio consultado y
+  los cierres a `[inicio efectivo, ejercicio)`; el inicio no cambia con los filtros
+  dimensionales (tampoco en el modelo en memoria, incluso si el filtro no devuelve filas).
+- **Detalle reconciliado:** una cuenta real muestra los cierres anteriores y los ordinarios hasta
+  el corte (ejercicio, período y tipo por registro); la suma de las páginas es el saldo del motor.
+  En nominales/memorándum los cierres se marcan y no forman parte del acumulado. El inicio se pasa
+  como parámetro (la subconsulta escalar dentro del `OR` costaba >72 s de CPU).
+- **Registros descartados** contados por `COUNT(*)` (registros, no grupos).
+- **Controles preventivos:** estado del período por entidad, ejercicio y mes (Abierto / Cerrado /
+  Sin definir), cierre anual explícito, dictámenes «Desviación provisional», «Dentro de tolerancia
+  (provisional)» y «Sin dictamen»; persistencia local atómica sin credenciales, con identificador
+  estable del perfil y conservación de archivos no cargables. Los importes no cambian con el estado.
+- **Nomenclador:** conciliación reproducible (`ci/nomenclador_conciliacion.py`): 242 rangos y 266
+  subcuentas coinciden con la Gaceta; corregidos la descripción de 280–289 y la cuenta matriz de
+  las seis subcuentas de 421–424; descripciones alineadas con el texto oficial.
+- **Pruebas:** `015.1-*` en Platform.Tests (42 comprobaciones, incluidos los 12 escenarios
+  sintéticos de estados) y pruebas I–L en `auditoria015` (regla 5.1 a tres bandas, detalle
+  reconciliado, registros descartados, estados sobre la base real).
+

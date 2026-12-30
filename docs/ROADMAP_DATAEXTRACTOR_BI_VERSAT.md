@@ -81,6 +81,12 @@ Leyenda de estado: **Completada** (evidencia publicada) · **En curso** ·
   atómico y recuperable; filtro «sin centro de costo»; fase de validación
   `auditoria015` (SQL directo vs sistema) — ver
   `artifacts/INFORME_AUDITORIA_015.md`.
+- **MISIÓN 015.1:** ✅ cierre de la auditoría sobre el PR #10: regla 5.1 también en
+  las consultas SQL del proveedor, detalle de cuenta real reconciliado con el saldo,
+  contador de registros descartados, controles preventivos por estado del período
+  (Abierto / Cerrado / Sin definir, por entidad, ejercicio y mes, con cierre anual
+  explícito) y nomenclador conciliado uno a uno con el Anexo 1 (242 / 266) — ver
+  `artifacts/INFORME_MISION_015_1.md`.
 - **Pendiente:** validar con el responsable contable la lectura de
   `saldo-731`, la semántica de los códigos prefijo de otros (`6991   1`,
   `6992   1`) y el régimen del nomenclador aplicable; incorporar el resto de
