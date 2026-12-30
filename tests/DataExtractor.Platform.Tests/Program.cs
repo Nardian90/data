@@ -2660,6 +2660,25 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
         && typeof(DataExtractor.Core.Contabilidad.NomencladorOficial).GetField("Cuentas")!.FieldType == typeof(IReadOnlyList<DataExtractor.Core.Contabilidad.NomencladorOficial.RangoCuenta>)
         && Lanza<NotSupportedException>(() => listaRangos[0] = listaRangos[0]));
     Check("015-H20 todas las naturalezas del nomenclador son válidas", rangos.All(r => r.Naturaleza is "Deudora" or "Acreedora" or "Mixta") && subs.All(r => r.Naturaleza is "Deudora" or "Acreedora" or "Mixta"));
+
+    // ── MISIÓN 015.1 §7: conciliación reproducible con el Anexo 1 (ci/nomenclador_conciliacion.py, Gaceta 494–507) ──
+    Check("015.1-§7 las seis subcuentas 0010–0060 pertenecen a «421 a 424 Cuentas por Pagar - Activos Fijos Tangibles» (Gaceta 501); 418–420 no tiene subcuentas",
+        new[] { "0010", "0020", "0030", "0040", "0050", "0060" }.All(c => subs.Any(s => s.Cuenta == "421" && s.Inicio == c))
+        && !subs.Any(s => s.Cuenta is "418" or "419" or "420"));
+    Check("015.1-§7 la descripción de 280–289 está completa (Gaceta 498): «Equipos por Instalar y Materiales para el Proceso Inversionista»",
+        rangos.Single(r => r.Inicio == "280").Descripcion == "Equipos por Instalar y Materiales para el Proceso Inversionista");
+    Check("015.1-§7 ninguna descripción del nomenclador conserva corruptelas del OCR (Afto, Produccién, Construccién, Ailo, Comtn)",
+        !rangos.Any(x => x.Descripcion.Contains("Afto"))
+        && !subs.Any(x => x.Descripcion.Contains("Afto") || x.Descripcion.Contains("Produccién") || x.Descripcion.Contains("Construccién") || x.Descripcion.Contains("Ailo") || x.Descripcion.Contains("Comtn"))
+        && !rangos.Any(x => x.Descripcion.Contains("Comtn") || x.Descripcion.Contains("paucipacion")));
+    int inalcanzables = 0; var ejemploInalcanzable = ""; var listaInalcanzables = new List<string>();
+    foreach (var r in rangos)
+    {
+        var motorRegimen = r.Clase.Contains("Empresas de Seguro") && !r.Clase.Contains("Excepto") ? eSeg : r.Clase.Contains("CAPITAL CONTABLE") ? eNo : eGen;
+        if (motorRegimen.DescripcionRango(r.Inicio) != r.Descripcion) { inalcanzables++; listaInalcanzables.Add(r.Inicio + " «" + r.Descripcion + "» → «" + motorRegimen.DescripcionRango(r.Inicio) + "»"); }
+    }
+    Check("015.1-§7 los tres regímenes (General, Entidades no estatales, Empresas de seguro) hacen alcanzable cada uno de los 242 rangos",
+        inalcanzables == 0 && rangos.Count == 242, $"inalcanzables={inalcanzables}: {string.Join(" · ", listaInalcanzables)}");
     Check("015-H20 clasificación 0/1-7/8/9 sin cambios (regla confirmada): 0 memorándum, 1–7 real, 8/9 nominal, 999 cierre",
         clasif015.Clasificar("0340010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Memorandum && clasif015.Clasificar("1010010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Real
         && clasif015.Clasificar("7310010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Real && clasif015.Clasificar("8100010").Tipo == DataExtractor.Core.Contabilidad.TipoCuenta.Nominal

@@ -1,4 +1,4 @@
-# Hallazgos nomenclador vs páginas originales (verificación visual, MISIÓN 015)
+# Hallazgos nomenclador vs páginas originales (verificación visual, MISIÓN 015; totales conciliados en la MISIÓN 015.1 §7)
 Pág. = página del PDF (Gaceta 494 = pág. 3 ... Gaceta 507 = pág. 16)
 
 ## Pág. 3 (Gaceta 494) — 10.1, 101–140
@@ -62,8 +62,47 @@ Pág. = página del PDF (Gaceta 494 = pág. 3 ... Gaceta 507 = pág. 16)
 - Coinciden: 50.3 826-829, 830-833; 50.4 900-905, 906-909, 910-911, 912-913, 916-921, 922; 60. 999 Resultado Mixta.
 - NO INCORPORADO: «Aclaraciones generales» 1-4 (pág. 16-17), en particular la 3: los sistemas que no admiten cero a la izquierda pueden codificar 0010 como 10.
 
-## Totales
-- Rangos en .cs: 195. Rangos omitidos confirmados visualmente: 154 (1) + 421-424 (1) + 470-479 (1) + 500 (1) + Capital Contable 613-615, 616-619, 690 (3) + 50.3 (16) + 50.4 (9) = 32 → el catálogo completo del Anexo 1 tiene 227 rangos.
-- Subcuentas en .cs: 264; omitidas 2 (264/0999, 312/0030) → 266.
-- Descripciones con error confirmado: rangos 141, 142, 501, 575, 600 (CC), 923, 928-929 (7) + subcuentas 264/0010, 264/0998, 279/0001, 300/0010, 306/0010, 310/0010, 312/0010, 700/0040, 725/0010, 725/0040, 725/0060, 726/0010, 727/0010, 728/0010 (14).
-- La documentación 014 afirma «234 rangos + 264 subcuentas = 498»; el archivo contiene 195 + 264 = 459.
+## Totales conciliados (MISIÓN 015.1 §7 — esta sección sustituye al recuento intermedio de la 015)
+La tabla completa, reproducible con `ci/nomenclador_conciliacion.py`, está en
+[`conciliacion_nomenclador.md`](conciliacion_nomenclador.md) (Página · Régimen · Código inicial · Código final ·
+Descripción · Naturaleza · Estado · Evidencia), generada comparando el commit `088239b` (MISIÓN 014), el archivo
+actual y las páginas 3–16 del PDF de la Gaceta.
+
+| Fuente | Rangos de cuenta | Subcuentas |
+|---|---:|---:|
+| Versión de la MISIÓN 014 (`088239b`) | 195 | 264 |
+| Anexo 1 de la Gaceta (páginas 494–507) | 242 | 266 |
+| Código actual | 242 | 266 |
+
+Clasificación de los 242 rangos actuales frente a la versión 014 (diff automático):
+
+| Clasificación | Rangos | Detalle |
+|---|---:|---|
+| Sin cambio | 130 | Ya existían con la misma clase y descripción |
+| Descripción o naturaleza restaurada | 65 | Ya existían; su texto se alineó con la Gaceta (7 truncadas/corruptas de la 015 + 58 alineaciones de acentos/guiones en la 015.1) |
+| Código nuevo (ausente en la 014) | 8 | 154 · 421–424 · 470–479 · 500 · 616–619 (Capital Contable) · 813–817 · 819–820 · 821–825 (Empresas de Seguro) |
+| Régimen añadido (el código ya existía en otra clase) | 39 | 17 en 30. CAPITAL CONTABLE · 13 en 50.3 y 9 en 50.4 (Empresas de Seguro) |
+| **Total añadido** | **47** | 8 códigos nuevos + 39 entradas de otro régimen |
+
+- El recuento intermedio de la 015 («32 omitidos → 227») contaba solo 24 de las 39 entradas de régimen; la
+  implementación incorporó las 39 y el archivo quedó con las 242 filas del Anexo. El PR describía «47 rangos
+  omitidos»: son 8 códigos ausentes más 39 filas de un segundo régimen para códigos que ya existían.
+- Subcuentas: 264 → 266 (264/0999 y 312/0030); 174 sin cambio, 84 con descripción o naturaleza restaurada (14 en la 015 y el resto alineado con la Gaceta en la 015.1), 6 con la cuenta matriz corregida (las de 421–424) y 2 nuevas.
+- La documentación 014 afirmaba «234 rangos + 264 subcuentas»; el archivo de la 014 contenía 195 + 264.
+
+## Correcciones de la MISIÓN 015.1 sobre el trabajo de la 015 (verificación automática completa + visual)
+- **280–289** (Gaceta 498): la descripción quedó truncada en la 015 («…para el Proceso»); el original dice
+  «Equipos por Instalar y Materiales para el Proceso Inversionista» (confirmado en la imagen de la página 498).
+- **421–424** (Gaceta 501): las seis subcuentas 0010–0060 de «Cuentas por Pagar - Activos Fijos Tangibles» figuraban
+  bajo 418 («Cuentas en Participación», que no tiene subcuentas). Corregido su cuenta matriz; confirmado en la
+  imagen de la página 501 (418 a 420 sin subcuentas; 0010–0060 bajo 421 a 424).
+- 125 descripciones alineadas con el texto oficial (solo acentos y guiones: «Participacion» → «Participación»,
+  «Estadia» → «Estadía», etc.) y 4 corruptelas OCR corregidas que la 015 no había detectado: 332/0040
+  «Construccién», 700/0010 «Afto», 700/0050 y 725/0050 «Produccién».
+- Resultado de la comparación automática completa: **242/242 rangos y 266/266 subcuentas coinciden con el Anexo 1**
+  en códigos, clase/régimen, descripción y naturaleza; 0 filas de la Gaceta sin entrada en el código.
+- Las pruebas `015.1-§7` de `tests/DataExtractor.Platform.Tests` fijan estas correcciones y comprueban que los
+  tres regímenes hacen alcanzable cada rango.
+- «Aclaraciones generales» 1–4 (Gaceta 507): siguen documentadas y NO incorporadas como regla (pendiente de
+  validación del responsable contable); en particular la 3: los sistemas que no admiten cero a la izquierda
+  pueden codificar 0010 como 10.

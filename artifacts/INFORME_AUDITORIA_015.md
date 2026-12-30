@@ -85,7 +85,7 @@ Método: inspección de las referencias entre proyectos y del código fuente (gr
 
 | Tipo | Nº | Ejemplo | Acción |
 |---|---|---|---|
-| **Error confirmado** (el OCR omitió una fila que está en la página) | 47 rangos + 2 subcuentas | rangos 154, 421–424, 470–479, 500, 613–699 (Capital Contable), 813–873 y 914–953 (Empresas de Seguro); subcuentas `264/0999`, `312/0030` | Incorporados con el texto de la página |
+| **Error confirmado** (el OCR omitió una fila que está en la página) | 47 rangos + 2 subcuentas (precisión 015.1: 8 códigos nuevos + 39 entradas del segundo régimen) | códigos nuevos 154, 421–424, 470–479, 500, 616–619, 813–817, 819–820, 821–825; régimen añadido 613–699 (Capital Contable) y 835–953 (Empresas de Seguro); subcuentas `264/0999`, `312/0030` | Incorporados con el texto de la página; conciliación reproducible en `artifacts/evidencias/015/conciliacion_nomenclador.md` |
 | **Error confirmado** (descripción truncada o corrompida por el OCR) | 21 descripciones | «Participación de Reaseguradores por Siniestros» (sin «Pendientes»), «Saldo al Inicio del Ailo/Afilo/Afio/Anio» (×7), «Disminucioén», «Patrimonio y Fondo Comtn» | Restauradas con el texto de la página |
 | **Diferencia de interpretación** (la página define dos regímenes con códigos compartidos; el archivo solo tenía uno) | 2 clases | 30. PATRIMONIO NETO (estatal) / 30. CAPITAL CONTABLE (no estatal); 50.1–50.2 «Excepto Empresas de Seguro» / 50.3–50.4 «Empresas de Seguro» | Se conservan **ambos**; la capa empresarial elige el régimen (`RegimenNomenclador`). El régimen **no** altera la naturaleza ni el tipo de cálculo (prueba `015-H20`) |
 | **Diferencia de interpretación** (texto literal de la página que parece truncado pero no lo es) | 1 | 291 «Compra de Activos Fijos Tangibles de Uso» — verificado en la imagen de la página 7: el original dice exactamente eso | Sin cambio |
@@ -94,7 +94,7 @@ Método: inspección de las referencias entre proyectos y del código fuente (gr
 | **Información no verificable** | «Aclaraciones generales» del Anexo (págs. 16–17) | p. ej. «los ceros a la izquierda pueden omitirse» (0010 ↔ 10) | Documentadas, **no incorporadas** al clasificador (requieren decisión del propietario) |
 | **Diferencia de interpretación** (fuera del Anexo) | cuentas de memorándum (prefijo 0) | no figuran en el Anexo 1; su tratamiento viene de la regla confirmada por el responsable (014 §3.1) | Sin cambio; documentado en la cabecera |
 
-**Conteos:** antes 195 rangos / 264 subcuentas (la documentación afirmaba 234); ahora **242 / 266**, sin duplicados y sin tokens corruptos del OCR (pruebas `015-H20`). Las listas oficiales son de solo lectura real (`IReadOnlyList` sobre `Array.AsReadOnly`: escribir lanza, prueba `015-H22`).
+**Conteos:** antes 195 rangos / 264 subcuentas (la documentación afirmaba 234); ahora **242 / 266**, sin duplicados y sin tokens corruptos del OCR (pruebas `015-H20`). La conciliación de la MISIÓN 015.1 §7 confirmó los 242/266 contra el Anexo 1 y corrigió además la descripción de 280–289, la cuenta matriz de las seis subcuentas de 421–424 (figuraban bajo 418), 125 descripciones sin acentos y 4 corruptelas OCR adicionales. Las listas oficiales son de solo lectura real (`IReadOnlyList` sobre `Array.AsReadOnly`: escribir lanza, prueba `015-H22`).
 
 **El clasificador empresarial permanece independiente** (`ClasificadorEmpresarial` en JSON, con precedencia sobre el oficial y sin mezclarse con él).
 
@@ -155,7 +155,7 @@ Formato: severidad · causa raíz · reproducción · solución · prueba de reg
 |---|---|---|---|
 | H-14 | El Id de un componente/plantilla se concatenaba a una ruta sin validar (`..\..\x`) | `IdSeguro` (≤ 64 chars, letras/dígitos/`-`/`_`) | `015-H14` (3) |
 | H-15 | Comodines de LIKE (`%`, `_`, `[`) en un prefijo ampliaban la selección; el detalle no recortaba espacios como el modelo | `PrefijoSeguro` (letras/dígitos/espacios) y `EscaparLike` con `ESCAPE '\'` | `015-H15`; fase SQL («10%», «10_», «10[» → 0 filas) |
-| H-20 | Nomenclador incompleto (ver §3) | 47 rangos, 2 subcuentas, 21 descripciones, regímenes | `015-H20` (11) |
+| H-20 | Nomenclador incompleto (ver §3) | 47 rangos (8 códigos + 39 de otro régimen), 2 subcuentas, 21 descripciones, regímenes; conciliado en 015.1 §7 | `015-H20` (11), `015.1-§7` (4) |
 | H-21 | `Clasificar("")` lanzaba excepción | `Desconocida`; `De("")` lanza `ArgumentException` explícita | `015-H21` (2) |
 | H-22 | Las listas oficiales eran arrays mutables | Solo lectura real | `015-H22` |
 | H-23 | La tolerancia se analizaba con una sola cultura | CurrentCulture y luego Invariant; inválida → aviso, no se guarda | revisión de código |

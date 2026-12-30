@@ -112,7 +112,8 @@
   KPI sin datos mostrado como 0,00, operando sin datos tratado como cero,
   frecuencia anual evaluada en cualquier mes, filas sin centro de costo no
   seleccionables, comodines de LIKE y rutas por Id sin validar, nomenclador
-  con 47 rangos y 2 subcuentas omitidos y 21 descripciones truncadas.
+  con 8 códigos nuevos y 39 entradas de otro régimen ausentes (47 rangos), 2 subcuentas
+  omitidas y 21 descripciones truncadas (conciliación exacta en la MISIÓN 015.1 §7).
 - **Pruebas:** bloque `015-*` en Platform.Tests (59 comprobaciones sintéticas)
   y fase `auditoria015` en SqlValidation (15 comprobaciones contra la base
   real con SQL directo: reales 9/9, nominales 6/6, inicio histórico

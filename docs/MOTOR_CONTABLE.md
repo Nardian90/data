@@ -35,9 +35,13 @@ fuente (otra base compatible) = implementar otro cargador que produzca
 cuenta y 266 subcuentas** de uso obligatorio del Anexo 1 de la Resolución
 494/2016 del MFP (GOC-2016-977-EX39). Procedencia: OCR de la Gaceta
 (misión 014) **corregido página a página contra el original** (páginas 3–16
-del PDF) en la auditoría MISIÓN 015: se incorporaron 47 rangos y 2 subcuentas
-que el OCR había omitido y se restauraron 21 descripciones truncadas o
-corruptas. Listas de solo lectura (`IReadOnlyList` no mutable) y versionadas
+del PDF) en la auditoría MISIÓN 015 y conciliado uno a uno con el Anexo 1 en la
+MISIÓN 015.1 §7 (`ci/nomenclador_conciliacion.py`, evidencia en
+`artifacts/evidencias/015/conciliacion_nomenclador.md`): 242 rangos y 266 subcuentas
+coinciden con la Gaceta; respecto de la versión 014 se incorporaron 8 códigos nuevos y
+39 entradas del segundo régimen (Capital Contable / Empresas de Seguro), 2 subcuentas
+nuevas, 6 subcuentas con la cuenta matriz corregida (421–424) y todas las descripciones
+reproducen el texto oficial. Listas de solo lectura (`IReadOnlyList` no mutable) y versionadas
 (`Version = "494/2016"`). El Anexo 1 define dos regímenes que comparten
 códigos (PATRIMONIO NETO estatal / CAPITAL CONTABLE no estatal, y 50.1–50.2
 «Excepto Empresas de Seguro» / 50.3–50.4 «Empresas de Seguro»): el régimen
