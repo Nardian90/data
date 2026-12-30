@@ -9,6 +9,8 @@ Cada versión estable se etiqueta en Git como `vMAJOR.MINOR.PATCH` y, opcionalme
 
 ### Añadido
 
+- Especificación técnica del dominio **Fichas de Costo** en `docs/fichas-costo/` y decisiones `ADR-FC-001`…`ADR-FC-008` (MISIÓN 002): arquitectura y modelo de dominio, motor de cálculo decimal, lenguaje de fórmulas con gramática EBNF, persistencia documental JSON, contratos C#, arquitectura WPF, fronteras con otros dominios, estrategia de pruebas y roadmap. Solo documentación; sin cambios funcionales.
+
 - Integración de la **solución real** de DataExtractor en `src/`: aplicación WPF `DataExtractor.App` (`net10.0-windows`) y núcleo `DataExtractor.Core` (`net10.0`), con solución `DataExtractor.slnx` y `Directory.Build.props` (`EnableWindowsTargeting`).
 - Suite de pruebas automatizada `tests/DataExtractor.Tests` (52 comprobaciones, bloques T1–T13) con **credenciales externalizadas**: cadena de conexión por variable de entorno `DATAEXTRACTOR_TEST_CS` y valores de referencia en `oracle.local.json` (no versionado, plantilla `oracle.example.json` incluida).
 - Consultas SQL reales en `sql/` (vales de salida, catálogos, diagnóstico), idénticas a las que ejecuta la aplicación.
