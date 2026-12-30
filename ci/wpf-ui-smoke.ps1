@@ -1666,6 +1666,9 @@ public static class DispRes009 {
                                 $nav18c = Run-Tool winapp @('ui', 'invoke', 'Dashboards', '-a', $procIdD, '--type', 'ListItem')
                                 if ($nav18c.code -eq 0) {
                                     Start-Sleep -Seconds 2
+                                    # el catálogo abierto por [18] sigue superpuesto a la vista: se cierra con «Volver al dashboard»
+                                    $null = Run-Tool winapp @('ui', 'invoke', [char]0x2190 + ' Volver al dashboard', '-a', $procIdD, '--type', 'Button')
+                                    Start-Sleep -Seconds 2
                                     $r = Run-Tool winapp @('ui', 'inspect', '-a', $procIdD, '--depth', '7')
                                     Save-Evidence "artifacts_0151_tree_dashboard.txt" $r.out
                                     $r = Run-Tool winapp @('ui', 'search', 'Estado del período contable', '-a', $procIdD)
