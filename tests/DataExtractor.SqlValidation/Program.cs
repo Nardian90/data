@@ -2085,7 +2085,7 @@ FROM k WHERE tipo IS NOT NULL GROUP BY tipo";
             && detProv470.TotalFilas > 0;
         if (exactasJ == totalJ && nomOk && provOk)
             Ok($"PRUEBA J (015.1 §4 · detalle reconciliado): {exactasJ}/{totalJ} casos — Σ cierres anteriores + Σ ordinarios del ejercicio = saldo del motor, total de registros ≡ referencia independiente y paginación completa; p. ej. {detJ[4]} · {detJ[1]} · {detJ[15]} · nominal 900·2022: {nomJ.TotalFilas} registros con cierres del ejercicio marcados como tales (no forman parte del acumulado) · detalle del widget saldo-731 a 2026/11: {detProv731.TotalFilas} registros ≡ SQL");
-        else Fail($"PRUEBA J: {exactasJ}/{totalJ} — {falloJ} · nominal ok={nomOk} ({nomJ.TotalFilas} vs {refNomJ["n"]}) · proveedor ok={provOk} ({detProv731.TotalFilas} vs {refProvJ["n"]}; 470 {detProv470.TotalFilas} vs {refProv470["n"]})");
+        else Fail($"PRUEBA J: {exactasJ}/{totalJ} — {falloJ} · nominal ok={nomOk} ({nomJ.TotalFilas} vs {refNomJ["n"]}) · proveedor ok={provOk} ({detProv731.TotalFilas} vs {refProvJ["n"]}; 470 {detProv470.TotalFilas} vs {refProv470["n"]}; éxito {detProv731.Exito}/{detProv470.Exito}; error «{detProv731.Error} {detProv470.Error}»)");
     }
 
     // ── PRUEBA K (§5) — contador de registros descartados: cuenta REGISTROS, no grupos (origen sintético con VALUES) ──

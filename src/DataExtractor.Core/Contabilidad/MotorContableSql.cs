@@ -133,8 +133,8 @@ GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int, [Año]),
             });
             if (ej < inicio) inicio = ej;
         }
-        if (movimientos.Count == 0) inicio = 0;
-        else if (inicioSinFiltros is { } i0) inicio = i0; // filtros dimensionales: el inicio es el de la entidad, no el del subconjunto
+        if (movimientos.Count == 0 && inicioSinFiltros is null) inicio = 0;
+        else if (inicioSinFiltros is { } i0) inicio = i0; // filtros dimensionales: el inicio es el de la entidad, incluso sin filas
         return new DatosContables { Movimientos = movimientos, InicioHistorico = inicio, RegistrosIgnorados = ignorados };
     }
 
@@ -177,8 +177,11 @@ GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int, [Año]),
         }
         else
         {
+            // Sin reconciliación (nominales, memorándum o sin cierres): TODOS los registros del ejercicio hasta el mes
+            // de corte — no solo el mes seleccionado — (MISIÓN 015.1 §5.2: el detalle debe cubrir el período que
+            // acumula el componente). Los cierres entran solo si se piden, marcados como «Cierre de ejercicio».
             if (ejercicio.HasValue) { pred.Add("TRY_CONVERT(int, [Año]) = @ej"); pars["@ej"] = ejercicio.Value; }
-            if (mes.HasValue) { pred.Add("[Mes.] = @mes"); pars["@mes"] = mes.Value; }
+            if (mes.HasValue) { pred.Add("[Mes.] <= @mes"); pars["@mes"] = mes.Value; }
             if (!incluirCierres) pred.Add("[Mes] <> 'Cierre de Ejercicio'");
             tipoRegistro = "CASE WHEN [Mes] = 'Cierre de Ejercicio' THEN N'Cierre de ejercicio' ELSE N'Movimiento ordinario' END";
         }
