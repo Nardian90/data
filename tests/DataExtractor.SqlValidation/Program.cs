@@ -2106,13 +2106,15 @@ FROM k WHERE tipo IS NOT NULL GROUP BY tipo";
         await using var cnK = new Microsoft.Data.SqlClient.SqlConnection(Cs());
         await cnK.OpenAsync(ct15);
         var modeloK = await DataExtractor.Core.Contabilidad.MotorContableSql.LeerModeloAsync(cnK, DataExtractor.Core.Contabilidad.MotorContableSql.SqlCarga(origenK, ""), new Dictionary<string, object?>(), 90, ct15);
-        // esperado por construcción: 2 registros válidos (10,00 + 5,00) y 8 descartados en 7 grupos
-        // (2 en un mismo grupo de año no numérico, 1 de año NULL, 5 de cuenta nula)
-        var gruposInvalidosK = await DirectoAsync(Cs(), $"SELECT COUNT(*) g FROM (SELECT LTRIM(RTRIM([Cuenta])) c, TRY_CONVERT(int,[Año]) a FROM {origenK} GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int,[Año])) q WHERE c IS NULL OR a IS NULL", null, 90);
-        bool okK = modeloK.RegistrosIgnorados == 8 && modeloK.Movimientos.Count == 2 && modeloK.Movimientos.Sum(x => x.Importe) == 15m
-            && modeloK.InicioHistorico == 2024 && Convert.ToInt64(gruposInvalidosK[0]["g"]) == 7;
-        if (okK) Ok($"PRUEBA K (015.1 §5 · registros descartados): el modelo informa {modeloK.RegistrosIgnorados} REGISTROS omitidos (no 7 grupos): 2 en un grupo de año no numérico, 1 de año NULL y 5 de cuenta nula; los 2 válidos suman {modeloK.Movimientos.Sum(x => x.Importe):N2} · base real: {datos15.RegistrosIgnorados} descartados");
-        else Fail($"PRUEBA K: ignorados {modeloK.RegistrosIgnorados} (esperado 8), movimientos {modeloK.Movimientos.Count} (esperado 2), suma {modeloK.Movimientos.Sum(x => x.Importe)} (esperado 15), inicio {modeloK.InicioHistorico}");
+        // esperado por construcción: 2 registros válidos (10,00 + 5,00) y 9 descartados en 8 grupos
+        // (año no numérico: 2 en un mismo grupo + 1 en otro; año NULL: 1; cuenta nula: 5 grupos de 1 registro)
+        var gruposInvalidosK = await DirectoAsync(Cs(), $"SELECT COUNT(*) g FROM (SELECT LTRIM(RTRIM([Cuenta])) c, TRY_CONVERT(int,[Año]) a, [Mes.] m FROM {origenK} GROUP BY LTRIM(RTRIM([Cuenta])), TRY_CONVERT(int,[Año]), [Mes.]) q WHERE c IS NULL OR a IS NULL", null, 90);
+        var registrosInvalidosK = await DirectoAsync(Cs(), $"SELECT COUNT(*) n FROM {origenK} WHERE LTRIM(RTRIM([Cuenta])) IS NULL OR TRY_CONVERT(int, [Año]) IS NULL", null, 90);
+        long gruposK = Convert.ToInt64(gruposInvalidosK[0]["g"]), registrosK = Convert.ToInt64(registrosInvalidosK[0]["n"]);
+        bool okK = registrosK == 9 && gruposK == 8 && modeloK.RegistrosIgnorados == registrosK && modeloK.RegistrosIgnorados != gruposK
+            && modeloK.Movimientos.Count == 2 && modeloK.Movimientos.Sum(x => x.Importe) == 15m && modeloK.InicioHistorico == 2024;
+        if (okK) Ok($"PRUEBA K (015.1 §5 · registros descartados): el modelo informa {modeloK.RegistrosIgnorados} REGISTROS omitidos en {gruposK} grupos (no {gruposK}): 3 con año no numérico (2 en un mismo grupo), 1 de año NULL y 5 de cuenta nula; los 2 válidos suman {modeloK.Movimientos.Sum(x => x.Importe):N2} · base real: {datos15.RegistrosIgnorados} descartados");
+        else Fail($"PRUEBA K: ignorados {modeloK.RegistrosIgnorados} (esperado {registrosK} registros / {gruposK} grupos), movimientos {modeloK.Movimientos.Count} (esperado 2), suma {modeloK.Movimientos.Sum(x => x.Importe)} (esperado 15), inicio {modeloK.InicioHistorico}");
     }
 
     // ── PRUEBA L (§6) — estado del período sobre la base REAL: los importes no cambian; solo el dictamen ──
@@ -2126,14 +2128,17 @@ FROM k WHERE tipo IS NOT NULL GROUP BY tipo";
             foreach (var ep in new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido })
             {
                 combinaciones++;
-                var r = ev15.EvaluarCuadreIndividual(cuadre710L, datos15, 2026, 11, ep).First(x => x.Cuenta == cuenta).Resultado;
+                var filaL = ev15.EvaluarCuadreIndividual(cuadre710L, datos15, 2026, 11, ep).FirstOrDefault(x => x.Cuenta == cuenta);
+                if (filaL.Resultado is null) { combinaciones++; falloL ??= $"{cuenta}: ausente de la base (no se puede evaluar el estado del período sobre datos reales)"; continue; }
+                var r = filaL.Resultado;
                 if (r.Obtenido == esperado && r.Diferencia == esperado && r.Esperado == 0m && r.EstadoPeriodo == ep && r.Detalle.Count == 1 && r.Detalle[0].Valor == esperado) exactas++;
                 else falloL ??= $"{cuenta} · {ep}: obtenido {r.Obtenido} diferencia {r.Diferencia} esperado {r.Esperado} estado {r.Estado}";
                 estados.Add(r.Estado);
             }
             if (!estados.SequenceEqual(new[] { DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional, DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple, DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion }))
                 falloL ??= $"{cuenta}: estados {string.Join(",", estados)}";
-            detL.Add($"{cuenta} = {esperado:N2} → abierto «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[0])}» · cerrado «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[1])}» · sin definir «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[2])}»");
+            if (estados.Count == 3)
+                detL.Add($"{cuenta} = {esperado:N2} → abierto «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[0])}» · cerrado «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[1])}» · sin definir «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(estados[2])}»");
         }
         var memoEstados = new List<DataExtractor.Core.Contabilidad.EstadoCuadre>();
         foreach (var ep in new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido })
@@ -2151,7 +2156,7 @@ FROM k WHERE tipo IS NOT NULL GROUP BY tipo";
         if (memo22Abierto.Obtenido == 0m && memo22Abierto.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional && memo22Cerrado.Obtenido == 0m && memo22Cerrado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple) exactas++;
         else falloL ??= $"memorándum 2022/12: abierto {memo22Abierto.Estado}/{memo22Abierto.Obtenido}, cerrado {memo22Cerrado.Estado}/{memo22Cerrado.Obtenido}";
         // KPI: sin estado de período (no hay dictamen que suavizar) — el valor es el mismo con cualquier configuración.
-        var kpiL = ev15.EvaluarKpi(DataExtractor.Core.Contabilidad.CatalogoComponentes.PlantillasSistema().First(c => c.Id == "ventas-900"), datos15, 2026, 11);
+        var kpiL = ev15.EvaluarKpi(DataExtractor.Core.Contabilidad.CatalogoComponentes.PlantillasSistema().First(c => c.Id == "kpi-900"), datos15, 2026, 11);
         if (kpiL.Valor is not null) detL.Add($"KPI ventas-900 · 2026/11 = {kpiL.Valor:N2} (sin dictamen: no depende del estado)");
         if (exactas == combinaciones && falloL is null)
             Ok($"PRUEBA L (015.1 §6 · estado del período en la base real · 2026/11): {exactas}/{combinaciones} — {string.Join(" · ", detL)} · memorándum −1 357,08 → «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(memoEstados[0])}» / «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(memoEstados[1])}» / «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(memoEstados[2])}» · 2022/12 declarado abierto = «{DataExtractor.Core.Contabilidad.PeriodoContable.Etiqueta(memo22Abierto.Estado)}» (no se deduce el cierre de los datos)");
