@@ -267,13 +267,16 @@ public sealed class EvaluadorComponentes
     }
 
     /// <summary>Evalúa un cuadre AGREGADO: Σ(signo · valor del selector) = 0 dentro de la tolerancia.</summary>
-    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido)
+    public ResultadoCuadre EvaluarCuadre(ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido, EstadoPeriodo? estadoAnual = null)
     {
         if (c.Tipo != TipoComponente.Cuadre || c.Expresion is not { Count: > 0 })
             return new ResultadoCuadre { Estado = EstadoCuadre.ErrorCalculo, Error = "El componente no es un cuadre con expresión." };
         // MISIÓN 015: la frecuencia configurada se aplica (antes «Al cierre del año» se evaluaba en cualquier mes).
         if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && mes < 12)
             return new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre de cierre anual: se evalúa en diciembre.", Detalle = new List<DetalleOperando>() };
+        // MISIÓN 015.1 §6.1: un control ANUAL se dictamina con el estado del CIERRE ANUAL declarado para el ejercicio
+        // (nunca con el del mes de diciembre ni con el del período consultado).
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && estadoAnual is { } anual) estadoPeriodo = anual;
         try
         {
             decimal total = 0m;
@@ -316,7 +319,7 @@ public sealed class EvaluadorComponentes
     /// Cada cuenta se evalúa por separado: si 731 cumple y 725 incumple, ambos
     /// resultados se devuelven separados (jamás una suma global).</summary>
     public List<(string Cuenta, ResultadoCuadre Resultado)> EvaluarCuadreIndividual(
-        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido)
+        ComponenteAnalitico c, DatosContables datos, int ejercicio, int mes, EstadoPeriodo estadoPeriodo = EstadoPeriodo.Desconocido, EstadoPeriodo? estadoAnual = null)
     {
         var resultados = new List<(string, ResultadoCuadre)>();
         if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && mes < 12)
@@ -324,6 +327,7 @@ public sealed class EvaluadorComponentes
             resultados.Add(("", new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre de cierre anual: se evalúa en diciembre." }));
             return resultados;
         }
+        if (c.Frecuencia == FrecuenciaEvaluacion.AlCierreDelAnio && estadoAnual is { } anual) estadoPeriodo = anual; // MISIÓN 015.1 §6.1
         if (c.RangoDesde is null || c.RangoHasta is null)
         {
             resultados.Add(("", new ResultadoCuadre { Estado = EstadoCuadre.NoAplicable, Error = "Cuadre individual sin rango configurado." }));

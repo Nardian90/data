@@ -15,6 +15,11 @@ public sealed class ConnectionProfile
     public int CommandTimeoutSeconds { get; set; } = 90;
     public bool IsProtected { get; set; } = true;    // false SOLO en datos legados antiguos; desde 007/008 ya no se escribe false
 
+    /// <summary>Identificador local estable del perfil (GUID generado por la aplicación al guardarlo; MISIÓN 015.1 §6.2).
+    /// Permite asociar configuración —p. ej. el estado de cierre de los períodos— sin depender del nombre visible ni de
+    /// servidor/base, y sin contener ningún secreto. Los perfiles antiguos lo reciben en su primer guardado.</summary>
+    public string? LocalId { get; set; }
+
     /// <summary>
     /// REMEDIACIÓN 009 — copia completa del perfil. La vista trabaja SIEMPRE sobre un
     /// clon: la política y el cifrado se aplican a la copia, y solo si la persistencia

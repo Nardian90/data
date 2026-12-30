@@ -2808,8 +2808,8 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
         storeCfg3.FijarEstadoEjercicio(claveCfg, 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
         var textoCfg = File.ReadAllText(rutaCfg);
         Check("015.1-config: la entidad se identifica por nombre|servidor|base — nunca por usuario o contraseña, que no aparecen en el archivo",
-            claveCfg == "Entidad|SRV|PacoCabrera" && !claveCfg.Contains("usuario_secreto") && !claveCfg.Contains("blob_secreto")
-            && !textoCfg.Contains("usuario_secreto") && !textoCfg.Contains("blob_secreto") && textoCfg.Contains("\"Esquema\": 1"));
+            claveCfg == "n:Entidad|SRV|PacoCabrera" && !claveCfg.Contains("usuario_secreto") && !claveCfg.Contains("blob_secreto")
+            && !textoCfg.Contains("usuario_secreto") && !textoCfg.Contains("blob_secreto") && textoCfg.Contains("\"Esquema\": 2"));
         File.WriteAllText(rutaCfg, "{\"Esquema\":99,\"Entidades\":{\"A\":{\"InicioHistorico\":2001}}}");
         var storeFuturo = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg);
         Check("015.1-config: esquema posterior no soportado → UltimoError, configuración vacía y archivo original intacto",
@@ -2829,6 +2829,94 @@ Console.WriteLine("\n════ MISIÓN 015 — AUDITORÍA: motor contable, je
             new DataExtractor.Core.Services.ConfiguracionContableStore(rutaAnidada).EstadoEjercicio("k", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto && Directory.GetFiles(Path.GetDirectoryName(rutaAnidada)!).Length == 1);
     }
     finally { try { Directory.Delete(dirCfg, true); } catch { } }
+
+    // ── §6.1/§6.2: estado por ENTIDAD, EJERCICIO y PERÍODO; cierre anual explícito; identificador estable del perfil ──
+    var dirCfg2 = Path.Combine(Path.GetTempPath(), "dataextractor-0151-cfg2-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var rutaCfg2 = Path.Combine(dirCfg2, "contabilidad.json");
+        var st = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg2);
+        // escenario del ejemplo de la misión: enero…octubre cerrados, noviembre abierto, diciembre sin definir (2026)
+        for (var m = 1; m <= 10; m++) st.FijarEstadoPeriodo("E1", 2026, m, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        st.FijarEstadoPeriodo("E1", 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        var st2 = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg2);   // «reinicio de la aplicación»
+        Check("015.1-§6.1 escenario 11 (reinicio): enero…octubre 2026 cerrados, noviembre abierto y diciembre sin definir se recuperan del disco",
+            st2.EstadoDelPeriodo("E1", 2026, 10) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado
+            && st2.EstadoDelPeriodo("E1", 2026, 11) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto
+            && st2.EstadoDelPeriodo("E1", 2026, 12) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            && st2.EstadoDelPeriodo("E1", 2025, 11) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido && st2.UltimoError is null);
+        // prioridad: el estado del mes sobre el del ejercicio; «sin definir» en el mes vuelve al del ejercicio
+        st2.FijarEstadoEjercicio("E2", 2025, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        st2.FijarEstadoPeriodo("E2", 2025, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        var st3 = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg2);
+        Check("015.1-§6.1 prioridad: el estado propio del mes prevalece sobre el del ejercicio; sin estado propio se aplica el del ejercicio",
+            st3.EstadoDelPeriodo("E2", 2025, 6) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto
+            && st3.EstadoDelPeriodo("E2", 2025, 7) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        st3.FijarEstadoPeriodo("E2", 2025, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+        Check("015.1-§6.1 «sin definir» en un mes retira su entrada propia y vuelve a aplicarse la del ejercicio",
+            st3.EstadoDelPeriodo("E2", 2025, 6) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        st3.FijarEstadoPeriodo("E2", 2025, 6, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        st3.FijarEstadoEjercicio("E2", 2025, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);   // «Todo el ejercicio»
+        Check("015.1-§6.1 «Todo el ejercicio» fija el mismo estado en los doce meses (retira las entradas propias)",
+            Enumerable.Range(1, 12).All(m => st3.EstadoDelPeriodo("E2", 2025, m) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado));
+        // cierre anual: explícito; nunca el estado de diciembre
+        st3.FijarEstadoPeriodo("E1", 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        Check("015.1-§6.1 el cierre anual nunca se deduce del mes de diciembre: con diciembre cerrado y sin cierre anual declarado, 2026 sigue «sin definir»",
+            st3.EstadoAnual("E1", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+        st3.FijarCierreAnual("E1", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        Check("015.1-§6.1 cierre anual declarado «abierto» para 2026 aunque diciembre esté cerrado (explícito, independiente)",
+            st3.EstadoAnual("E1", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto && st3.EstadoDelPeriodo("E1", 2026, 12) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        st3.FijarCierreAnual("E1", 2026, DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido);
+        Check("015.1-§6.1 sin cierre anual declarado se toma el del ejercicio entero (si existe) o «sin definir»",
+            st3.EstadoAnual("E1", 2026) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            && st3.EstadoAnual("E2", 2025) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+        // esquema 1 → 2: un archivo de la versión anterior (solo ejercicio) se lee sin perder nada
+        File.WriteAllText(rutaCfg2, "{\"Esquema\":1,\"Entidades\":{\"V\":{\"InicioHistorico\":2019,\"EstadosEjercicios\":{\"2024\":\"Cerrado\"}}}}");
+        var stMigra = new DataExtractor.Core.Services.ConfiguracionContableStore(rutaCfg2);
+        stMigra.FijarEstadoPeriodo("V", 2024, 5, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+        Check("015.1-§6.2 compatibilidad: un archivo de esquema 1 se migra sin pérdida (inicio, ejercicio cerrado) y se reescribe como esquema 2",
+            stMigra.UltimoError is null && stMigra.InicioHistorico("V") == 2019 && stMigra.EstadoDelPeriodo("V", 2024, 5) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto
+            && stMigra.EstadoDelPeriodo("V", 2024, 6) == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado && File.ReadAllText(rutaCfg2).Contains("\"Esquema\": 2"));
+        // identificador estable del perfil
+        var pSinId = new DataExtractor.Core.Models.ConnectionProfile { Name = "Entidad", Server = "SRV", Database = "PacoCabrera", SqlUser = "u", EncryptedPassword = "x" };
+        var pConId = new DataExtractor.Core.Models.ConnectionProfile { Name = "Entidad", Server = "SRV", Database = "PacoCabrera", LocalId = "abc123" };
+        var pRenombrado = new DataExtractor.Core.Models.ConnectionProfile { Name = "Otro nombre", Server = "SRV2", Database = "Otra", LocalId = "abc123" };
+        Check("015.1-§6.2 clave de entidad: usa el identificador local estable si existe (sobrevive a renombrar) y nunca solo el nombre visible",
+            DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(pConId) == "id:abc123"
+            && DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(pRenombrado) == "id:abc123"
+            && DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(pSinId) == "n:Entidad|SRV|PacoCabrera"
+            && !DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(pSinId).Contains("|u|"));
+        var dirPerfiles = Path.Combine(dirCfg2, "perfiles");
+        var storePerfiles = new DataExtractor.Core.Services.ConnectionProfileStore(dirPerfiles);
+        var listaP = storePerfiles.Load();
+        storePerfiles.Save(listaP);
+        var idPrimerGuardado = storePerfiles.Load().Select(x => x.LocalId).ToList();
+        storePerfiles.Save(storePerfiles.Load());
+        var idSegundoGuardado = storePerfiles.Load().Select(x => x.LocalId).ToList();
+        Check("015.1-§6.2 el guardado de perfiles asigna un identificador local estable (GUID) a los perfiles sin él y lo conserva",
+            idPrimerGuardado.Count > 0 && idPrimerGuardado.All(x => Guid.TryParse(x, out _)) && idPrimerGuardado.SequenceEqual(idSegundoGuardado));
+    }
+    finally { try { Directory.Delete(dirCfg2, true); } catch { } }
+
+    // ── §6.5 escenarios 8–10 con datos sintéticos: el control ANUAL usa el cierre anual declarado; dos entidades ──
+    var rAnualDicAbierto = ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    var rAnualDicCerrado = ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    var rAnualSinAnual = ev015.EvaluarCuadre(cuadreAnualPeriodo, dp, 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    var cuadreIndividualAnual = cuadreIndividualPeriodo.Clonar("ind-anual"); cuadreIndividualAnual.Frecuencia = DataExtractor.Core.Contabilidad.FrecuenciaEvaluacion.AlCierreDelAnio;
+    var rAnualIndividual = ev015.EvaluarCuadreIndividual(cuadreIndividualAnual, dp, 2026, 12, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    Check("015.1-§6.5 escenario 8 (diciembre con el ejercicio todavía abierto): el control anual se dictamina como provisional aunque diciembre esté cerrado",
+        rAnualDicAbierto.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional && rAnualDicAbierto.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto
+        && rAnualIndividual.Count > 0 && rAnualIndividual.All(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional));
+    Check("015.1-§6.5 escenario 9 (ejercicio cerrado explícitamente): el control anual emite dictamen definitivo con el cierre anual declarado",
+        rAnualDicCerrado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple && rAnualDicCerrado.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado
+        && rAnualDicCerrado.Obtenido == rAnualDicAbierto.Obtenido);
+    Check("015.1-§6.5 sin cierre anual declarado el control anual usa el estado del período indicado por el llamador",
+        rAnualSinAnual.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional && rAnualSinAnual.EstadoPeriodo == DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    var rEntidadCerrada = ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado);
+    var rEntidadAbierta = ev015.EvaluarCuadre(cuadrePeriodo, dp, 2026, 11, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto);
+    Check("015.1-§6.5 escenario 10 (dos entidades, mismo mes, estados distintos): mismos importes; dictamen definitivo en una y provisional en la otra",
+        rEntidadCerrada.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple && rEntidadAbierta.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional
+        && Huella(rEntidadCerrada) == Huella(rEntidadAbierta) && rEntidadCerrada.Diferencia == 2m);
 
     // ── Regla 5.1 en el proveedor SQL: cierres [inicio, ej) ∪ ordinarios (ej, mes ≤ corte); sin años fijos ──
     var campoRegla = typeof(DataExtractor.Core.Analytics.ProveedorAnaliticoSql).GetField("HastaCorteRegla51", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);

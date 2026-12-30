@@ -103,23 +103,34 @@ public partial class DashboardsView : UserControl
         }
     }
 
-    /// <summary>Configuración contable de la entidad (inicio histórico, estado de cierre por ejercicio). Sin credenciales.</summary>
+    /// <summary>Configuración contable de la entidad (inicio histórico, estado de cierre por período y cierre anual). Sin credenciales.</summary>
     private readonly DataExtractor.Core.Services.ConfiguracionContableStore _configContable = new();
     private ComboBox? _cbEstadoPeriodo;
+    private ComboBox? _cbCierreAnual;
     private bool _fijandoEstadoPeriodo;
     private string ClaveEntidad => AppState.Instance.PerfilActivo is { } perfil
         ? DataExtractor.Core.Services.ConfiguracionContableStore.ClaveDe(perfil) : "";
 
-    /// <summary>Estado de cierre del ejercicio consultado (MISIÓN 015.1): explícito y persistente; por defecto «sin definir».</summary>
+    /// <summary>Estado de cierre del PERÍODO consultado (ejercicio, mes) — MISIÓN 015.1 §6.1: explícito y persistente por
+    /// entidad, ejercicio y mes; si el mes no tiene estado propio se aplica el declarado para el ejercicio; por defecto
+    /// «sin definir». Nunca se deduce de los datos ni de la fecha del ordenador.</summary>
     private DataExtractor.Core.Contabilidad.EstadoPeriodo EstadoPeriodoSeleccionado =>
-        _configContable.EstadoEjercicio(ClaveEntidad, EjercicioSeleccionado);
+        _configContable.EstadoDelPeriodo(ClaveEntidad, EjercicioSeleccionado, PeriodoSeleccionado);
 
-    /// <summary>Alinea el selector con el estado guardado del ejercicio consultado (sin disparar la persistencia).</summary>
+    /// <summary>Estado del CIERRE ANUAL del ejercicio consultado (controles con frecuencia anual): el declarado
+    /// explícitamente o, en su defecto, el del ejercicio entero; nunca el del mes de diciembre.</summary>
+    private DataExtractor.Core.Contabilidad.EstadoPeriodo EstadoAnualSeleccionado =>
+        _configContable.EstadoAnual(ClaveEntidad, EjercicioSeleccionado);
+
+    /// <summary>Alinea los selectores con el estado guardado del ejercicio/período consultado (sin disparar la persistencia).</summary>
     private void SincronizarSelectorEstadoPeriodo()
     {
-        if (_cbEstadoPeriodo is null) return;
         _fijandoEstadoPeriodo = true;
-        try { _cbEstadoPeriodo.SelectedIndex = (int)EstadoPeriodoSeleccionado; }
+        try
+        {
+            if (_cbEstadoPeriodo is not null) _cbEstadoPeriodo.SelectedIndex = (int)EstadoPeriodoSeleccionado;
+            if (_cbCierreAnual is not null) _cbCierreAnual.SelectedIndex = (int)EstadoAnualSeleccionado;
+        }
         finally { _fijandoEstadoPeriodo = false; }
     }
 
@@ -414,17 +425,34 @@ public partial class DashboardsView : UserControl
         filaFiltros.Children.Add(new TextBlock { Text = "Período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
         filaFiltros.Children.Add(_cbPeriodo);
 
-        // MISIÓN 015.1: estado de cierre del ejercicio consultado (explícito, persistente por entidad y ejercicio).
+        // MISIÓN 015.1 §6.1: estado de cierre del PERÍODO consultado (explícito, persistente por entidad, ejercicio y mes).
         // Un saldo ≠ 0 en un período ABIERTO es una desviación provisional, no un incumplimiento definitivo.
-        _cbEstadoPeriodo = new ComboBox { Width = 108, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var estadosPeriodo = new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado };
+        _cbEstadoPeriodo = new ComboBox { Width = 104, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         _cbEstadoPeriodo.SetValue(AutomationProperties.NameProperty, "Estado del período contable");
-        foreach (var e in new[] { DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido, DataExtractor.Core.Contabilidad.EstadoPeriodo.Abierto, DataExtractor.Core.Contabilidad.EstadoPeriodo.Cerrado })
-            _cbEstadoPeriodo.Items.Add(e.Etiqueta());
+        foreach (var e in estadosPeriodo) _cbEstadoPeriodo.Items.Add(e.Etiqueta());
         _cbEstadoPeriodo.SelectedIndex = 0;
-        _cbEstadoPeriodo.ToolTip = "Condición de cierre del ejercicio consultado. «Sin definir»: los controles no emiten dictamen definitivo. No cambia ningún importe.";
+        _cbEstadoPeriodo.ToolTip = "Condición de cierre del ejercicio y el mes consultados (p. ej. noviembre de 2026). «Sin definir»: los controles no emiten dictamen definitivo. No cambia ningún importe.";
         filaFiltros.Children.Add(new TextBlock { Text = "Estado del período", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
         filaFiltros.Children.Add(_cbEstadoPeriodo);
         _cbEstadoPeriodo.SelectionChanged += async (_, _) => await CambiarEstadoPeriodoAsync();
+
+        // Cierre ANUAL explícito del ejercicio: para los controles con frecuencia anual. Nunca se deduce de diciembre.
+        _cbCierreAnual = new ComboBox { Width = 104, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        _cbCierreAnual.SetValue(AutomationProperties.NameProperty, "Cierre anual del ejercicio");
+        foreach (var e in estadosPeriodo) _cbCierreAnual.Items.Add(e.Etiqueta());
+        _cbCierreAnual.SelectedIndex = 0;
+        _cbCierreAnual.ToolTip = "Condición del cierre anual del ejercicio consultado (controles de frecuencia anual). «Sin definir»: sin dictamen definitivo.";
+        filaFiltros.Children.Add(new TextBlock { Text = "Cierre anual", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, Margin = new Thickness(10, 0, 4, 0) });
+        filaFiltros.Children.Add(_cbCierreAnual);
+        _cbCierreAnual.SelectionChanged += async (_, _) => await CambiarCierreAnualAsync();
+
+        // Aplica el estado del período consultado a TODO el ejercicio (los doce meses): «enero…diciembre cerrados».
+        var btnTodoEjercicio = new Button { Content = "Todo el ejercicio", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        btnTodoEjercicio.SetValue(AutomationProperties.NameProperty, "Aplicar el estado del período a todo el ejercicio");
+        btnTodoEjercicio.ToolTip = "Declara el mismo estado para los doce meses del ejercicio consultado (no altera el cierre anual declarado).";
+        btnTodoEjercicio.Click += async (_, _) => await AplicarEstadoTodoElEjercicioAsync();
+        filaFiltros.Children.Add(btnTodoEjercicio);
 
         _filtroCentros = new FiltroMultiSeleccionControl
         {
@@ -872,7 +900,7 @@ public partial class DashboardsView : UserControl
         {
             // §7.2: cada cuenta por separado, incumplidas visibles sin saturar
             var estadoPeriodo = EstadoPeriodoSeleccionado;
-            var rs = _evaluadorComponentes.EvaluarCuadreIndividual(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, estadoPeriodo);
+            var rs = _evaluadorComponentes.EvaluarCuadreIndividual(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, estadoPeriodo, EstadoAnualSeleccionado);
             // MISIÓN 015.1: la condición depende del estado del período; los importes son los mismos en cualquier caso.
             var incumplen = rs.Where(x => x.Resultado.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple or DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional).ToList();
             var sinDatos = rs.Count(x => x.Resultado.Estado == DataExtractor.Core.Contabilidad.EstadoCuadre.DatosInsuficientes);
@@ -903,7 +931,7 @@ public partial class DashboardsView : UserControl
         }
         else
         {
-            var r = _evaluadorComponentes.EvaluarCuadre(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, EstadoPeriodoSeleccionado);
+            var r = _evaluadorComponentes.EvaluarCuadre(comp, _datosContables, EjercicioSeleccionado, PeriodoSeleccionado, EstadoPeriodoSeleccionado, EstadoAnualSeleccionado);
             var color = ColorEstado(r.EstadoPeriodo, r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple or DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional);
             sp.Children.Add(new TextBlock { Text = EtiquetaEstado(r.Estado), FontSize = r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.Cumple or DataExtractor.Core.Contabilidad.EstadoCuadre.Incumple ? 24 : 17, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 2), Foreground = color, TextWrapping = TextWrapping.Wrap });
             if (r.Estado is DataExtractor.Core.Contabilidad.EstadoCuadre.DesviacionProvisional or DataExtractor.Core.Contabilidad.EstadoCuadre.CumpleProvisional or DataExtractor.Core.Contabilidad.EstadoCuadre.PendienteDeVerificacion)
@@ -940,20 +968,49 @@ public partial class DashboardsView : UserControl
         return (Brush?)TryFindResource("TextFillColorSecondaryBrush");
     }
 
-    /// <summary>Persiste el estado del ejercicio consultado y reevalúa los controles. Nunca toca importes ni datos.</summary>
+    /// <summary>Persiste el estado del período consultado (ejercicio, mes) y reevalúa los controles. Nunca toca importes ni datos.</summary>
     private async Task CambiarEstadoPeriodoAsync()
     {
         if (_fijandoEstadoPeriodo || _cbEstadoPeriodo is null || _cbEstadoPeriodo.SelectedIndex < 0) return;
         var estado = (DataExtractor.Core.Contabilidad.EstadoPeriodo)_cbEstadoPeriodo.SelectedIndex;
-        var ejercicio = EjercicioSeleccionado;
         if (ClaveEntidad.Length == 0) { Notificar("No hay un perfil de conexión activo: el estado del período no se puede guardar.", "aviso"); return; }
-        try { _configContable.FijarEstadoEjercicio(ClaveEntidad, ejercicio, estado); }
+        try { _configContable.FijarEstadoPeriodo(ClaveEntidad, EjercicioSeleccionado, PeriodoSeleccionado, estado); }
         catch (Exception ex) { Notificar("No se pudo guardar el estado del período: " + ex.Message, "error"); return; }
         Notificar(estado == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
-            ? $"Ejercicio {ejercicio}: estado del período sin definir. Los controles no emiten dictamen definitivo."
-            : $"Ejercicio {ejercicio}: período {estado.Etiqueta().ToLowerInvariant()}. Los controles se reevalúan; los importes no cambian.");
+            ? $"{NombrePeriodoConsultado}: estado sin definir. Los controles no emiten dictamen definitivo."
+            : $"{NombrePeriodoConsultado}: período {estado.Etiqueta().ToLowerInvariant()}. Los controles se reevalúan; los importes no cambian.");
         await RefrescarAsync();
     }
+
+    /// <summary>Persiste el cierre anual declarado del ejercicio consultado y reevalúa los controles anuales.</summary>
+    private async Task CambiarCierreAnualAsync()
+    {
+        if (_fijandoEstadoPeriodo || _cbCierreAnual is null || _cbCierreAnual.SelectedIndex < 0) return;
+        var estado = (DataExtractor.Core.Contabilidad.EstadoPeriodo)_cbCierreAnual.SelectedIndex;
+        if (ClaveEntidad.Length == 0) { Notificar("No hay un perfil de conexión activo: el cierre anual no se puede guardar.", "aviso"); return; }
+        try { _configContable.FijarCierreAnual(ClaveEntidad, EjercicioSeleccionado, estado); }
+        catch (Exception ex) { Notificar("No se pudo guardar el cierre anual: " + ex.Message, "error"); return; }
+        Notificar(estado == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            ? $"Ejercicio {EjercicioSeleccionado}: cierre anual sin definir."
+            : $"Ejercicio {EjercicioSeleccionado}: cierre anual {estado.Etiqueta().ToLowerInvariant()}. Los controles anuales se reevalúan; los importes no cambian.");
+        await RefrescarAsync();
+    }
+
+    /// <summary>Declara el estado actual del período para los doce meses del ejercicio consultado (entrada única).</summary>
+    private async Task AplicarEstadoTodoElEjercicioAsync()
+    {
+        if (ClaveEntidad.Length == 0) { Notificar("No hay un perfil de conexión activo: el estado del período no se puede guardar.", "aviso"); return; }
+        var estado = EstadoPeriodoSeleccionado;
+        try { _configContable.FijarEstadoEjercicio(ClaveEntidad, EjercicioSeleccionado, estado); }
+        catch (Exception ex) { Notificar("No se pudo guardar el estado del ejercicio: " + ex.Message, "error"); return; }
+        Notificar(estado == DataExtractor.Core.Contabilidad.EstadoPeriodo.Desconocido
+            ? $"Ejercicio {EjercicioSeleccionado}: los doce meses quedan sin definir."
+            : $"Ejercicio {EjercicioSeleccionado}: los doce meses declarados «{estado.Etiqueta().ToLowerInvariant()}».");
+        await RefrescarAsync();
+    }
+
+    private string NombrePeriodoConsultado =>
+        $"{ProveedorAnaliticoSql.NombreMes(PeriodoSeleccionado).ToLowerInvariant()} de {EjercicioSeleccionado}";
 
     private void AbrirCatalogoComponentes()
     {
